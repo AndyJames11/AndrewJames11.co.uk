@@ -21,7 +21,7 @@
 <meta property="og:url" content="https://www.andrewjames11.co.uk/corpse-control/">
 <meta property="og:image" content="https://www.andrewjames11.co.uk/corpse-control/share.jpg">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="stylesheet" href="game.css?v=f8567687">
+<link rel="stylesheet" href="game.css?v=b236b1b4">
 </head>
 <body>
 <svg id="icons" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -59,7 +59,6 @@
  <symbol id="expand" viewBox="0 0 36 36"><path d="M5 13V5H13M23 5H31V13M31 23V31H23M13 31H5V23" fill="none" stroke="currentColor" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/></symbol>
  <symbol id="shrink" viewBox="0 0 36 36"><path d="M13 5V13H5M31 13H23V5M23 31V23H31M5 23H13V31" fill="none" stroke="currentColor" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/></symbol>
  <symbol id="bullets" viewBox="0 0 42 36"><g fill="#ffcb4b" stroke="#171826" stroke-width="1" transform="skewX(-11) translate(6 1)"><path id="cartridge" d="M0 29H9V33H0ZM0 27V11L1 9Q1 5 4.5 1Q8 5 8 9L9 11V27Z"/><use href="#cartridge" x="11"/><use href="#cartridge" x="22"/></g></symbol>
- <symbol id="fire" viewBox="0 0 64 64"><g stroke="currentColor" stroke-width="5" fill="none" stroke-linecap="round"><circle cx="32" cy="32" r="23"/><path d="M32 2V17M32 47V62M2 32H17M47 32H62"/></g><circle cx="32" cy="32" r="6" fill="currentColor"/></symbol>
  <symbol id="trophy" viewBox="0 0 60 56"><g stroke="#20162d" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"><path d="M15 9H4Q3 27 18 27M45 9H56Q57 27 42 27" fill="none" stroke-width="10"/><path d="M15 9H4Q3 27 18 27M45 9H56Q57 27 42 27" fill="none" stroke="#ffbf3a" stroke-width="4"/><path d="M14 4H46Q47 32 30 34Q13 32 14 4Z" fill="#ffcf45"/><path d="M26 33H34V43H26Z" fill="#e79a27"/><path d="M17 43H43V52H17Z" fill="#8a5130"/></g><path d="M19 8H26Q25 22 29 29Q18 25 19 8Z" fill="#fff2a4"/></symbol>
  <symbol id="exit" viewBox="0 0 36 36"><path d="M7 7L29 29M7 29L29 7" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round"/></symbol>
 </defs>
@@ -95,15 +94,14 @@
       <button id="start" class="green">Start wave</button>
       <button id="help" class="square" title="How to play" aria-label="How to play">?</button>
     </div>
-    <div id="hints"><kbd>Arrows / WASD</kbd> Move <s></s> Shoot <kbd>R</kbd> Reload <kbd>B</kbd> Shop</div>
+    <div id="hints"><div class="forKeys"><kbd>Arrows / WASD</kbd> Move <s></s> Shoot <kbd>R</kbd> Reload <kbd>B</kbd> Shop</div><div class="forTouch">Left thumb<b>Slide to move</b></div><div class="forTouch">Right thumb<b>Aim and shoot</b></div></div>
     <div id="announcement"></div>
     <div id="joystick"><i></i></div>
-    <button id="shoot" aria-label="Hold to shoot and drag to aim"><svg><use href="#fire"/></svg></button>
   </div>
   <div id="progressNote" role="status" hidden></div>
   <div id="perf" hidden></div>
   <div id="toasts" role="status" aria-live="polite"></div>
   <div id="shade" hidden><section id="panel" role="dialog" aria-modal="true" aria-labelledby="panelTitle"></section></div>
 </main>
-<script data-cfasync="false" src="game.js?v=f8567687"></script>
+<script data-cfasync="false" src="game.js?v=b236b1b4"></script>
 </body></html>

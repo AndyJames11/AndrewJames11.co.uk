@@ -119,15 +119,19 @@ h3{font-size:30rem;-webkit-text-stroke:4rem var(--ink)}
 .helptext b{color:var(--gold)}
 .keys{display:grid;grid-template-columns:1fr 1fr;gap:12rem;margin:20rem auto;font-size:20rem}
 .keys kbd{display:inline-block;margin-right:6rem;text-transform:uppercase}
-#joystick,#shoot{display:none}
-.touch.fight #joystick,.touch.fight #shoot{display:flex;position:absolute;bottom:46rem;justify-content:center;align-items:center;border-radius:50%;background:#09182e70;border:6rem solid #fff9e2a6;width:171rem;height:171rem;box-shadow:0 4rem 0 #10192691}
-#joystick{left:56rem}
-#joystick i{display:block;width:80rem;height:80rem;border:5rem solid #d9fbffbc;background:#83faff55;border-radius:50%}
-.touch.fight #shoot{right:58rem;background:#a9432380;border-color:#ffd396dc}
-#shoot svg{width:89rem;height:89rem}
-.touch.fight #load{left:253rem;bottom:23rem}
-.touch.fight #streak{right:274rem}
-.touch #load kbd,.touch #hints{display:none}
+/* Only there while the left thumb is down, and faint: it marks where the thumb started. */
+#joystick{display:none;position:absolute;pointer-events:none;width:150rem;height:150rem;margin:-75rem 0 0 -75rem;border:3rem solid #ffffff30;border-radius:50%;place-items:center}
+#joystick.on{display:grid}
+#joystick i{display:block;width:60rem;height:60rem;border-radius:50%;background:#ffffff2e}
+/* Clear of the left half, which belongs to the stick */
+.touch.fight #load{left:calc(50% + 14rem);bottom:21rem}
+.touch.fight #streak{right:62rem}
+#hints .forKeys{display:flex;align-items:center;gap:8rem}
+#hints .forTouch,.touch #hints .forKeys{display:none}
+.touch #hints{left:0;right:0;bottom:170rem;transform:none;gap:0;justify-content:space-around}
+.touch #hints .forTouch{display:block;width:300rem;text-align:center;font-size:24rem;line-height:1.25;background:#0f1c2fa8;border-radius:16rem;padding:11rem 0 13rem;color:#c5d6ea}
+#hints .forTouch b{display:block;font-size:31rem;color:var(--cream)}
+.touch #load kbd{display:none}
 .touch nav{right:53rem}.touch .money{left:53rem}
 .touch .square{width:77rem;height:77rem}
 .touch #shop{height:80rem}
@@ -154,7 +158,6 @@ h3{font-size:30rem;-webkit-text-stroke:4rem var(--ink)}
 .touch #panel .tabs button,.touch #panel .defence .act{height:62rem}
 .touch #panel .tabs button{min-width:174rem}
 .touch .helptext p{font-size:26rem}
-#joystick{pointer-events:auto;cursor:pointer}
 #hints{color:white}
 .padOption{color:#aec4d7;font:700 21rem Barlow;text-transform:uppercase;box-shadow:none;border:0;background:none;padding:14rem 15rem 0;letter-spacing:.5rem;-webkit-text-stroke:0}
 

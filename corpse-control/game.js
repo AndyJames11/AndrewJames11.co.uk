@@ -1561,13 +1561,12 @@ const settingList=[
   ['cross','Crosshair size',[['small','Small'],['medium','Medium'],['large','Large']]],
   ['colour','Crosshair colour',[['cream','Cream'],['green','Green'],['pink','Pink'],['cyan','Cyan']]],
   ['touch','Touch controls',[['auto','Auto'],['on','On'],['off','Off']]],
-  ['thumb','Touch aim speed',[['slow','Slow'],['normal','Normal'],['fast','Fast']]],
   ['blur','Pause when you click away',[['on','On'],['off','Off']]],
   ['fps','Show FPS',[['on','On'],['off','Off']]],
   ['screen','Fullscreen',null]
 ];
 const crossColours={cream:'#fffde7',green:'#a6ff4d',pink:'#ff7fb8',cyan:'#6ff2ff'};
-const settings={volume:100,shake:'full',numbers:'on',progress:'corner',toasts:'on',hints:'on',cross:'medium',colour:'cream',touch:'auto',thumb:'normal',blur:'on',fps:'off'};
+const settings={volume:100,shake:'full',numbers:'on',progress:'corner',toasts:'on',hints:'on',cross:'medium',colour:'cream',touch:'auto',blur:'on',fps:'off'};
 try{
   const saved=JSON.parse(localStorage.getItem('corpsecontrol.settings.v1'))||{};
   for(const [key,,choices] of settingList){
@@ -1576,7 +1575,6 @@ try{
   if(Number.isInteger(saved.volume))settings.volume=Math.max(0,Math.min(100,saved.volume));
 }catch{}
 function saveSettings(){try{localStorage.setItem('corpsecontrol.settings.v1',JSON.stringify(settings))}catch{}}
-const thumbSpeed=()=>({slow:2.8,normal:4.1,fast:5.8})[settings.thumb];
 function wantsTouch(){
   if(settings.touch!=='auto')return settings.touch==='on';
   return matchMedia('(pointer:coarse)').matches||navigator.maxTouchPoints>0
@@ -2802,7 +2800,7 @@ function recordsHTML(){
 
 // ---------- menu.js ----------
 // The main menu, the settings screen and the living title picture behind them.
-const version='0.7';
+const version='0.7.1';
 let askReset=false;
 function menuHTML(){
   const g=game,live=g.mode!=='ready'||g.done||g.continues,free=freeTokens(),rank=rankFor(career.lifetime);
@@ -2920,7 +2918,7 @@ function drawMenu(dt){
 const $=id=>document.getElementById(id), field=$('field'), stage=$('stage'), panel=$('panel');
 let screenCtx,background=document.createElement('canvas'),foreground=document.createElement('canvas');
 let touch=wantsTouch(), rotated=false, overlay='', tab='guns',overButton=false;
-let viewDpr=1,rightPointer=null,leftPointer=null,aimTouch=null,fireHeld=false,queued=false,move={x:0,y:0},keys=new Set();
+let viewDpr=1,rightPointer=null,leftPointer=null,fireHeld=false,queued=false,move={x:0,y:0},keys=new Set();
 let savedBest=0,muted=false;
 try{savedBest=Number(localStorage.getItem('corpsecontrol.best'))||0;muted=localStorage.getItem('corpsecontrol.mute')==='yes'}catch{}
 let ac,noise;
@@ -3008,7 +3006,7 @@ function hud(){
   const g=game,gun=g.gun;
   if(g.mode!==priorMode){
     priorMode=g.mode;stage.classList.toggle('fight',g.mode==='fight');
-    $('actions').hidden=g.mode!=='ready';$('hints').hidden=g.mode!=='fight'||settings.hints==='off';
+    $('actions').hidden=g.mode!=='ready';$('hints').hidden=g.mode!=='fight'||settings.hints==='off'||touch&&thumbsUsed===3;
     
     $('load').title=g.mode==='ready'?'Browse weapons':'Reload (R)';
   }
@@ -3090,7 +3088,7 @@ function renderPanel(){
   if(overlay==='settings')html=settingsHTML();
   if(overlay==='pause')html=closeButton+splash+'<h1 id="panelTitle">Paused</h1><p>Wave '+g.wave+' · '+CASH(g.cash)+' · Combo ×'+g.combo+'</p><div class="stack">'+button('Resume','close','green')+'<div class="two">'+button(icon('trophy')+' Records','records','blue')+button('Settings','settings')+'</div><div class="two">'+button('How to play','help')+button('Main menu','home')+'</div>'+button('End run','restart','padOption')+'</div>';
   if(overlay==='help')html=closeButton+splash+'<h1 id="panelTitle">How to play</h1><div class="helptext"><p><b>Hold the line.</b> Stop every zombie before it reaches the left edge. Buy repairs, guns and upgrades in the shop between waves.</p><p><b>Aim high.</b> Headshots do 2.5× damage. Each headshot kill adds 1 to your combo and 5% to your cash, with no limit. A shot that misses completely, or a kill that isn\'t a headshot, resets it.</p><p><b>Pick your gun.</b> Pistols pay the most per kill, big guns the least. Huntsman and M700 rounds punch through every zombie they kill.</p><p><b>Know your enemy.</b> Leg shots slow them down. Shoot Bloaters near a crowd. Bosses come every fifth wave.</p><p><b>Fire in bursts.</b> Moving and rapid fire widen your aim. Pause between shots to steady it.</p>'+(touch?
-      '<p><b>Move</b> with the left stick. <b>Tap or hold</b> a target to shoot, or drag the fire button to aim. Tap your weapon to reload.</p>':
+      '<p><b>Left thumb moves.</b> Touch anywhere on the left half and slide. <b>Right thumb shoots.</b> Tap, hold or drag over your targets. Tap your weapon to reload.</p>':
       '<div class="keys"><span><kbd>Arrows / WASD</kbd>Move</span><span><kbd>Mouse</kbd>Aim &amp; fire</span><span><kbd>R</kbd>Reload</span><span><kbd>B</kbd>Shop</span><span><kbd>Wheel / 1–9</kbd>Switch gun</span><span><kbd>Esc</kbd>Pause</span></div>')+'</div><div class="row">'+button('Got it','close','green')+'</div>';
   if(overlay==='restart')html=splash+'<h1 id="panelTitle">End this run?</h1><p>Collect '+bits(payout(g).total)+' Brain Bits now. Your cash, weapons and barricade will reset. All Customisation purchases stay.</p><div class="row">'+button('Cancel','close')+button('End &amp; bank','bank','pink')+'</div>';
   if(overlay==='clear')html=splash+'<h1 id="panelTitle">Wave '+g.wave+' <em>cleared!</em></h1>'+stats([['Kills',g.waveKills],['Earned',CASH(g.waveMoney)],['Combo','×'+g.combo],['Score',fmt(g.score)]])+'<p>'+(g.damage?g.wall.filter(n=>n<g.wallMax).length+' of 7 sections damaged.':'All seven sections are intact.')+' You have <b>'+CASH(g.cash)+'</b>.</p><div class="row">'+button('$ Shop','shop','gold')+button('Main menu','home')+button('Start wave '+(g.wave+1),'start','green')+'</div><button class="padOption bank" data-op="restart">End run &amp; bank '+bits(payout(g).total)+'</button>';
@@ -3102,8 +3100,7 @@ function renderPanel(){
   for(const canvas of panel.querySelectorAll('canvas[data-gun]'))gunArt(canvas,g.arsenal[+canvas.dataset.gun]);
 }
 function release(){
-  fireHeld=queued=false;move={x:0,y:0};keys.clear();rightPointer=leftPointer=aimTouch=null;
-  $('joystick').firstElementChild.style.transform=''
+  fireHeld=queued=false;move={x:0,y:0};keys.clear();rightPointer=null;liftStick()
 }
 // Panels that open on top of another screen and go back to it when closed.
 const subPanels=new Set(['shop','locker','restart','records','settings','help']);
@@ -3204,53 +3201,53 @@ function point(e){
   const u=(e.clientX-r.left)/r.width,v=(e.clientY-r.top)/r.height;
   return {x:game.W*(rotated?v:u),y:game.H*(rotated?1-u:v)}
 }
-function jumpStick(e){
-  let r=$('joystick').getBoundingClientRect(),p=point(e),center=point({clientX:r.left+r.width/2,clientY:r.top+r.height/2});
-  let dx=p.x-center.x,dy=p.y-center.y,l=Math.max(48,Math.hypot(dx,dy));
-  move={x:dx/l,y:dy/l};
-  $('joystick').firstElementChild.style.transform='translate('+move.x*46+'rem,'+move.y*46+'rem)'
+// On a touch screen the left half moves and the right half aims and shoots.
+// The stick has no fixed place: its centre is wherever the left thumb comes down.
+const stickReach=56,stickSlack=8;
+let stickAt=null,thumbsUsed=0;
+function dropStick(p){
+  stickAt=p;const s=$('joystick');
+  s.style.left=p.x+'rem';s.style.top=p.y+'rem';s.classList.add('on');moveStick(p)
 }
+function moveStick(p){
+  const dx=p.x-stickAt.x,dy=p.y-stickAt.y,l=Math.hypot(dx,dy)||1;
+  const pull=clamp((l-stickSlack)/(stickReach-stickSlack),0,1)/l,knob=Math.min(1,stickReach/l);
+  move={x:dx*pull,y:dy*pull};
+  $('joystick').firstElementChild.style.transform='translate('+dx*knob+'rem,'+dy*knob+'rem)'
+}
+function liftStick(){leftPointer=stickAt=null;move={x:0,y:0};$('joystick').classList.remove('on')}
+// The touch hint goes once both thumbs have been used.
+function usedThumb(n){thumbsUsed|=n;if(thumbsUsed===3)$('hints').hidden=true}
 function pointAim(p){
   game.aim={x:clamp(p.x,0,game.W),y:clamp(p.y,0,game.H)}
-}
-function updateRight(e){
-  const p=point(e);
-  if(aimTouch){
-    // A relative thumb drag keeps the target visible above the fire button.
-    pointAim({x:aimTouch.x+thumbSpeed()*(p.x-aimTouch.p.x),y:aimTouch.y+thumbSpeed()*(p.y-aimTouch.p.y)});
-  }else pointAim(p)
 }
 window.addEventListener('pointerdown',e=>{
   audioInit();
   if(e.pointerType==='touch'&&!touch&&settings.touch==='auto'){touch=true;resize()}
-  if(overlay||e.button!==0)return;
-  let onShot=!!e.target.closest('#shoot');
-  if(!onShot&&e.target!==field&&!e.target.closest('#joystick'))return;
+  if(overlay||e.button!==0||e.target!==field)return;
   const pt=point(e);
-  if(touch&&pt.x<250&&pt.y>game.H-244&&game.mode==='fight'){
-    leftPointer=e.pointerId;jumpStick(e);field.setPointerCapture(e.pointerId);return
+  // A second finger on the left half aims, so nothing near the sandbags is out of reach.
+  if(touch&&e.pointerType!=='mouse'&&game.mode==='fight'&&leftPointer===null&&pt.x<game.W/2){
+    e.preventDefault();leftPointer=e.pointerId;field.setPointerCapture(e.pointerId);dropStick(pt);usedThumb(1);return
   }
-  if(game.mode==='ready'){
-    if(!onShot)pointAim(pt);
-    return
-  }
+  if(game.mode==='ready'){pointAim(pt);return}
   if(game.mode!=='fight'||rightPointer!==null)return;
   e.preventDefault();overButton=false;field.setPointerCapture(e.pointerId);rightPointer=e.pointerId;
-  if(onShot)aimTouch={x:game.aim.x,y:game.aim.y,p:pt};else aimTouch=null;
-  updateRight(e);fireHeld=queued=true;
+  pointAim(pt);fireHeld=queued=true;
+  if(e.pointerType!=='mouse')usedThumb(2);
 },{capture:true});
 window.addEventListener('pointermove',e=>{
   if(overlay)return;
-  if(e.pointerId===leftPointer)jumpStick(e);
-  else if(e.pointerId===rightPointer)updateRight(e);
+  if(e.pointerId===leftPointer)moveStick(point(e));
+  else if(e.pointerId===rightPointer)pointAim(point(e));
   else if(e.pointerType!=='touch'){
     overButton=e.target!==field;
     if(!overButton)pointAim(point(e));
   }
 });
 function pointerUp(e){
-  if(leftPointer===e.pointerId){leftPointer=null;move={x:0,y:0};$('joystick').firstElementChild.style.transform=''}
-  if(rightPointer===e.pointerId){rightPointer=aimTouch=null;fireHeld=false}
+  if(leftPointer===e.pointerId)liftStick();
+  if(rightPointer===e.pointerId){rightPointer=null;fireHeld=false}
 }
 for(const ev of ['pointerup','pointercancel','lostpointercapture'])window.addEventListener(ev,pointerUp);
 field.oncontextmenu=e=>e.preventDefault();
