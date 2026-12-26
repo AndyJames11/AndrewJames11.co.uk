@@ -443,3 +443,8 @@ h3{font-size:30rem;-webkit-text-stroke:4rem var(--ink)}
 .feat.elite h3{color:#ffc2a8}.feat.elite.locked h3{color:#c99c98}
 .feat.elite .recTrack i{background:linear-gradient(#ff9c7a,#f0524c)}
 .feat.elite.done{background:linear-gradient(130deg,#57302f,#33203a);border-color:#ff9068}.feat.elite.done h3{color:#ffe0a0}
+
+/* Sits behind the game, so it is only ever seen if the game has not started */
+#loading{position:fixed;inset:0;display:grid;place-content:center;justify-items:center;gap:12px;padding:24px;font:700 18px/1.4 sans-serif;text-align:center;color:#c7d6eb}
+#loading a{color:#b5f252;padding:8px;touch-action:auto}
+#stage.ready{background:#101a2e}
