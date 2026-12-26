@@ -290,6 +290,9 @@ h3{font-size:30rem;-webkit-text-stroke:4rem var(--ink)}
 .dotCount{display:inline-block;min-width:28rem;height:28rem;font-size:18rem;line-height:22rem;padding:0 5rem}
 #cashBonus{font-size:22rem!important;color:#c3ff56;margin-top:5rem;-webkit-text-stroke:6rem var(--ink)!important;letter-spacing:0!important}
 #streak{bottom:19rem}
+/* A panel that has just opened by itself wakes up over half a second */
+#shade.fresh #panel button{animation:wake .6s}
+@keyframes wake{0%,45%{opacity:.4}}
 /* Unlock pop-ups stay on the left. Zombies come from the right, so nothing may cover that side. */
 #toasts{position:absolute;z-index:4;top:104rem;left:28rem;width:430rem;pointer-events:none}
 #stage:has(#perf:not([hidden])) #toasts{top:150rem}

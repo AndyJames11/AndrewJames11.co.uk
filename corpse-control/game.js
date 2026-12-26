@@ -175,6 +175,7 @@ class Run {
     const prev=this.gun;
     this.arsenal=this.arsenal.map(g=>this.configure(g.id,g.mods));
     this.gun=this.arsenal[prev.id];
+    for(const g of this.arsenal)if(this.ammo[g.id]>g.mag)this.ammo[g.id]=g.mag;
     this.reload*=this.gun.reload/prev.reload;
     this.bloom*=(this.gun.peak-this.gun.rest)/(prev.peak-prev.rest);
   }
@@ -409,11 +410,10 @@ class Run {
     }
   }
   // A round that never touched anything is a miss, and a miss ends the combo. One that
-  // already hit is not. Rounds still in the air when the wave ends leave the combo alone.
-  lost(b,ended=false){
+  // already hit is not, and neither is one still in the air when the wave ends.
+  lost(b){
     if(b.through)return;
-    this.missed=1;if(!ended)this.combo=0;
-    this.emit('miss',{id:b.id})
+    this.missed=1;this.combo=0;this.emit('miss',{id:b.id})
   }
   strike(b,z,zone){
     const head=zone==='head',helmet=head&&z.helmet,plate=z.armour>0,shield=zone==='shield';
@@ -477,7 +477,7 @@ class Run {
     this.dent[i]=.19;this.emit('wall',{i,broken:!this.wall[i],dmg});
   }
   summon(type,lane,x,rise=.55){
-    const z=this.makeZombie(lane,type,x);z.rise=rise;z.look=lane%4;this.enemies.push(z);this.total++;
+    const z=this.makeZombie(lane,type,x);z.rise=rise;z.look=lane%4;z.passed=x<this.line;this.enemies.push(z);this.total++;
   }
   tick(dt,input){
     this.time+=dt;
@@ -530,7 +530,8 @@ class Run {
       z.rally=callers.some(c=>c!==z&&Math.abs(c.x-z.x)<330*this.scale);
       if(this.special(z,dt))continue;
       let attackAt=this.line+29+43*s;
-      if(!this.wall[i]&&z.x<=attackAt+1)z.passed=true;
+      // Crawlers a boss drops behind the line have already got through, whatever state it is in.
+      if(!this.wall[i]&&z.x<=attackAt+1||z.x<this.line)z.passed=true;
       const held=this.wall[i]>0&&!z.passed,lead=front[i];
       let stop=held?attackAt:-1e5;
       // Zombies overtake in the open and only queue up at the sandbags.
@@ -552,11 +553,10 @@ class Run {
         const v=z.speed*legs*(z.rally?1.45:1)*(z.charge>0?3.6:1)*(z.type===IRON&&!z.armour?1.7:1);
         z.x=Math.max(stop,z.x-v*dt);z.phase+=dt*Math.min(150,v)*.103;
       }
-      if(z.x<=0){this.mode='over';for(const b of this.bullets)this.lost(b);this.bullets=[];this.emit('over');return}
+      if(z.x<=0){this.mode='over';this.bullets=[];this.emit('over');return}
     }
     this.enemies=this.enemies.filter(z=>z.hp>0);
     if(!this.pending.length&&!this.enemies.length){
-      for(const b of this.bullets)this.lost(b,true);
       this.bullets=[];this.globs=[];this.score+=100*this.wave;
       this.mode='clear';this.done=this.wave;this.reload=this.kick=0;this.emit('clear');
     }
@@ -2427,24 +2427,32 @@ function paintDetail(gun,finish){
 // ---------- locker.js ----------
 const profileKey='corpsecontrol.career.v1',legacyKey='corpsecontrol.checkpoint.v1';
 let localOnly=false;
+// The saved career, or null if there is nothing usable in storage.
 function loadCareer(){
-  let data;
+  let key=profileKey,text;
   try{
-    const stored=localStorage.getItem(profileKey);
-    data=stored?JSON.parse(stored):{checkpoint:JSON.parse(localStorage.getItem(legacyKey))};
+    text=localStorage.getItem(key);
+    if(!text)text=localStorage.getItem(key=legacyKey);
   }catch{localOnly=true}
-  return readProfile(data)
+  if(!text)return null;
+  try{
+    const data=JSON.parse(text);
+    return readProfile(key===legacyKey?{checkpoint:data}:data)
+  }catch{
+    // Damaged. Set it aside and start clean, or nothing could ever be saved again.
+    try{localStorage.setItem(profileKey+'.damaged',text);localStorage.removeItem(key)}catch{}
+    return null
+  }
 }
-let career=loadCareer(),runNumber=career.runs,receipt=null,retired=false;
+let career=loadCareer()||readProfile({}),runNumber=career.runs,receipt=null,retired=false;
 function syncCareer(){
-  if(localOnly)return;
-  const latest=loadCareer();if(!localOnly)career=latest;
+  if(!localOnly)career=loadCareer()||career
 }
+// Storage can be full for a moment, so keep trying. What is in memory is the newest copy until it works.
 function persist(){
-  if(localOnly)return;
   try{
     localStorage.setItem(profileKey,JSON.stringify(career));
-    localStorage.removeItem(legacyKey);
+    localStorage.removeItem(legacyKey);localOnly=false
   }catch{localOnly=true}
 }
 // Counts gathered since the last save. They join the saved totals in the same write
@@ -2453,6 +2461,8 @@ const tracker=new Tracker();
 const stat=k=>isMax(k)?Math.max(career.stats[k]||0,tracker.log[k]||0):(career.stats[k]||0)+(tracker.log[k]||0);
 tracker.total=stat;
 function commitLog(){mergeStats(career.stats,tracker.log);tracker.log={}}
+// Leaving in the middle of a wave gives up its cash, but what you did still counts.
+function keepLog(){if(Object.keys(tracker.log).length){syncCareer();commitLog();persist()}}
 function saveRun(change){
   const cp=game.checkpoint();
   if(!cp)return false;
@@ -2672,9 +2682,15 @@ function wearCheck(){
   // Taking something off is not dressing up, and both survivors are free, so neither counts.
   if(Object.keys(wardrobe).every(slot=>{const i=catalog[slot].find(i=>i.key===career.outfit[slot]);return slot==='survivor'||i&&i.key!=='none'&&i.key!=='shave'&&(i.cost||i.rank)})&&!stat('feat.dressed'))tracker.feat('dressed')
 }
+// A new feat is saved the moment you earn it.
+function keepFeats(){
+  const won=Object.keys(tracker.log).filter(k=>k.startsWith('feat.')&&!career.stats[k]);if(!won.length)return;
+  syncCareer();for(const k of won){career.stats[k]=(career.stats[k]||0)+tracker.log[k];delete tracker.log[k]}
+  persist()
+}
 function checkRecords(){
   if(!tracker.dirty)return;
-  wearCheck();tracker.dirty=false;
+  wearCheck();tracker.dirty=false;keepFeats();
   const now=snapshot();
   if(levels){
     const had=tokensNow;
@@ -2800,7 +2816,7 @@ function recordsHTML(){
 
 // ---------- menu.js ----------
 // The main menu, the settings screen and the living title picture behind them.
-const version='0.7.1';
+const version='0.7.2';
 let askReset=false;
 function menuHTML(){
   const g=game,live=g.mode!=='ready'||g.done||g.continues,free=freeTokens(),rank=rankFor(career.lifetime);
@@ -2930,12 +2946,16 @@ function audioInit(){
       noise=ac.createBuffer(1,ac.sampleRate*.52,ac.sampleRate);
       const d=noise.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1
     }
-    if(ac.state==='suspended')ac.resume()
+    wakeAudio()
   }catch{}
 }
+// Phones stop the sound for calls and the lock screen, and only start it again when asked.
+function wakeAudio(){if(ac&&!muted&&ac.state!=='running')ac.resume()?.catch?.(()=>{})}
 function fx(freq,end,level,duration,type='sine',delay=0){
   level*=settings.volume/100;
   if(!ac||muted||!level)return;
+  // Anything started while it is stopped would all play at once later.
+  if(ac.state!=='running'&&ac.currentTime>0)return;
   const t=ac.currentTime+delay,gain=ac.createGain();let src;
   if(type==='noise'){
     src=ac.createBufferSource();src.buffer=noise;
@@ -2986,11 +3006,12 @@ function eventFX(kind,d){
       }
       if(kind==='over'){fx(230,35,.26,.81,'triangle');fx(500,60,.37,.5,'noise')}
       else fx(474,1370,.105,.3,'triangle');
-      setOverlay(kind);break
+      setOverlay(kind);calmClicks(600);break
   }
 }
 let game=new Run(eventFX);
-game.resume(career.checkpoint);game.applyProfile(career,buffOf(career));
+// Bonuses first: the sandbags were saved with them in place.
+game.applyProfile(career,buffOf(career));game.resume(career.checkpoint);
 const icon=id=>'<svg aria-hidden="true"><use href="#'+id+'"/></svg>';
 const splash='<div class="splash">'+icon('skull')+'Corpse Control</div>';
 const closeButton='<button id="close" class="square" data-op="close" aria-label="Close">'+icon('exit')+'</button>';
@@ -3099,15 +3120,23 @@ function renderPanel(){
   if(overlay==='locker')paintPreviews();
   for(const canvas of panel.querySelectorAll('canvas[data-gun]'))gunArt(canvas,g.arsenal[+canvas.dataset.gun]);
 }
-function release(){
-  fireHeld=queued=false;move={x:0,y:0};keys.clear();rightPointer=null;liftStick()
+function release(){fireHeld=queued=false;rightPointer=null;liftStick()}
+// A panel that opens by itself can land under a finger that is still shooting. Ignore clicks for
+// a moment, and for a little longer while a burst of them is still coming.
+let calmUntil=0,calmLimit=0,armedAt=0;
+function calmClicks(ms){const now=performance.now();calmUntil=now+ms;calmLimit=now+1500;$('shade').classList.add('fresh')}
+function tooSoon(){
+  const now=performance.now();if(now>=calmUntil)return false;
+  calmUntil=Math.max(calmUntil,Math.min(now+300,calmLimit));return true
 }
 // Panels that open on top of another screen and go back to it when closed.
 const subPanels=new Set(['shop','locker','restart','records','settings','help']);
 function setOverlay(next,back=false){
   if(!back){if(!subPanels.has(next))trail=[];else if(next!==overlay)trail.push(overlay)}
   if(next==='menu')home=true;else if(!subPanels.has(next))home=false;
-  frozen=false;overlay=next;release();$('shade').hidden=!next;$('hud').inert=!!next;field.inert=!!next;
+  // The second half of a double click on a button should not fire the gun.
+  if(overlay&&!next)armedAt=performance.now()+250;
+  calmUntil=0;frozen=false;overlay=next;release();$('shade').hidden=!next;$('hud').inert=!!next;field.inert=!!next;
   $('shade').className=next;stage.classList.toggle('home',home);
   if(next)renderPanel();else{field.focus({preventScroll:true});overButton=false}
   hud()
@@ -3144,7 +3173,7 @@ function shop(){
   if(overlay==='shop')closePanel();else if(!overlay||overlay==='clear')setOverlay('shop');
 }
 panel.addEventListener('click',e=>{
-  const el=e.target.closest('[data-op]');if(!el||el.disabled)return;
+  const el=e.target.closest('[data-op]');if(!el||el.disabled||tooSoon())return;
   let op=el.dataset.op;
   if(op==='start')return start();
   if(op==='close')return closePanel();
@@ -3158,7 +3187,7 @@ panel.addEventListener('click',e=>{
   if(overlay==='records')return recordAction(op);
   if(op==='carry'&&overlay==='over')return carryOn();
   if(op==='bank'&&['restart','over'].includes(overlay)){
-    retired=overlay==='restart';game.mode='over';bankRun();setOverlay('summary');return
+    retired=overlay==='restart';game.mode='over';bankRun();setOverlay('summary');calmClicks(350);return
   }
   if(op==='again')return reset(true);
   if(['restart','pause','shop'].includes(op))return setOverlay(op);
@@ -3181,6 +3210,7 @@ function toggleScreen(){
 }
 $('fullscreen').onclick=toggleScreen;$('fullscreen').hidden=!document.fullscreenEnabled;
 document.addEventListener('fullscreenchange',()=>{$('fullscreen').innerHTML=icon(document.fullscreenElement?'shrink':'expand');resize()});
+let lastShape='';
 function resize(){
   let width=window.innerWidth,height=window.innerHeight;
   // Only turn the game sideways on phones and tablets, where the player can turn the screen too.
@@ -3192,9 +3222,12 @@ function resize(){
   stage.style.width=W*scale+'px';stage.style.height=H*scale+'px';
   document.documentElement.style.fontSize=scale+'px';
   const dpr=clamp(window.devicePixelRatio*scale,1,2);
+  // Phones report a resize for all sorts of reasons. Do nothing unless something changed.
+  const shape=[W,H,scale,dpr,rotated,touch].join();if(shape===lastShape)return;lastShape=shape;
   viewDpr=dpr;game.size(W,H);screenCtx=setup(field,W,H,dpr);
   makeScenery(game,background,foreground,dpr);frozen=false;wallCache.length=0;
-  release();hud()
+  if(leftPointer!==null)placeStick();
+  hud()
 }
 function point(e){
   const r=stage.getBoundingClientRect();
@@ -3205,12 +3238,13 @@ function point(e){
 // The stick has no fixed place: its centre is wherever the left thumb comes down.
 const stickReach=56,stickSlack=8;
 let stickAt=null,thumbsUsed=0;
-function dropStick(p){
-  stickAt=p;const s=$('joystick');
-  s.style.left=p.x+'rem';s.style.top=p.y+'rem';s.classList.add('on');moveStick(p)
+function placeStick(){const p=point(stickAt),s=$('joystick').style;s.left=p.x+'rem';s.top=p.y+'rem'}
+function dropStick({clientX,clientY}){
+  // Kept in screen pixels, so it still holds if the page changes size under the thumb
+  stickAt={clientX,clientY};placeStick();$('joystick').classList.add('on');moveStick(stickAt)
 }
-function moveStick(p){
-  const dx=p.x-stickAt.x,dy=p.y-stickAt.y,l=Math.hypot(dx,dy)||1;
+function moveStick(e){
+  const p=point(e),from=point(stickAt),dx=p.x-from.x,dy=p.y-from.y,l=Math.hypot(dx,dy)||1;
   const pull=clamp((l-stickSlack)/(stickReach-stickSlack),0,1)/l,knob=Math.min(1,stickReach/l);
   move={x:dx*pull,y:dy*pull};
   $('joystick').firstElementChild.style.transform='translate('+dx*knob+'rem,'+dy*knob+'rem)'
@@ -3221,6 +3255,8 @@ function usedThumb(n){thumbsUsed|=n;if(thumbsUsed===3)$('hints').hidden=true}
 function pointAim(p){
   game.aim={x:clamp(p.x,0,game.W),y:clamp(p.y,0,game.H)}
 }
+// A very quick tap can be over before it is caught.
+function grab(e){try{field.setPointerCapture(e.pointerId)}catch{}}
 window.addEventListener('pointerdown',e=>{
   audioInit();
   if(e.pointerType==='touch'&&!touch&&settings.touch==='auto'){touch=true;resize()}
@@ -3228,17 +3264,17 @@ window.addEventListener('pointerdown',e=>{
   const pt=point(e);
   // A second finger on the left half aims, so nothing near the sandbags is out of reach.
   if(touch&&e.pointerType!=='mouse'&&game.mode==='fight'&&leftPointer===null&&pt.x<game.W/2){
-    e.preventDefault();leftPointer=e.pointerId;field.setPointerCapture(e.pointerId);dropStick(pt);usedThumb(1);return
+    e.preventDefault();leftPointer=e.pointerId;grab(e);dropStick(e);usedThumb(1);return
   }
   if(game.mode==='ready'){pointAim(pt);return}
   if(game.mode!=='fight'||rightPointer!==null)return;
-  e.preventDefault();overButton=false;field.setPointerCapture(e.pointerId);rightPointer=e.pointerId;
+  e.preventDefault();overButton=false;grab(e);rightPointer=e.pointerId;
   pointAim(pt);fireHeld=queued=true;
   if(e.pointerType!=='mouse')usedThumb(2);
 },{capture:true});
 window.addEventListener('pointermove',e=>{
   if(overlay)return;
-  if(e.pointerId===leftPointer)moveStick(point(e));
+  if(e.pointerId===leftPointer)moveStick(e);
   else if(e.pointerId===rightPointer)pointAim(point(e));
   else if(e.pointerType!=='touch'){
     overButton=e.target!==field;
@@ -3290,10 +3326,16 @@ stage.addEventListener('wheel',e=>{
   for(let i=words.length-1;i>=0;i--)if(words[i].gun)words.splice(i,1);
   pop(game.player.x,game.player.y-128*game.scale,game.gun.name,'#fff7da',25,.6);words[words.length-1].gun=true;hud()
 },{passive:false});
-window.addEventListener('keyup',e=>keys.delete(e.code));
-function away(){release();if(settings.blur==='on'&&!overlay&&game.mode==='fight')setOverlay('pause')}
+window.addEventListener('keyup',e=>{
+  keys.delete(e.code);
+  // Macs never report letting go of a letter while Cmd is down.
+  if(e.key==='Meta')keys.clear();
+  if(e.code==='Space'&&e.target.tagName==='BUTTON'&&!e.target.matches(':focus-visible'))e.preventDefault()
+});
+function away(){release();keys.clear();if(settings.blur==='on'&&!overlay&&game.mode==='fight')setOverlay('pause')}
 window.addEventListener('blur',away);
-document.addEventListener('visibilitychange',()=>{if(document.hidden)away()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){away();keepLog()}else wakeAudio()});
+window.addEventListener('pagehide',keepLog);
 window.addEventListener('resize',resize);
 document.fonts.ready.then(()=>{frozen=false});
 let last=0,bank=0,frozen=false;
@@ -3305,7 +3347,7 @@ function frame(t){
     const x=move.x+held('KeyD','ArrowRight')-held('KeyA','ArrowLeft');
     const y=move.y+held('KeyS','ArrowDown')-held('KeyW','ArrowUp');
     bank+=dt;
-    while(bank>=TICK&&!overlay){game.tick(TICK,{x,y,fire:fireHeld||queued});queued=false;bank-=TICK}
+    while(bank>=TICK&&!overlay){game.tick(TICK,{x,y,fire:(fireHeld||queued)&&performance.now()>=armedAt});queued=false;bank-=TICK}
     if(game.mode==='fight')tracker.log.time=(tracker.log.time||0)+dt;
     hud();
   }else{if(overlay!=='menu')dt=0;bank=0}
