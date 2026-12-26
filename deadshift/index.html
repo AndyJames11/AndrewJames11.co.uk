@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; manifest-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#101b2a">
+<link rel="icon" type="image/svg+xml" href="icon.svg">
+<link rel="apple-touch-icon" href="touch-icon.png">
+<link rel="manifest" href="game.webmanifest">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Deadshift">
+<title>Deadshift • Zombie Defence</title>
+<meta name="description" content="Hold the line against a graveyard of cartoon zombies. Chain headshots, buy bigger guns, beat the bosses. Free to play in your browser.">
+<link rel="canonical" href="https://www.andrewjames11.co.uk/deadshift/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Deadshift • Zombie Defence">
+<meta property="og:description" content="Hold the line against a graveyard of cartoon zombies. Chain headshots, buy bigger guns, beat the bosses. Free to play in your browser.">
+<meta property="og:url" content="https://www.andrewjames11.co.uk/deadshift/">
+<meta property="og:image" content="https://www.andrewjames11.co.uk/deadshift/share.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="game.css?v=ff2fb4d7">
+</head>
+<body>
+<svg id="icons" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+<defs>
+ <symbol id="brain" viewBox="0 0 60 56">
+  <g stroke="#20162d" stroke-width="4" stroke-linejoin="round" stroke-linecap="round">
+   <path fill="#ef5691" d="M30 9Q19 0 13 14Q4 15 6 26Q-1 34 9 42Q10 51 22 49L30 45Q44 55 50 43Q60 39 54 27Q56 17 47 14Q43 1 30 9Z"/>
+   <path fill="#ff98bc" stroke="none" d="M8 33Q4 30 9 26Q6 18 15 16Q19 4 30 12Q41 4 45 17Q56 19 51 28Q58 38 45 38L37 43L28 37L19 44L11 38Z"/>
+   <path fill="none" stroke="#992e66" stroke-width="3" d="M30 10Q27 17 30 24V44M13 15L15 23L21 25M7 27Q16 26 14 32M12 44Q21 43 21 36L26 33M46 15Q48 22 40 22M53 27Q45 25 45 34M30 29Q38 26 38 34L43 40"/>
+   <path fill="none" stroke="#ffe0e7" stroke-width="3" d="M18 18Q18 12 24 13M35 14Q40 11 42 16M19 31L23 30"/>
+  </g>
+ </symbol>
+ <symbol id="skull" viewBox="0 0 64 64">
+  <path d="M8 37C-5 6 32 -5 49 7Q66 16 59 37Q58 44 49 46L48 55L44 58H19L15 55L14 46Q6 46 8 37Z" fill="#fff7da" stroke="#101727" stroke-width="5" stroke-linejoin="round"/>
+  <path d="M10 33Q12 44 22 41L23 54H19L17 43L11 41ZM49 11Q61 30 46 40L44 54H41L44 41L52 40Q63 23 49 11" fill="#a3aab1"/>
+  <path d="M13 24Q14 17 27 26Q31 39 19 38Q10 37 13 24M51 24Q50 17 37 26Q32 38 44 38Q54 37 51 24M29 44Q27 44 32 36Q37 44 35 44Z" fill="#101727"/>
+  <path d="M27 57V50M37 57V50" stroke="#101727" stroke-width="4" stroke-linecap="round"/>
+ </symbol>
+ <symbol id="notes" viewBox="0 0 60 50">
+  <g stroke="#101727" stroke-width="3.4" stroke-linejoin="round">
+    <path d="M3 13L46 3L56 34L14 46Z" fill="#27855b"/><path d="M3 10L47 2L56 28L12 39Z" fill="#91ed61"/>
+    <path d="M11 15L42 8L48 24L17 32Z" fill="#43ba57" stroke="#208d52" stroke-width="2"/>
+  </g><ellipse cx="29" cy="20" rx="10" ry="12" fill="#b6f670" transform="rotate(-19 29 20)"/>
+  <path d="M31 15Q21 15 29 20Q39 22 27 26M27 13L31 27" stroke="#32884b" fill="none" stroke-width="2.8" stroke-linecap="round"/>
+ </symbol>
+ <symbol id="sound" viewBox="0 0 36 36">
+   <path d="M3 13H9L17 5V31L9 23H3Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round" fill="currentColor"/>
+   <path d="M22 11Q28 18 22 25M27 6Q37 18 27 30" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"/>
+ </symbol>
+ <symbol id="mute" viewBox="0 0 36 36">
+   <path d="M3 13H9L17 5V31L9 23H3Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round" fill="currentColor"/>
+   <path d="M23 13L32 23M23 23L32 13" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round"/>
+ </symbol>
+ <symbol id="pause" viewBox="0 0 36 36"><g fill="currentColor"><rect x="6" y="4" width="9" height="28" rx="2"/><rect x="21" y="4" width="9" height="28" rx="2"/></g></symbol>
+ <symbol id="expand" viewBox="0 0 36 36"><path d="M5 13V5H13M23 5H31V13M31 23V31H23M13 31H5V23" fill="none" stroke="currentColor" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+ <symbol id="shrink" viewBox="0 0 36 36"><path d="M13 5V13H5M31 13H23V5M23 31V23H31M5 23H13V31" fill="none" stroke="currentColor" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+ <symbol id="bullets" viewBox="0 0 42 36"><g fill="#ffcb4b" stroke="#171826" stroke-width="1" transform="skewX(-11) translate(6 1)"><path id="cartridge" d="M0 29H9V33H0ZM0 27V11L1 9Q1 5 4.5 1Q8 5 8 9L9 11V27Z"/><use href="#cartridge" x="11"/><use href="#cartridge" x="22"/></g></symbol>
+ <symbol id="fire" viewBox="0 0 64 64"><g stroke="currentColor" stroke-width="5" fill="none" stroke-linecap="round"><circle cx="32" cy="32" r="23"/><path d="M32 2V17M32 47V62M2 32H17M47 32H62"/></g><circle cx="32" cy="32" r="6" fill="currentColor"/></symbol>
+ <symbol id="trophy" viewBox="0 0 60 56"><g stroke="#20162d" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"><path d="M15 9H4Q3 27 18 27M45 9H56Q57 27 42 27" fill="none" stroke-width="10"/><path d="M15 9H4Q3 27 18 27M45 9H56Q57 27 42 27" fill="none" stroke="#ffbf3a" stroke-width="4"/><path d="M14 4H46Q47 32 30 34Q13 32 14 4Z" fill="#ffcf45"/><path d="M26 33H34V43H26Z" fill="#e79a27"/><path d="M17 43H43V52H17Z" fill="#8a5130"/></g><path d="M19 8H26Q25 22 29 29Q18 25 19 8Z" fill="#fff2a4"/></symbol>
+ <symbol id="exit" viewBox="0 0 36 36"><path d="M7 7L29 29M7 29L29 7" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round"/></symbol>
+</defs>
+</svg>
+<main id="stage">
+  <canvas id="field" tabindex="0" aria-label="Deadshift zombie defence. Defend seven sandbag sections and stop every zombie before it reaches the left edge."></canvas>
+  <div id="hud">
+    <div class="money">
+      <button id="shop" class="gold" title="Shop (B)" aria-label="Shop"><span class="coin">$</span>Shop</button>
+      <span class="wallet"><svg><use href="#notes"/></svg><b id="balance">$0</b></span>
+    </div>
+    <div id="wave">
+      <div class="headline"><span>Wave <b id="round">1</b></span></div>
+      <div class="meter"><svg><use href="#skull"/></svg><div class="track"><div id="progress"></div></div><span id="count">0 / 7</span></div>
+    </div>
+    <nav>
+      <button id="audio" class="square" title="Mute sounds (M)" aria-label="Mute sounds"><svg><use href="#sound"/></svg></button>
+      <button id="fullscreen" class="square" title="Fullscreen (F)" aria-label="Fullscreen"><svg><use href="#expand"/></svg></button>
+      <button id="pauseBtn" class="square" title="Pause and controls (Esc)" aria-label="Pause and controls"><svg><use href="#pause"/></svg></button>
+    </nav>
+    <button id="load" aria-label="Reload" title="Reload (R)">
+      <canvas id="weaponArt" aria-hidden="true"></canvas>
+      <span class="details"><span id="weapon">Pistol</span><span class="ammunition"><svg><use href="#bullets"/></svg><b id="ammo">12</b><span id="capacity">/ 12</span></span></span>
+      <kbd>R</kbd>
+    </button>
+    <div id="streak">
+      <div class="comboArt"><i></i><svg><use href="#skull"/></svg></div>
+      <div><strong id="multiplier">×0</strong><span>Combo</span><span id="cashBonus">Cash ×1</span></div>
+    </div>
+    <div id="actions">
+      <button id="menuBtn" title="Main menu (Esc)">Menu<span id="tokenBadge" hidden>0</span></button>
+      <button id="start" class="green">Start wave</button>
+      <button id="help" class="square" title="How to play" aria-label="How to play">?</button>
+    </div>
+    <div id="hints"><kbd>Arrows / WASD</kbd> Move <s></s> Shoot <kbd>R</kbd> Reload <kbd>B</kbd> Shop</div>
+    <div id="announcement"></div>
+    <div id="joystick"><i></i></div>
+    <button id="shoot" aria-label="Hold to shoot and drag to aim"><svg><use href="#fire"/></svg></button>
+  </div>
+  <div id="progressNote" role="status" hidden></div>
+  <div id="perf" hidden></div>
+  <div id="toasts" role="status" aria-live="polite"></div>
+  <div id="shade" hidden><section id="panel" role="dialog" aria-modal="true" aria-labelledby="panelTitle"></section></div>
+</main>
+<script src="engine.js?v=ff2fb4d7"></script>
+<script src="scenery.js?v=ff2fb4d7"></script>
+<script src="actors.js?v=ff2fb4d7"></script>
+<script src="render.js?v=ff2fb4d7"></script>
+<script src="settings.js?v=ff2fb4d7"></script>
+<script src="records.js?v=ff2fb4d7"></script>
+<script src="profile.js?v=ff2fb4d7"></script>
+<script src="outfit.js?v=ff2fb4d7"></script>
+<script src="locker.js?v=ff2fb4d7"></script>
+<script src="recordsui.js?v=ff2fb4d7"></script>
+<script src="menu.js?v=ff2fb4d7"></script>
+<script src="main.js?v=ff2fb4d7"></script>
+</body></html>
