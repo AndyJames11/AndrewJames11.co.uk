@@ -460,8 +460,8 @@ class Run {
     this.pay(cost,'mod',key);
     this.sweep();return true
   }
-  // Ten guns with everything fitted.
-  sweep(){if(guns.filter(g=>this.ammo[g.id]!==undefined&&this.arsenal[g.id].mods.length===6).length>=10)this.emit('secret','maxed')}
+  // Every gun in the shop, with everything fitted.
+  sweep(){if(regularGuns.every(id=>this.ammo[id]!==undefined&&this.arsenal[id].mods.length===6))this.emit('secret','maxed')}
   spread(){
     if(this.active.aim)return 0;
     const gun=this.gun,walk=this.player.walk;
@@ -2748,7 +2748,7 @@ const feats=[
   // Secrets: only the clue shows until they are done. Each one puts a weapon in the shop.
   ['bears','Teddy Bears\' Picnic','Shoot all three hidden teddy bears in one run. They peek out from wave 4, wave 9 and wave 14.',30,'Three old friends are out there in the dark. They only come out to watch.'],
   ['lastone','Save One for Later','From wave 10, let the last crippled zombie chew your sandbags for a full minute without getting through',30,'The old hands never killed the last one straight away. They fed it.'],
-  ['maxed','Everything Must Go','Own ten guns in one run with all six upgrades fitted to every one of them',75,'Ten guns. Every last upgrade. One night.'],
+  ['maxed','Everything Must Go','Own all fifteen regular guns with all six upgrades on every one, in a single run',75,'Every gun in the shop. Every last upgrade. One night.'],
   ['charged','Something in the Ground','Reach a 115 combo and let whatever is down there have a go at your gun',30,'A very old number, one head at a time.'],
   ['storm','Lightning Does Strike Twice','Have three charged guns in one run',50,'They say it never happens in the same place.'],
   ['moon','Five More Minutes','Wake what is sleeping in the main menu sky',10,'Not everything on the main menu is a button.'],
@@ -4228,7 +4228,7 @@ function recordsHTML(){
 
 // ---------- menu.js ----------
 // The main menu, the settings screen and the living title picture behind them.
-const version='0.9.0';
+const version='0.9.1';
 let askReset=false;
 function menuHTML(){
   const g=game,live=g.mode!=='ready'||g.done||g.continues,free=freeTokens(),rank=rankFor(career.lifetime);
