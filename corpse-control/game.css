@@ -229,9 +229,7 @@ h3{font-size:30rem;-webkit-text-stroke:4rem var(--ink)}
 .fitting .act{width:100%;white-space:nowrap}
 .categories{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:repeat(7,1fr);gap:9rem 8rem;padding:13rem 10rem 17rem}
 .categories button{padding:0 2rem 3rem;font-size:23rem;border:3rem solid #091628;border-radius:10rem;white-space:nowrap}
-.categories button:first-child{grid-column:span 2}
 .armory .categories{grid-template-rows:repeat(5,1fr);gap:12rem 8rem}
-.armory .categories button:first-child{grid-column:auto}
 .armory .categories button:last-child{grid-column:span 2}
 .samples{display:grid;grid-template-columns:repeat(2,1fr);grid-template-rows:repeat(3,1fr);gap:10rem}
 .samples.pair{grid-template-rows:1fr}
@@ -371,6 +369,10 @@ h3{font-size:30rem;-webkit-text-stroke:4rem var(--ink)}
 .rarity{font:700 18rem/1 Barlow;text-transform:uppercase;letter-spacing:2rem;margin:-5rem 0 9rem}
 .common{color:#c3d3e6!important}.uncommon{color:#8fe57a!important}.rare{color:#6cc2ff!important}.epic{color:#d09bff!important}.legendary{color:#ffbc48!important}.mythic{color:#8ff6ff!important}
 .samples.many{grid-template-rows:repeat(4,1fr);gap:7rem}
+.samples.lots{grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(4,1fr);gap:7rem}
+.samples.lots .sample canvas{height:63rem;margin-bottom:-7rem}
+.samples.lots .sample{font-size:20rem;padding:0 0 3rem}
+.samples.lots .sample span{position:relative;text-shadow:0 1rem 3rem #0d1a2c}
 .samples.many .sample canvas{height:56rem;margin-bottom:0}
 .samples.many .sample{font-size:21rem;padding:2rem 0 4rem}
 @media (prefers-reduced-motion:reduce){.toast,#announcement.show{animation-timing-function:step-end}}

@@ -1241,12 +1241,12 @@ function player(g){
     }else neckwear(o.chest,bob);
     // Head
     local(0,-86+bob,1,aim*.22,()=>{
-      longHair(o,g.time);
+      if(o.style!=='bald')hairBehind(o,g.time);
       path(her?'M-26 -6 Q-27 -27 -4 -28Q26 -29 28 -9L27 2L29.5 8L25 11Q22 24 9 27H-3Q-26 23 -26 -6Z':'M-26 -6 Q-27 -27 -4 -28Q26 -29 28 -9L27 2L30 9L25 12Q24 26 9 27H-7Q-27 25 -26 -6Z',skin[0],INK,4);
       flat('M-20 -10L-7 -6L-7 14L0 22L20 22Q17 26 6 25H-7L-22 16Z',skin[1]);
       survivorHair(o);
       oval(-15,8,6.8,8.2,skin[0],INK,2.6,-.45);
-      line('M-18 8Q-15 4 -12 11',skin[1],2.2);if(her)dot(-16,17,2.6,'#ffd84a',INK,1.6);frontLock(o,g.time);
+      line('M-18 8Q-15 4 -12 11',skin[1],2.2);if(her)dot(-16,17,2.6,'#ffd84a',INK,1.6);hairInFront(o,g.time);
       expression(o,aim);
       headwear(o,skin);
     });
@@ -1505,7 +1505,7 @@ function drawScene(g,dt){
     else if(z.x<W+90)zombie(g,z)
   }
   if(g.mode==='ready'){
-    local(p.x,p.y-(['top','duck','cat'].includes(g.outfit?.hat)||g.outfit?.hair==='pink'?174:154)*S+Math.sin(g.time*3)*3,S,0,()=>{
+    local(p.x,p.y-(['top','duck','cat'].includes(g.outfit?.hat)||g.outfit?.hat==='none'&&['mohawk','knot','bunches'].includes(g.outfit.style)?174:154)*S+Math.sin(g.time*3)*3,S,0,()=>{
       label('YOU',0,-5,23,'#a3ffff',INK,4.5);
       path('M-9 11L9 11L0 21Z','#7efffb',INK,2.6)
     })
@@ -1878,7 +1878,8 @@ const [C,U,R,E,L]=['common','uncommon','rare','epic','legendary'];
 const wardrobe={
   survivor:['Survivor',['andrew','Andrew'],['charlotte','Charlotte']],
   skin:['Head',['sun','Fair'],['porcelain','Porcelain',C],['honey','Honey',C],['umber','Umber',C],['espresso','Espresso',C],['ghoul','Undead',L]],
-  hair:['Hair',['brown','Dark brown'],['black','Jet black',C],['gold','Blond',C],['silver','Silver fox',U],['pink','Bubblegum',R],['bald','Bald',C]],
+  style:['Hairstyles',['own','Short crop'],['messy','Messy',C],['curls','Curls',C],['ponytail','Ponytail',C],['bob','Curtains',C],['bald','Bald',C],['mullet','Mullet',U],['plait','Plait',U],['knot','Top knot',U],['bunches','Bunches',U],['dreads','Dreadlocks',R],['mohawk','Mohawk',R]],
+  hair:['Hair colour',['brown','Dark brown'],['black','Jet black',C],['gold','Blond',C],['ginger','Ginger',C],['silver','Silver fox',U],['pink','Bubblegum',R]],
   hat:['Hat',['cap','Red cap'],['none','Bare head',C],['duck','Duck hat',E],['top','Top hat',R],['helmet','Army helmet',R],['cat','Kitty ears',E]],
   face:['Expression',['focus','Focused'],['smile','Cheeky',C],['panic','Panic',C],['grit','Gritted teeth',C],['sleep','Half asleep',U],['wink','Wink',C]],
   eyes:['Glasses',['none','No glasses'],['specs','Readers',C],['sun','Shades',U],['goggles','Swim goggles',R],['mono','Cyber eye',L],['star','Star specs',E]],
@@ -1922,6 +1923,14 @@ function readProfile(data={}){
   // Their names in version 0.6
   const renamed={max:'andrew',billie:'charlotte'}[data.outfit?.survivor];
   if(renamed)data={...data,outfit:{...data.outfit,survivor:renamed}};
+  // Up to 0.6.1 every hair colour came with one fixed style. Keep the look, and everything bought.
+  const old=data.outfit;
+  if(old&&typeof old==='object'&&old.style===undefined&&Array.isArray(data.unlocks)){
+    const bundled={black:['curls'],gold:['ponytail','plait'],silver:['mullet'],pink:['mohawk','bunches'],bald:['bald']};
+    const kept=Object.keys(bundled).filter(k=>data.unlocks.includes('hair.'+k)).flatMap(k=>bundled[k].map(s=>'style.'+s));
+    const worn=Object.hasOwn(bundled,old.hair)?bundled[old.hair]:['own'];
+    data={...data,unlocks:[...data.unlocks,...kept,...(kept.length?['hat.none']:[])],outfit:{...old,style:old.survivor==='charlotte'&&worn[1]||worn[0]}}
+  }
   const p={unlocks:[],outfit:{},paint:[],checkpoint:data.checkpoint||null};
   readRecords(data,p);
   for(const key of ['bits','lifetime','runs','kills','best','cleared']){
@@ -1948,6 +1957,11 @@ function acquire(p,slot,key,id=0){
   }else if(slot==='perk'||selection(p,slot,id)===key)return false;
   if(slot==='paint')p.paint[id]=key;
   else if(slot!=='perk')p.outfit[slot]=key;
+  if(slot==='style'){
+    // Any new hairstyle includes going without a hat, or nobody would see it.
+    if(key!=='own'&&!p.unlocks.includes('hat.none'))p.unlocks.push('hat.none');
+    if(p.unlocks.includes('hat.none'))p.outfit.hat='none'
+  }
   return true
 }
 function payout(run){
@@ -1983,7 +1997,7 @@ const complexions={
   honey:['#dc8e52','#aa5034','#ffbb75'],umber:['#a5603b','#72322b','#d7804a'],
   espresso:['#744437','#462029','#ae6b4e'],ghoul:['#9acc57','#5a893e','#dff58b']
 };
-const hairColors={brown:['#63342a','#a65b34'],black:['#252334','#4f4c6c'],gold:['#e5932b','#ffea61'],silver:['#97a1b3','#f8fbff'],pink:['#d62e79','#ff83c4']};
+const hairColors={brown:['#63342a','#a65b34'],black:['#252334','#4f4c6c'],gold:['#e5932b','#ffea61'],ginger:['#c4551f','#ff9a4a'],silver:['#97a1b3','#f8fbff'],pink:['#d62e79','#ff83c4']};
 const clothes={
   coat:['#489ed6','#255685','#86e2fb'],hood:['#984bc8','#5c3193','#e8adff'],
   tee:['#f6e8ca','#b5333d','#fff'],vest:['#778343','#475136','#bbcc72'],
@@ -1993,98 +2007,166 @@ const charlotte=o=>o.survivor==='charlotte';
 // Their own dark brown each, and their own eyes. Every other shade is shared.
 const ownHair={andrew:['#3a2721','#6f4a3a'],charlotte:['#4c2e27','#85543f']},eyeColors={andrew:'#86abbd',charlotte:'#9a6238'};
 const hairTone=o=>o.hair==='brown'?ownHair[o.survivor]||ownHair.andrew:hairColors[o.hair];
-// Charlotte's hair hangs behind her head, so it is drawn before the face.
-function longHair(o,time){
-  if(!charlotte(o)||o.hair==='bald')return;
-  const [base,light]=hairTone(o),sway=Math.sin(time*2.6)*.05;
-  local(-22,-6,1,sway,()=>{
-    if(o.hair==='brown'){
-      path('M6 -16Q-15 -14 -17 12Q-20 36 -17 58Q-6 65 6 60Q12 40 12 2Z',base,INK,3.5);
-      line('M-10 4Q-13 30 -11 52M-3 12Q-6 34 -3 54',light,2.6);
-    }else if(o.hair==='black'){
-      for(const [x,y,r] of [[-4,-8,13],[-14,4,13],[-19,18,13],[-17,33,13],[-6,42,12],[3,32,12],[-4,16,13]])dot(x,y,r,base,INK,3);
-      for(const [x,y] of [[-18,1],[-23,15],[-21,30],[-9,40],[-8,13]])dot(x,y,3.8,light);
-    }else if(o.hair==='gold'){
-      for(const [x,y,r] of [[-9,8,11],[-14,20,10.5],[-17,32,10],[-18,43,9]]){oval(x,y,r,8.5,base,INK,3,-.35);line('M'+(x-5)+' '+(y-1)+'Q'+x+' '+(y+4)+' '+(x+5)+' '+(y-3),light,2.4)}
-      path('M-23 50L-27 65L-18 60L-11 63L-13 50Z',base,INK,2.8);rect(-24,48,12,6,'#f15365',INK,2.2,2);
-    }else if(o.hair==='silver'){
-      path('M4 -16Q-22 -14 -22 14L-27 57L-16 51L-9 59L0 50L8 36L8 0Z',base,INK,3.5);
-      line('M-14 2L-18 46M-5 6L-8 46',light,2.8);
-    }else{
-      path('M2 -10Q-18 -32 -33 -16Q-44 2 -36 26L-29 15L-24 31L-17 16L-9 24L-8 6L3 2Z',base,INK,3.4);
-      line('M-10 -10Q-28 -14 -29 6M-14 -2Q-21 4 -20 14',light,3);star(-3,-5,7,'#ffe02e');
+// ---------- Hair ----------
+// Every style comes in every colour. Each one is drawn in up to four layers: behind the head,
+// on the sides (which still shows under a hat), on top, and in front of the ear.
+function plait(points,tone,tie){
+  const [base,light]=tone,[x,y]=points[points.length-1];
+  for(const [px,py,r] of points){
+    oval(px,py,r,r*.8,base,INK,3,-.35);
+    line('M'+(px-r*.45)+' '+(py-1)+'Q'+px+' '+(py+r*.35)+' '+(px+r*.45)+' '+(py-3),light,2.3)
+  }
+  path('M'+(x-5)+' '+(y+7)+'L'+(x-9)+' '+(y+21)+'L'+x+' '+(y+17)+'L'+(x+7)+' '+(y+20)+'L'+(x+5)+' '+(y+7)+'Z',base,INK,2.8);
+  rect(x-6,y+5,12,6,tie,INK,2.2,2)
+}
+function dread(d,tone,x,y,bead){
+  line(d,INK,10.5);line(d,tone[0],6);line(d,tone[1],1.5);
+  if(bead)rect(x-4,y-6,8,6,'#ffc233',INK,1.8,1.5)
+}
+function hairBehind(o,time){
+  const tone=hairTone(o),[base,light]=tone,her=charlotte(o),bare=o.hat==='none';
+  if(o.style==='knot'&&bare){
+    const [x,y,r]=her?[-9,-47,13]:[-20,-41,11];
+    dot(x,y,r,base,INK,3.4);line('M'+(x-r*.5)+' '+(y+2)+'Q'+(x-2)+' '+(y-r*.8)+' '+(x+r*.45)+' '+(y-2)+'M'+(x-3)+' '+(y+r*.45)+'Q'+(x+3)+' '+y+' '+(x+r*.6)+' '+(y+4),light,2.2)
+  }
+  local(-22,-6,1,Math.sin(time*2.6)*.05,()=>{
+    switch(o.style){
+      case 'messy':
+        if(!her)break;
+        path('M4 -14Q-14 -16 -19 2L-27 10L-20 17L-28 27L-18 31L-22 42L-10 38L-2 45L6 33L10 2Z',base,INK,3.4);
+        line('M-9 0Q-19 12 -15 24M-4 10Q-9 22 -5 34',light,2.8);break;
+      case 'curls':
+        for(const [x,y,r] of her?[[-4,-8,13],[-14,4,13],[-19,18,13],[-17,33,13],[-6,42,12],[3,32,12],[-4,16,13]]:[[-5,-8,11],[-10,4,11],[-7,15,10]]){dot(x,y,r,base,INK,3);dot(x-4,y-3,3.6,light)}
+        break;
+      case 'ponytail':
+        if(her){
+          path('M2 -6Q-20 -10 -25 6Q-31 22 -25 35Q-22 47 -33 57Q-10 58 -4 42Q2 27 -3 14L4 8Z',base,INK,3.5);
+          line('M-15 4Q-22 20 -16 35Q-14 43 -18 50M-7 14Q-10 24 -8 36',light,2.7)
+        }else{
+          path('M0 -9Q-18 -11 -21 3Q-22 20 -31 27Q-8 32 -3 10Z',base,INK,3.2);
+          line('M-11 0Q-13 14 -20 23',light,2.6)
+        }
+        dot(-4,-3,5,'#f15365',INK,2);break;
+      case 'bob':
+        if(!her)break;
+        path('M4 -16Q-17 -14 -19 10Q-22 26 -18 39Q-5 45 9 38L10 0Z',base,INK,3.5);
+        line('M-11 2Q-15 20 -12 33',light,2.6);break;
+      case 'mullet':
+        if(her){
+          path('M4 -16Q-22 -14 -22 14L-27 57L-16 51L-9 59L0 50L8 36L8 0Z',base,INK,3.5);
+          line('M-14 2L-18 46M-5 6L-8 46',light,2.8)
+        }else{
+          path('M2 -10Q-14 -4 -14 10L-22 34L-14 32L-14 43L-5 36L2 44L6 34L12 38L12 4Z',base,INK,3.3);
+          line('M-6 6L-12 28M2 10L-1 34',light,2.6)
+        }
+        break;
+      case 'plait':
+        plait(her?[[-9,8,11],[-14,20,10.5],[-17,32,10],[-18,43,9]]:[[-12,5,10.5],[-18,15,10],[-22,26,9.5]],tone,'#f15365');break;
+      case 'bunches':
+        local(0,0,her?1:.82,0,()=>{
+          path('M2 -10Q-18 -32 -33 -16Q-44 2 -36 26L-29 15L-24 31L-17 16L-9 24L-8 6L3 2Z',base,INK,3.4);
+          line('M-10 -10Q-28 -14 -29 6M-14 -2Q-21 4 -20 14',light,3);star(-3,-5,7,'#ffe02e')
+        });break;
+      case 'dreads':{
+        const L=her?56:33;
+        for(const [i,x] of [-25,-19,-12,-4,4].entries()){
+          const y=L-[13,3,0,1,5][i];
+          dread('M'+(-6+i*3)+' '+(-9+i*2)+'Q'+(x-3)+' '+(y*.3)+' '+x+' '+y,tone,x,y,i%2===1)
+        }
+        break
+      }
+      case 'own':
+        if(!her)break;
+        path('M6 -16Q-15 -14 -17 12Q-20 36 -17 58Q-6 65 6 60Q12 40 12 2Z',base,INK,3.5);
+        line('M-10 4Q-13 30 -11 52M-3 12Q-6 34 -3 54',light,2.6)
     }
   });
 }
-// The front of her long hair falls over her ear and shoulder, so it goes on last.
-function frontLock(o,time){
-  if(!charlotte(o)||o.hair!=='brown')return;
-  const [base,light]=hairTone(o);
+// Falls over Charlotte's ear, so it goes on after it.
+function hairInFront(o,time){
+  if(!charlotte(o))return;
+  const tone=hairTone(o),[base,light]=tone;
   local(-17,-12,1,Math.sin(time*2.6+.6)*.03,()=>{
     // No outline along the top, so it joins the rest of her hair
-    flat('M-8 -1Q4 -8 10 0Q8 14 10 30Q10 48 14 61Q5 69 -7 64Q-13 40 -11 14Z',base);
-    line('M10 0Q8 14 10 30Q10 48 14 61Q5 69 -7 64Q-13 40 -11 16',INK,3);
-    line('M-4 6Q-6 30 -1 57M3 5Q1 28 6 53',light,2.2);
+    if(o.style==='own'){
+      flat('M-8 -1Q4 -8 10 0Q8 14 10 30Q10 48 14 61Q5 69 -7 64Q-13 40 -11 14Z',base);
+      line('M10 0Q8 14 10 30Q10 48 14 61Q5 69 -7 64Q-13 40 -11 16',INK,3);
+      line('M-4 6Q-6 30 -1 57M3 5Q1 28 6 53',light,2.2)
+    }else if(o.style==='bob'){
+      flat('M-9 0Q4 -8 10 0Q9 16 15 31Q17 38 21 42Q6 50 -10 43Q-14 24 -11 10Z',base);
+      line('M10 0Q9 16 15 31Q17 38 21 42Q6 50 -10 43Q-14 26 -12 14',INK,3);
+      line('M-5 6Q-8 24 -4 38M3 5Q2 22 9 38',light,2.2)
+    }else if(o.style==='dreads'){
+      dread('M-2 0Q-7 24 -4 46',tone,-4,46,false);dread('M5 -1Q2 24 6 50',tone,6,50,true)
+    }
   });
 }
-function charlotteHair(o){
-  const [base,light]=hairTone(o);
-  if(o.hat!=='none'){
+function hairSides(o){
+  const [base,light]=hairTone(o),her=charlotte(o);
+  if(o.style==='mohawk'){
+    // Shaved close
+    c.save();c.globalAlpha*=.5;flat('M-22 9Q-28 0 -26 -14L-18 -24L-1 -24Q-9 -16 -9 -4L-14 5Z',base);c.restore();return
+  }
+  if(her){
+    if(o.hat==='none')return;
     path('M-27 9Q-36 0 -32 -18L-22 -25L-3 -17Q-5 -6 -11 -5Q-9 7 -13 15Q-20 14 -21 6Z',base,INK,3.2);
-    line('M-26 -12Q-28 -4 -24 3',light,2.4);return
+    line('M-26 -12Q-28 -4 -24 3',light,2.4)
+  }else if(o.style==='messy'||o.style==='mullet'){
+    path('M-26 10L-32 14L-31 0L-36 3L-31 -17L-23 -23L-5 -15L-9 -1L-15 -4L-13 12L-18 10L-16 20L-26 17Z',base,INK,3.5);
+    flat('M-27 -5L-28 -14L-12 -13L-20 -7L-19 -1Z',light)
+  }else{
+    path('M-24 15Q-33 8 -32 -8L-27 -23L-5 -16L-9 -2L-14 -4L-14 7L-18 14Z',base,INK,3.5);
+    line('M-27 -9Q-28 0 -24 7',light,2.4)
   }
-  if(o.hair==='black'){
-    path('M-27 9Q-34 0 -30 -14L-12 -20L-6 -14Q-12 -6 -13 2L-20 8Z',base,INK,3);
-    for(const [x,y,r] of [[-27,-14,12],[-20,-28,13],[-5,-36,13],[11,-34,12],[22,-24,10],[4,-23,10],[-10,-19,10]]){dot(x,y,r,base,INK,2.8);dot(x-3,y-4,3.4,light)}
-    return
+}
+function hairOnTop(o){
+  const [base,light]=hairTone(o),her=charlotte(o);
+  const top=(d,strands,w=2.8)=>{path(d,base,INK,3.4);line(strands,light,w)};
+  switch(o.style){
+    case 'mohawk':
+      path('M-25 -9L-39 -34L-27 -31L-30 -49L-18 -40L-14 -56L-3 -45L6 -55L10 -37L21 -43L20 -26L29 -18L4 -20L0 -14Z',base,INK,3);
+      flat('M-28 -27L-19 -23L-21 -34L-11 -25L-12 -42L-6 -32L0 -39L-1 -24L-10 -22Z',light);return;
+    case 'curls':
+      if(her)path('M-27 9Q-34 0 -30 -14L-12 -20L-6 -14Q-12 -6 -13 2L-20 8Z',base,INK,3);
+      for(const [x,y,r] of her?[[-27,-14,12],[-20,-28,13],[-5,-36,13],[11,-34,12],[22,-24,10],[4,-23,10],[-10,-19,10]]:[[-24,-18,12],[-15,-28,12],[-1,-33,12],[13,-31,11],[23,-23,10],[5,-23,9],[-9,-19,9]]){dot(x,y,r,base,INK,2.7);dot(x-3,y-4,3.6,light)}
+      return;
+    case 'dreads':
+      top(her?'M-28 10Q-38 -8 -31 -24Q-20 -42 6 -41Q30 -39 32 -12Q20 -26 8 -26Q-4 -18 -12 -6L-14 8L-20 8Z':'M-28 0Q-38 -12 -30 -27Q-18 -42 5 -41Q28 -39 31 -14Q22 -25 9 -25Q-3 -20 -8 -11L-10 -3L-19 -4Z','M8 -35Q-12 -34 -25 -15',2);
+      line('M27 -23Q14 -40 -8 -40M19 -25Q2 -36 -22 -31M9 -25Q-8 -30 -32 -15M-1 -20Q-14 -22 -31 -5',INK,2.6);
+      line('M21 -31L18 -28M10 -34L7 -30M-3 -36L-6 -32M-12 -31L-15 -27M-2 -27L-5 -23M-20 -21L-22 -17',light,2);return;
+    case 'bunches':
+      if(her){
+        path('M14 -34Q15 -56 31 -59L29 -51L41 -51L35 -43L45 -36Q36 -24 23 -28Z',base,INK,3);line('M22 -38Q24 -47 29 -49',light,2.4);dot(21,-35,5,'#ffe02e',INK,1.8);
+        top('M-28 10Q-37 -4 -31 -20Q-25 -38 -6 -41L-4 -47L5 -42L14 -46L17 -38L27 -37L27 -28L34 -21L28 -17L22 -21L15 -11L8 -20L-3 -8Q-8 -4 -12 12L-20 8Z','M-24 -17Q-18 -31 -3 -34M6 -34L18 -29M-22 -6L-20 4')
+      }else{
+        // The far bunch peeks over the top of his head
+        path('M12 -34Q14 -52 27 -54L25 -47L35 -46L30 -40L38 -34Q30 -25 20 -28Z',base,INK,3);dot(18,-35,4.5,'#ffe02e',INK,1.8);
+        top('M-28 0Q-37 -12 -30 -26Q-18 -41 4 -40Q27 -38 31 -14L25 -20L20 -14L12 -22L5 -15L-2 -20L-8 -11L-10 -3L-19 -4Z','M8 -34Q-12 -34 -25 -15M17 -31L25 -24')
+      }
+      return;
+    case 'mullet':
+      if(her){top('M-28 16Q-37 -6 -30 -24Q-20 -42 4 -41Q30 -39 32 -12L27 -13L21 -10L15 -14L8 -9L1 -14L-6 -8Q-9 4 -9 20L-18 17Z','M-23 -20Q-15 -33 1 -34M8 -34Q20 -31 25 -21M-22 -8L-20 8');return}
+    // falls through: his is messy on top
+    case 'messy':
+      if(her){top('M-28 12Q-40 -4 -33 -18L-37 -25L-28 -28L-27 -38L-16 -36L-9 -45L2 -39L13 -45L18 -37L29 -34L30 -25L36 -14L31 -4Q28 -16 19 -23L14 -15L6 -24Q0 -13 -9 -7L-12 10L-20 8Z','M-26 -17Q-20 -29 -8 -33M2 -32L14 -36M20 -30L27 -21M-24 -6L-21 4');return}
+      path('M-28 -8Q-35 -14 -34 -24L-27 -21L-29 -31L-15 -28Q-12 -41 9 -39L6 -35L23 -37L21 -31Q31 -30 31 -18L18 -21L21 -14L5 -19L-5 -11L-4 -18L-20 -8Z',base,INK,3);
+      flat('M-25 -24L-12 -25L-4 -33L1 -34L-2 -30L15 -32L7 -27L19 -24L-2 -25L-15 -18Z',light);return;
+    case 'ponytail':case 'plait':case 'knot':
+      // Pulled back
+      top(her?'M-28 10Q-37 -6 -31 -22Q-20 -42 5 -40Q31 -38 32 -11Q22 -25 9 -26Q0 -12 -9 -9Q-9 4 -13 14L-20 8Z':'M-28 0Q-37 -12 -30 -26Q-18 -41 4 -40Q27 -38 31 -13Q23 -24 9 -25Q-3 -20 -8 -11L-10 -3L-19 -4Z','M7 -33Q-14 -34 -24 -14M12 -33Q23 -30 27 -21M-1 -25Q-12 -23 -19 -10',2.6);
+      if(o.style==='knot')local(her?-9:-18,her?-37:-34,1,her?-.15:-.5,()=>rect(-8,-3,16,6,'#f15365',INK,2.2,2.5));
+      return;
+    case 'bob':
+      if(her)break;
+      // Curtains, parted in the middle
+      top('M-28 3Q-40 -14 -29 -29Q-17 -44 9 -38Q31 -42 35 -18Q37 -8 33 1Q28 -3 26 -12Q20 -24 11 -32Q6 -14 -6 -7Q-11 -4 -12 5L-20 1Z','M5 -34Q-15 -34 -25 -13M1 -26Q-10 -23 -16 -8M16 -34Q27 -30 30 -13');return;
   }
-  if(o.hair==='silver'){
-    path('M-28 16Q-37 -6 -30 -24Q-20 -42 4 -41Q30 -39 32 -12L27 -13L21 -10L15 -14L8 -9L1 -14L-6 -8Q-9 4 -9 20L-18 17Z',base,INK,3.4);
-    line('M-23 -20Q-15 -33 1 -34M8 -34Q20 -31 25 -21M-22 -8L-20 8',light,2.8);return
-  }
-  if(o.hair==='gold'){
-    path('M-28 10Q-37 -6 -30 -22Q-18 -42 6 -40Q31 -36 32 -8Q27 -20 9 -29Q3 -14 -9 -8Q-10 4 -14 13L-20 8Z',base,INK,3.4);
-    line('M4 -33Q-14 -29 -23 -12M13 -33Q23 -28 27 -18',light,3);return
-  }
-  if(o.hair==='pink'){
-    path('M-28 10Q-37 -4 -31 -20Q-25 -38 -6 -41L-4 -47L5 -42L14 -46L17 -38L27 -37L27 -28L34 -21L28 -17L22 -21L15 -11L8 -20L-3 -8Q-8 -4 -12 12L-20 8Z',base,INK,3.4);
-    line('M-24 -17Q-18 -31 -3 -34M6 -34L18 -29M-22 -6L-20 4',light,3);return
-  }
-  path('M-28 10Q-38 -8 -31 -24Q-20 -42 6 -41Q31 -39 33 -8L32 -1Q27 -18 10 -31Q0 -14 -9 -6L-13 8L-20 8Z',base,INK,3.4);
-  line('M5 -35Q-15 -32 -24 -12M14 -34Q24 -29 28 -19',light,2.8);
+  if(her)top('M-28 10Q-38 -8 -31 -24Q-20 -42 6 -41Q31 -39 33 -8L32 -1Q27 -18 10 -31Q0 -14 -9 -6L-13 8L-20 8Z','M5 -35Q-15 -32 -24 -12M14 -34Q24 -29 28 -19');
+  else top('M-28 0Q-37 -13 -30 -25L-25 -33L-17 -35L-12 -39L-3 -38L3 -41L11 -38L19 -37L23 -32L29 -28L31 -12L27 -19L22 -18L18 -22L13 -17L8 -21L2 -18L-3 -20L-8 -12L-10 -3L-19 -4Z','M-25 -19Q-20 -28 -11 -31M-3 -32L5 -34M13 -32L21 -28M-13 -22L-5 -26M6 -27L14 -27',2.6)
 }
 function survivorHair(o){
-  if(o.hair==='bald')return;
-  if(charlotte(o))return charlotteHair(o);
-  const [base,light]=hairTone(o);
-  if(o.hair==='brown'){
-    path('M-24 15Q-33 8 -32 -8L-27 -23L-5 -16L-9 -2L-14 -4L-14 7L-18 14Z',base,INK,3.5);
-    line('M-27 -9Q-28 0 -24 7',light,2.4);
-    if(o.hat!=='none')return;
-    path('M-28 0Q-37 -13 -30 -25L-25 -33L-17 -35L-12 -39L-3 -38L3 -41L11 -38L19 -37L23 -32L29 -28L31 -12L27 -19L22 -18L18 -22L13 -17L8 -21L2 -18L-3 -20L-8 -12L-10 -3L-19 -4Z',base,INK,3.4);
-    line('M-25 -19Q-20 -28 -11 -31M-3 -32L5 -34M13 -32L21 -28M-13 -22L-5 -26M6 -27L14 -27',light,2.6);return
-  }
-  path('M-26 10L-32 14L-31 0L-36 3L-31 -17L-23 -23L-5 -15L-9 -1L-15 -4L-13 12L-18 10L-16 20L-26 17Z',base,INK,3.5);
-  flat('M-27 -5L-28 -14L-12 -13L-20 -7L-19 -1Z',light);
-  if(o.hair==='gold'){
-    path('M-26 -14Q-39 -14 -41 -2Q-41 15 -49 19Q-24 24 -26 -7Z',base,INK,2.9);
-    line('M-34 0Q-35 11 -39 15',light,2.8);dot(-32,-7,4,'#f15365',INK,1.8)
-  }
-  if(o.hair==='silver')path('M-27 -10L-34 8L-31 7L-34 26L-22 18L-17 22L-20 4Z',base,INK,2.6);
-  if(o.hat!=='none')return;
-  if(o.hair==='pink'){
-    path('M-25 -9L-39 -34L-27 -31L-30 -49L-18 -40L-14 -56L-3 -45L6 -55L10 -37L21 -43L20 -26L29 -18L4 -20L0 -14Z',base,INK,3);
-    flat('M-28 -27L-19 -23L-21 -34L-11 -25L-12 -42L-6 -32L0 -39L-1 -24L-10 -22Z',light);
-    return
-  }
-  if(o.hair==='black'){
-    for(const [x,y] of [[-24,-18],[-15,-25],[-2,-29],[11,-27],[21,-23]]){
-      dot(x,y,12,base,INK,2.6);dot(x-2,y-4,4,light)
-    }
-    return
-  }
-  path('M-28 -8Q-35 -14 -34 -24L-27 -21L-29 -31L-15 -28Q-12 -41 9 -39L6 -35L23 -37L21 -31Q31 -30 31 -18L18 -21L21 -14L5 -19L-5 -11L-4 -18L-20 -8Z',base,INK,3);
-  flat('M-25 -24L-12 -25L-4 -33L1 -34L-2 -30L15 -32L7 -27L19 -24L-2 -25L-15 -18Z',light)
+  if(o.style==='bald')return;
+  hairSides(o);if(o.hat==='none')hairOnTop(o)
 }
 function headwear(o,skin){
   switch(o.hat){
@@ -2095,7 +2177,7 @@ function headwear(o,skin){
       flat('M-30 -13Q-32 -33 -12 -38Q-24 -29 -19 -11Z','#b92629');
       flat('M-16 -32Q-4 -46 15 -33L20 -28Q1 -35 -16 -25Z','#ff8535');
       line('M-13 -14Q-16 -29 -6 -39','#ad2c26',2.1);dot(-7,-41,4,'#ef4a26',INK,2.5);
-      path('M4 -15Q5 -29 15 -27Q23 -26 23 -15Z',o.hair==='bald'?skin[1]:hairTone(o)[0],INK,2.4);
+      path('M4 -15Q5 -29 15 -27Q23 -26 23 -15Z',o.style==='bald'?skin[1]:hairTone(o)[0],INK,2.4);
       rect(1,-18,25,6,'#ff9930',INK,2,2);
       for(let i=6;i<22;i+=5)dot(i,-15,1.1,'#813626');
       line('M-27 -9L-7 -14','#ff852c',2.3);
@@ -2142,7 +2224,7 @@ function expression(o,aim){
   if(sleepy)path('M0 2Q0 -15 15 -6L16 2ZM18 1Q22 -14 28 -5V1Z',complexions[o.skin][1],INK,2);
   line(o.face==='focus'||o.face==='grit'?'M-1 -9Q5 -9 15 -4M20 -5L27 -11':panic?'M0 -8L11 -13M20 -12L27 -8':'M0 -8Q6 -14 14 -9M20 -9L26 -10',INK,her?2.7:3.8);
   if(her)oval(-1,14,5,2.8,'#ff5c6c4d');else if(full){
-    const [shade,shine]=o.hair==='bald'?ownHair.andrew:hairTone(o);
+    const [shade,shine]=o.style==='bald'?ownHair.andrew:hairTone(o);
     path('M-14 -6L-9 -5Q-10 5 -5 14Q0 18 5 14Q9 10.5 15 12.5Q20 10.5 25 13L27.5 11Q28.5 22 20 29Q10 33.5 0 30Q-13 23 -15 9Z',shade,INK,2.6);
     line('M-10 9Q-8 17 -3 22M3 26L8 28M16 27L20 24',shine,1.8)
   }else line('M-1 11L3 13M-3 14L1 16',complexions[o.skin][1],1.9);
@@ -2471,8 +2553,8 @@ function perkHTML(){
       button(owned?'Active':(career.bits>=cost?'Buy ':'')+bits(cost),'perk-'+key,'act '+(owned?'green':'pink'),owned||career.bits<cost)+'</section>'
   }).join('')+'</div>'
 }
-// Two pieces go by another name on Charlotte.
-const herNames={'top.bare':'Sports top','beard.none':'None'};
+// Some pieces go by another name on Charlotte.
+const herNames={'top.bare':'Sports top','beard.none':'None','style.own':'Straight','style.bob':'Bob','style.mullet':'Full fringe'};
 const pieceName=(slot,item)=>career.outfit.survivor==='charlotte'&&herNames[slot+'.'+item.key]||item.name;
 function fittingRoom(){
   const gun=storeTab==='paint',slot=gun?'paint':storeSlot;
@@ -2492,7 +2574,7 @@ function fittingRoom(){
       (active?'<b>Equipped</b>':owns(career,slot,i,storeGun)?'<b>Owned</b>':i.need?'<b class="rankLock">'+Math.floor(Math.min(99,100*heads/i.need[storeGun]))+'%</b>':i.rank?'<b class="rankLock">Rank '+i.rank+'</b>':bits(i.cost)),'try-'+i.key,
       'sample '+(i.key===item.key?'selected ':'')+(active?'worn':''))
   }).join('');
-  return '<div class="fittingRoom '+(gun?'armory':'')+'">'+preview+'<div class="categories">'+categories+'</div><div class="samples'+(items.length>6?' many':items.length===2?' pair':'')+'">'+cells+'</div></div>'
+  return '<div class="fittingRoom '+(gun?'armory':'')+'">'+preview+'<div class="categories">'+categories+'</div><div class="samples'+(items.length>8?' lots':items.length>6?' many':items.length===2?' pair':'')+'">'+cells+'</div></div>'
 }
 function lockerHTML(){
   const rank=rankFor(career.lifetime),pct=100*(career.lifetime-rank.start)/(rank.next-rank.start);
@@ -2505,7 +2587,7 @@ function lockerHTML(){
     paint:'Buy a finish once for all nine guns. Headhunter is earned gun by gun, with headshot kills.'
   };
   return '<div class="notes"><h1 id="panelTitle">Customisation</h1><div class="tabs">'+tabs+'</div>'+wallet()+'</div>'+closeButton+
-    '<div class="storeHint" role="status">'+(localOnly?'Storage unavailable. Purchases will only last until you close this page.':notice||hints[storeTab])+'</div>'+
+    '<div class="storeHint" role="status">'+(localOnly?'Storage unavailable. Purchases will only last until you close this page.':notice||(storeTab==='style'&&storeSlot==='style'?'Every style works in every hair colour. Your first one comes with Bare head, so you can show it off.':hints[storeTab]))+'</div>'+
     (storeTab==='perks'?perkHTML():fittingRoom())+
     '<div class="career"><strong>Rank '+rank.level+' · '+rank.title+'</strong><div class="rankTrack"><i style="width:'+pct+'%"></i></div>'+
     '<span>'+fmt(rank.next-career.lifetime)+' to rank '+(rank.level+1)+'</span><span>Runs <b>'+fmt(stat('games'))+'</b></span><span>Kills <b>'+fmt(stat('kills'))+'</b></span><span>Best combo <b>×'+fmt(stat('max.combo'))+'</b></span></div>'+
@@ -2517,15 +2599,15 @@ function paintPreviews(){
   const draw=(el,key,small)=>{
     if(painting){gunArt(el,{...game.arsenal[storeGun],paint:key});return}
     const prev=c,outfit={...career.outfit,[storeSlot]:key};
+    if(storeSlot==='style'||small&&storeSlot==='hair')outfit.hat='none';
     // Crop each thumbnail to the body part being edited. Show the entire
     // equipped outfit in the main preview, even when two items overlap.
     const thumb=small?{
       hat:[1.08,15,109],hair:[1.14,18,103],skin:[1.18,0,88],face:[1.25,-4,85],
       beard:[1.4,-6,77],eyes:[1.44,-5,87],top:[1.67,0,45],chest:[1.83,0,47],
-      arms:[1.51,12,55],legs:[2.03,0,19],knees:[2.12,0,15],shoes:[2.06,0,9],survivor:[1.95,9,68]
+      arms:[1.51,12,55],legs:[2.03,0,19],knees:[2.12,0,15],shoes:[2.06,0,9],style:[1.1,14,92.5],survivor:[1.95,9,68]
     }[storeSlot]:null;
     if(thumb){
-      if(storeSlot==='hair')outfit.hat='none';
       if(['top','chest'].includes(storeSlot))outfit.arms='none';
       if(storeSlot==='face')outfit.beard=outfit.eyes='none';
       if(storeSlot==='legs')outfit.knees='none';
@@ -2533,7 +2615,7 @@ function paintPreviews(){
       if(storeSlot==='top')outfit.chest='none'
     }
     const [scale,dx,dy]=thumb||[1.95,0,71];
-    const [w,h]=!small?[300,320]:storeSlot==='survivor'?[240,290]:[156,84];
+    const [w,h]=!small?[300,320]:storeSlot==='survivor'?[240,290]:storeSlot==='style'?[156,104]:[156,84];
     c=setup(el,w,h,2);
     if(!small){
       oval(150,302,93,14,'#0a1d32af','#81dfef',2);oval(150,300,63,8,'#071627aa')
@@ -2686,7 +2768,7 @@ function statsHTML(){
       const [,a,b,c]=k.split('.');
       if(a==='repair')return 'Sandbag repairs';if(a==='wall')return 'Sandbag upgrades';
       if(a==='mod')return ({...Object.fromEntries([...sharedMods,...specials].map(m=>[m[0],m[1]]))})[b]||b;
-      if(a==='locker')return (catalog[b]?.find(i=>i.key===c)?.name||c)+' ('+(b==='perk'?'Perk':b==='paint'?'Gun skin':wardrobe[b]?.[0]||'Outfit')+')';
+      if(a==='locker'){const piece=catalog[b]?.find(i=>i.key===c);return (piece?pieceName(b,piece):c)+' ('+(b==='perk'?'Perk':b==='paint'?'Gun skin':wardrobe[b]?.[0]||'Outfit')+')';}
       return gunNames[+a.slice(3)]||a
     };
     const all=[...new Set([...Object.keys(career.stats),...Object.keys(tracker.log)])].filter(k=>k.startsWith('buy.')).map(k=>[label(k),s(k)]).sort((a,b)=>b[1]-a[1]).slice(0,14);
@@ -2720,7 +2802,7 @@ function recordsHTML(){
 
 // ---------- menu.js ----------
 // The main menu, the settings screen and the living title picture behind them.
-const version='0.6.1';
+const version='0.7';
 let askReset=false;
 function menuHTML(){
   const g=game,live=g.mode!=='ready'||g.done||g.continues,free=freeTokens(),rank=rankFor(career.lifetime);
