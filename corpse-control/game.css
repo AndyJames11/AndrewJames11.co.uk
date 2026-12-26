@@ -191,7 +191,7 @@ h3{font-size:30rem;-webkit-text-stroke:4rem var(--ink)}
 #panel.help,#panel.pause{width:735rem}
 #panel .helptext p{line-height:1.29}
 
-/* The pink Locker wallet stays separate from the yellow cash shop. */
+/* The pink Brain Bits wallet stays separate from the yellow cash shop. */
 .pink{background:linear-gradient(#ffb3cd,#fa75a9 84%);box-shadow:inset 0 4rem #ffe1ef,inset 0 -6rem #c74380,0 4rem var(--ink),0 7rem #09122155;color:#35152c}
 .bits,.purse{display:inline-flex;align-items:center;gap:6rem;font:700 27rem/1 Barlow;color:#ff99bf;white-space:nowrap;-webkit-text-stroke:0;vertical-align:middle}
 .bits svg{width:32rem;height:32rem}
@@ -227,11 +227,16 @@ h3{font-size:30rem;-webkit-text-stroke:4rem var(--ink)}
 .showcase{width:100%;flex:1;min-height:0;position:relative}
 #tryArt{width:100%;height:100%;position:absolute;inset:0;object-fit:contain;filter:drop-shadow(0 5rem 0 #071a305c)}
 .fitting .act{width:100%;white-space:nowrap}
-.categories{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:repeat(6,1fr);gap:12rem 8rem;padding:13rem 10rem 17rem}
+.categories{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:repeat(7,1fr);gap:9rem 8rem;padding:13rem 10rem 17rem}
 .categories button{padding:0 2rem 3rem;font-size:23rem;border:3rem solid #091628;border-radius:10rem;white-space:nowrap}
-.armory .categories{grid-template-rows:repeat(5,1fr)}
+.categories button:first-child{grid-column:span 2}
+.armory .categories{grid-template-rows:repeat(5,1fr);gap:12rem 8rem}
+.armory .categories button:first-child{grid-column:auto}
 .armory .categories button:last-child{grid-column:span 2}
 .samples{display:grid;grid-template-columns:repeat(2,1fr);grid-template-rows:repeat(3,1fr);gap:10rem}
+.samples.pair{grid-template-rows:1fr}
+#panel .pair .sample{padding:10rem 0 16rem;font-size:32rem}
+.pair .sample canvas{height:auto;flex:1;min-height:0}
 .sample{position:relative;display:flex;flex-direction:column;padding:4rem 0 6rem;gap:0;overflow:hidden;font-size:23rem;-webkit-text-stroke:0}
 .sample canvas{width:100%;height:80rem;object-fit:contain;margin-bottom:2rem}
 .sample.selected{border-color:#ff98bf;background:#3e3049;box-shadow:inset 0 2rem #995374}
@@ -284,14 +289,16 @@ h3{font-size:30rem;-webkit-text-stroke:4rem var(--ink)}
 .dotCount{display:inline-block;min-width:28rem;height:28rem;font-size:18rem;line-height:22rem;padding:0 5rem}
 #cashBonus{font-size:22rem!important;color:#c3ff56;margin-top:5rem;-webkit-text-stroke:6rem var(--ink)!important;letter-spacing:0!important}
 #streak{bottom:19rem}
-#toasts{position:absolute;z-index:4;top:104rem;right:28rem;width:430rem;pointer-events:none}
-.touch #toasts{top:118rem;right:53rem}
+/* Unlock pop-ups stay on the left. Zombies come from the right, so nothing may cover that side. */
+#toasts{position:absolute;z-index:4;top:104rem;left:28rem;width:430rem;pointer-events:none}
+#stage:has(#perf:not([hidden])) #toasts{top:150rem}
+.touch #toasts{top:118rem;left:53rem}
 .toast{display:flex;align-items:center;gap:13rem;padding:9rem 17rem 11rem 12rem;border:4rem solid var(--ink);border-radius:16rem;background:linear-gradient(#304a6b,#1a2c47);box-shadow:inset 0 3rem #6d8cb2,0 5rem var(--ink);color:var(--cream);animation:toast 2.3s both}
 .toast svg{width:46rem;height:44rem;flex:none}.toast div{flex:1}
 .toast small{display:block;font:700 18rem/1 Barlow;text-transform:uppercase;letter-spacing:1rem;color:#9fe0ff}
 .toast b{display:block;font:italic 700 28rem/1.05 Barlow;margin-top:3rem}
 .toast em{font:italic 700 25rem Barlow;color:var(--gold);white-space:nowrap}
-@keyframes toast{0%{opacity:0;transform:translateX(60rem)}9%,88%{opacity:1;transform:none}100%{opacity:0}}
+@keyframes toast{0%{opacity:0;transform:translateX(-60rem)}9%,88%{opacity:1;transform:none}100%{opacity:0}}
 #panel.records,.touch #panel.records{width:1230rem;padding:20rem 26rem 16rem}
 .touch #panel.records{width:1320rem}
 .records .tabs button{min-width:136rem;gap:7rem}
@@ -369,6 +376,8 @@ h3{font-size:30rem;-webkit-text-stroke:4rem var(--ink)}
 @media (prefers-reduced-motion:reduce){.toast,#announcement.show{animation-timing-function:step-end}}
 /* Pop-ups drop to the corner while a panel is open, clear of its tabs and close button. */
 #stage:has(#shade:not([hidden])) #toasts{top:auto;bottom:22rem}
+/* The main menu keeps its buttons there, so use the gap under the title instead. */
+#stage:has(#shade:not([hidden])):has(#panel.menu) #toasts{top:39%;bottom:auto}
 
 /* Main menu */
 #stage.home #hud{visibility:hidden}
