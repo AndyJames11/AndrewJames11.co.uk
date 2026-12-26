@@ -613,6 +613,28 @@ h3{font-size:30rem;-webkit-text-stroke:4rem var(--ink)}
 #fakeLoad i{display:block;height:100%;background:#b5f252;transition:width .5s}
 #fakeLoad small{font-size:24rem;color:#9fb3cc}
 
+/* 0.11: perk levels, colours, more secret guns */
+.locker{position:relative}
+.perkPages{position:absolute;right:28rem;top:85rem;display:flex;gap:7rem}
+.perkPages button{height:38rem;font-size:19rem;padding:0 14rem 3rem;border-width:3rem;border-radius:10rem}
+.pips{display:inline-flex;gap:4rem;margin-left:7rem;vertical-align:middle}
+.pips i{width:11rem;height:11rem;border-radius:50%;background:#0c1b2d;border:2.5rem solid #4a617d}.pips i.on{background:var(--gold);border-color:#7a4d12}
+.perks .effect em{color:var(--gold);font-style:normal;white-space:nowrap}
+#panel .perks .unlocked:not(.full) .act:not(:disabled){background:linear-gradient(#ff9ac0,#f0669b);color:#fff;box-shadow:none}#panel .perks .unlocked:not(.full) .act:disabled{background:#302c46;color:#eecada}
+.perks .ability h3{white-space:nowrap}#panel.locker .perks .ability{padding:8rem 14rem 12rem;grid-template-rows:36rem 1fr 46rem;min-height:0}.perks{grid-template-rows:repeat(2,minmax(0,1fr))}
+.dyeBtn{position:absolute;right:12rem;top:9rem;z-index:3;height:42rem;font-size:20rem;padding:0 13rem 3rem;border-width:3rem;border-radius:10rem}
+.fitting:has(.dyeBtn) .tryout{align-self:flex-start;height:42rem;line-height:42rem}
+#panel .samples.dyes{grid-template-columns:repeat(5,minmax(0,1fr));grid-template-rows:repeat(6,1fr);gap:6rem}
+#panel .swatchCell{position:relative;display:flex;flex-direction:column;justify-content:center;gap:1rem;padding:3rem 2rem 4rem;font-size:15.5rem;line-height:1;border:3rem solid #0a1628;border-radius:12rem;background:#142438;-webkit-text-stroke:0;overflow:hidden;white-space:nowrap}
+#panel .swatchCell canvas{width:100%;height:36rem;object-fit:contain}
+.swatchCell b{position:absolute;right:4rem;top:4rem;display:flex;align-items:center;gap:2rem;font:700 14rem/1 Barlow;background:#231b34ee;color:#ffb4cc;border-radius:6rem;padding:3rem 5rem}.swatchCell b svg{width:14rem;height:13rem}
+#panel .swatchCell.worn{border-color:var(--green)}#panel .swatchCell.selected{border-color:#ff9ac2;background:#3b2c44}
+.style .samples.heaps{grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(5,1fr);gap:6rem}
+.samples.heaps .sample{font-size:18rem;padding:0 0 3rem}.samples.heaps .sample canvas{height:46rem;margin-bottom:-3rem}.samples.heaps .unknown{height:44rem;line-height:44rem;font-size:42rem}
+.shop.guns .inventory.secrets{grid-template-columns:repeat(4,minmax(0,1fr))}
+.inventory.secrets .mystery p{font-size:17rem;line-height:1.2}
+.records .subTabs button{padding-left:12rem;padding-right:12rem}
+
 /* Sits behind the game, so it is only ever seen if the game has not started */
 #loading{position:fixed;inset:0;display:grid;place-content:center;justify-items:center;gap:12px;padding:24px;font:700 18px/1.4 sans-serif;text-align:center;color:#c7d6eb}
 #loading a{color:#b5f252;padding:8px;touch-action:auto}
