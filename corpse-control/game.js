@@ -1223,7 +1223,7 @@ function player(g){
   let load=g.reload?Math.sin(PI*g.reload/g.gun.reload):0;
   local(p.x,p.y,s,0,()=>{
     c.scale(face,1);
-    const her=billie(o);
+    const her=charlotte(o);
     survivorLeg(her?9:10,-p.walk*Math.sin(t),true,o,skin);
     survivorLeg(her?-9:-11,p.walk*Math.sin(t),false,o,skin);
     torso(o,cloth,skin,bob);
@@ -1246,7 +1246,7 @@ function player(g){
       flat('M-20 -10L-7 -6L-7 14L0 22L20 22Q17 26 6 25H-7L-22 16Z',skin[1]);
       survivorHair(o);
       oval(-15,8,6.8,8.2,skin[0],INK,2.6,-.45);
-      line('M-18 8Q-15 4 -12 11',skin[1],2.2);if(her)dot(-16,17,2.6,'#ffd84a',INK,1.6);
+      line('M-18 8Q-15 4 -12 11',skin[1],2.2);if(her)dot(-16,17,2.6,'#ffd84a',INK,1.6);frontLock(o,g.time);
       expression(o,aim);
       headwear(o,skin);
     });
@@ -1876,13 +1876,13 @@ const [C,U,R,E,L]=['common','uncommon','rare','epic','legendary'];
 // key, name, rarity (none = free), rank reward. The first piece in each slot is the default look,
 // and only that and the two survivors are free.
 const wardrobe={
-  survivor:['Survivor',['max','Max'],['billie','Billie']],
-  skin:['Head',['sun','Sun-kissed'],['porcelain','Porcelain',C],['honey','Honey',C],['umber','Umber',C],['espresso','Espresso',C],['ghoul','Undead',L]],
-  hair:['Hair',['brown','Chestnut'],['black','Jet black',C],['gold','Blond',C],['silver','Silver fox',U],['pink','Bubblegum',R],['bald','Bald',C]],
+  survivor:['Survivor',['andrew','Andrew'],['charlotte','Charlotte']],
+  skin:['Head',['sun','Fair'],['porcelain','Porcelain',C],['honey','Honey',C],['umber','Umber',C],['espresso','Espresso',C],['ghoul','Undead',L]],
+  hair:['Hair',['brown','Dark brown'],['black','Jet black',C],['gold','Blond',C],['silver','Silver fox',U],['pink','Bubblegum',R],['bald','Bald',C]],
   hat:['Hat',['cap','Red cap'],['none','Bare head',C],['duck','Duck hat',E],['top','Top hat',R],['helmet','Army helmet',R],['cat','Kitty ears',E]],
   face:['Expression',['focus','Focused'],['smile','Cheeky',C],['panic','Panic',C],['grit','Gritted teeth',C],['sleep','Half asleep',U],['wink','Wink',C]],
   eyes:['Glasses',['none','No glasses'],['specs','Readers',C],['sun','Shades',U],['goggles','Swim goggles',R],['mono','Cyber eye',L],['star','Star specs',E]],
-  beard:['Facial hair',['none','Clean shave'],['tache','Fake moustache',C],['goatee','Goatee',C],['beard','Lumberjack',U],['whiskers','Silver whiskers','',2]],
+  beard:['Facial hair',['none','Full beard'],['shave','Clean shave',C],['tache','Fake moustache',C],['goatee','Goatee',C],['beard','Lumberjack',U],['whiskers','Silver whiskers','',2]],
   top:['Tops',['coat','Blue coat'],['hood','Hoodie',C],['tee','Striped tee',C],['vest','Army vest',R],['bare','Shirtless',U],['suit','Dinner jacket',E]],
   chest:['Neckwear',['scarf','Scarf'],['none','No accessory',C],['tie','Silk tie',C],['ammo','Bandolier',R],['tags','Dog tags',U],['bow','Bow tie',U]],
   arms:['Arms',['none','No accessory'],['float','Swim armbands',R],['armor','Shoulder pads',E],['captain','Captain band',C],['parrot','Pirate parrot','',5],['flame','Ghost flame','',10]],
@@ -1919,6 +1919,9 @@ function selection(profile,slot,id=0){
 }
 function readProfile(data={}){
   if(!data||typeof data!=='object')data={};
+  // Their names in version 0.6
+  const renamed={max:'andrew',billie:'charlotte'}[data.outfit?.survivor];
+  if(renamed)data={...data,outfit:{...data.outfit,survivor:renamed}};
   const p={unlocks:[],outfit:{},paint:[],checkpoint:data.checkpoint||null};
   readRecords(data,p);
   for(const key of ['bits','lifetime','runs','kills','best','cleared']){
@@ -1976,7 +1979,7 @@ if(typeof module==='object')module.exports={rarities,catalog,perks,rewards,wardr
 
 // ---------- outfit.js ----------
 const complexions={
-  sun:['#ffbd78','#e58246','#ffda99'],porcelain:['#ffe1bc','#db9d86','#fff4cf'],
+  sun:['#ffc797','#e88f5f','#ffe2ba'],porcelain:['#ffe1bc','#db9d86','#fff4cf'],
   honey:['#dc8e52','#aa5034','#ffbb75'],umber:['#a5603b','#72322b','#d7804a'],
   espresso:['#744437','#462029','#ae6b4e'],ghoul:['#9acc57','#5a893e','#dff58b']
 };
@@ -1986,15 +1989,18 @@ const clothes={
   tee:['#f6e8ca','#b5333d','#fff'],vest:['#778343','#475136','#bbcc72'],
   suit:['#32394c','#191e2f','#78829a']
 };
-const billie=o=>o.survivor==='billie';
-// Billie's hair hangs behind her head, so it is drawn before the face.
+const charlotte=o=>o.survivor==='charlotte';
+// Their own dark brown each, and their own eyes. Every other shade is shared.
+const ownHair={andrew:['#3a2721','#6f4a3a'],charlotte:['#4c2e27','#85543f']},eyeColors={andrew:'#86abbd',charlotte:'#9a6238'};
+const hairTone=o=>o.hair==='brown'?ownHair[o.survivor]||ownHair.andrew:hairColors[o.hair];
+// Charlotte's hair hangs behind her head, so it is drawn before the face.
 function longHair(o,time){
-  if(!billie(o)||o.hair==='bald')return;
-  const [base,light]=hairColors[o.hair],sway=Math.sin(time*2.6)*.05;
+  if(!charlotte(o)||o.hair==='bald')return;
+  const [base,light]=hairTone(o),sway=Math.sin(time*2.6)*.05;
   local(-22,-6,1,sway,()=>{
     if(o.hair==='brown'){
-      path('M2 -6Q-20 -10 -25 6Q-31 22 -25 35Q-22 47 -33 57Q-10 58 -4 42Q2 27 -3 14L4 8Z',base,INK,3.5);
-      line('M-15 4Q-22 20 -16 35Q-14 43 -18 50',light,3);line('M-7 14Q-10 24 -8 36',light,2);
+      path('M6 -16Q-15 -14 -17 12Q-20 36 -17 58Q-6 65 6 60Q12 40 12 2Z',base,INK,3.5);
+      line('M-10 4Q-13 30 -11 52M-3 12Q-6 34 -3 54',light,2.6);
     }else if(o.hair==='black'){
       for(const [x,y,r] of [[-4,-8,13],[-14,4,13],[-19,18,13],[-17,33,13],[-6,42,12],[3,32,12],[-4,16,13]])dot(x,y,r,base,INK,3);
       for(const [x,y] of [[-18,1],[-23,15],[-21,30],[-9,40],[-8,13]])dot(x,y,3.8,light);
@@ -2010,8 +2016,19 @@ function longHair(o,time){
     }
   });
 }
-function billieHair(o){
-  const [base,light]=hairColors[o.hair];
+// The front of her long hair falls over her ear and shoulder, so it goes on last.
+function frontLock(o,time){
+  if(!charlotte(o)||o.hair!=='brown')return;
+  const [base,light]=hairTone(o);
+  local(-17,-12,1,Math.sin(time*2.6+.6)*.03,()=>{
+    // No outline along the top, so it joins the rest of her hair
+    flat('M-8 -1Q4 -8 10 0Q8 14 10 30Q10 48 14 61Q5 69 -7 64Q-13 40 -11 14Z',base);
+    line('M10 0Q8 14 10 30Q10 48 14 61Q5 69 -7 64Q-13 40 -11 16',INK,3);
+    line('M-4 6Q-6 30 -1 57M3 5Q1 28 6 53',light,2.2);
+  });
+}
+function charlotteHair(o){
+  const [base,light]=hairTone(o);
   if(o.hat!=='none'){
     path('M-27 9Q-36 0 -32 -18L-22 -25L-3 -17Q-5 -6 -11 -5Q-9 7 -13 15Q-20 14 -21 6Z',base,INK,3.2);
     line('M-26 -12Q-28 -4 -24 3',light,2.4);return
@@ -2033,13 +2050,20 @@ function billieHair(o){
     path('M-28 10Q-37 -4 -31 -20Q-25 -38 -6 -41L-4 -47L5 -42L14 -46L17 -38L27 -37L27 -28L34 -21L28 -17L22 -21L15 -11L8 -20L-3 -8Q-8 -4 -12 12L-20 8Z',base,INK,3.4);
     line('M-24 -17Q-18 -31 -3 -34M6 -34L18 -29M-22 -6L-20 4',light,3);return
   }
-  path('M-28 10Q-37 -6 -31 -22Q-20 -42 5 -40Q31 -38 32 -11Q22 -25 9 -26Q0 -12 -9 -9Q-9 4 -13 14L-20 8Z',base,INK,3.4);
-  line('M7 -33Q-14 -34 -24 -14M12 -33Q23 -30 27 -21',light,3);
+  path('M-28 10Q-38 -8 -31 -24Q-20 -42 6 -41Q31 -39 33 -8L32 -1Q27 -18 10 -31Q0 -14 -9 -6L-13 8L-20 8Z',base,INK,3.4);
+  line('M5 -35Q-15 -32 -24 -12M14 -34Q24 -29 28 -19',light,2.8);
 }
 function survivorHair(o){
   if(o.hair==='bald')return;
-  if(billie(o))return billieHair(o);
-  const [base,light]=hairColors[o.hair];
+  if(charlotte(o))return charlotteHair(o);
+  const [base,light]=hairTone(o);
+  if(o.hair==='brown'){
+    path('M-24 15Q-33 8 -32 -8L-27 -23L-5 -16L-9 -2L-14 -4L-14 7L-18 14Z',base,INK,3.5);
+    line('M-27 -9Q-28 0 -24 7',light,2.4);
+    if(o.hat!=='none')return;
+    path('M-28 0Q-37 -13 -30 -25L-25 -33L-17 -35L-12 -39L-3 -38L3 -41L11 -38L19 -37L23 -32L29 -28L31 -12L27 -19L22 -18L18 -22L13 -17L8 -21L2 -18L-3 -20L-8 -12L-10 -3L-19 -4Z',base,INK,3.4);
+    line('M-25 -19Q-20 -28 -11 -31M-3 -32L5 -34M13 -32L21 -28M-13 -22L-5 -26M6 -27L14 -27',light,2.6);return
+  }
   path('M-26 10L-32 14L-31 0L-36 3L-31 -17L-23 -23L-5 -15L-9 -1L-15 -4L-13 12L-18 10L-16 20L-26 17Z',base,INK,3.5);
   flat('M-27 -5L-28 -14L-12 -13L-20 -7L-19 -1Z',light);
   if(o.hair==='gold'){
@@ -2071,7 +2095,7 @@ function headwear(o,skin){
       flat('M-30 -13Q-32 -33 -12 -38Q-24 -29 -19 -11Z','#b92629');
       flat('M-16 -32Q-4 -46 15 -33L20 -28Q1 -35 -16 -25Z','#ff8535');
       line('M-13 -14Q-16 -29 -6 -39','#ad2c26',2.1);dot(-7,-41,4,'#ef4a26',INK,2.5);
-      path('M4 -15Q5 -29 15 -27Q23 -26 23 -15Z',o.hair==='bald'?skin[1]:hairColors[o.hair][0],INK,2.4);
+      path('M4 -15Q5 -29 15 -27Q23 -26 23 -15Z',o.hair==='bald'?skin[1]:hairTone(o)[0],INK,2.4);
       rect(1,-18,25,6,'#ff9930',INK,2,2);
       for(let i=6;i<22;i+=5)dot(i,-15,1.1,'#813626');
       line('M-27 -9L-7 -14','#ff852c',2.3);
@@ -2103,13 +2127,13 @@ function headwear(o,skin){
   }
 }
 function expression(o,aim){
-  const sleepy=o.face==='sleep',panic=o.face==='panic',wink=o.face==='wink';
+  const iris=eyeColors[o.survivor]||eyeColors.andrew,sleepy=o.face==='sleep',panic=o.face==='panic',wink=o.face==='wink';
   oval(8,1,8.2,10,'#fff8db',INK,2.5);
-  oval(11,2+aim*3.2,panic?2.5:4.5,panic?3:6.6,INK);dot(12,aim*3.2,1.45,'#fff');
+  oval(11,2+aim*3.2,panic?2.5:4.6,panic?3:6.7,INK);if(!panic){oval(11.3,2.2+aim*3.2,3.1,5.1,iris);oval(11.8,2.2+aim*3.2,1.8,3.2,INK)}dot(12,aim*3.2,1.45,'#fff');
   if(!wink){
-    oval(23,0,5,8.4,'#fff3d2',INK,2.3);oval(25,1+aim*2.6,panic?1.6:3,panic?2:5.5,INK)
+    oval(23,0,5,8.4,'#fff3d2',INK,2.3);oval(25,1+aim*2.6,panic?1.6:3,panic?2:5.5,INK);if(!panic){oval(25.3,1.2+aim*2.6,1.9,4,iris);oval(25.6,1.2+aim*2.6,1.1,2.4,INK)}
   }else line('M27 -4L20 0L28 2',INK,2.6);
-  const her=billie(o);
+  const her=charlotte(o),full=!her&&o.beard==='none';
   if(her&&!sleepy){
     line('M0 -2Q5 -12 15 -6'+(wink?'':'M19 -5Q23 -11 28 -5'),INK,2.6);
     line('M1 -4L-5 -8M-.5 0L-6 -2'+(wink?'':'M27 -6L31 -10'),INK,2.2);
@@ -2117,13 +2141,18 @@ function expression(o,aim){
   }
   if(sleepy)path('M0 2Q0 -15 15 -6L16 2ZM18 1Q22 -14 28 -5V1Z',complexions[o.skin][1],INK,2);
   line(o.face==='focus'||o.face==='grit'?'M-1 -9Q5 -9 15 -4M20 -5L27 -11':panic?'M0 -8L11 -13M20 -12L27 -8':'M0 -8Q6 -14 14 -9M20 -9L26 -10',INK,her?2.7:3.8);
-  if(her)oval(-1,14,5,2.8,'#ff5c6c4d');else line('M-1 11L3 13M-3 14L1 16',complexions[o.skin][1],1.9);
+  if(her)oval(-1,14,5,2.8,'#ff5c6c4d');else if(full){
+    const [shade,shine]=o.hair==='bald'?ownHair.andrew:hairTone(o);
+    path('M-14 -6L-9 -5Q-10 5 -5 14Q0 18 5 14Q9 10.5 15 12.5Q20 10.5 25 13L27.5 11Q28.5 22 20 29Q10 33.5 0 30Q-13 23 -15 9Z',shade,INK,2.6);
+    line('M-10 9Q-8 17 -3 22M3 26L8 28M16 27L20 24',shine,1.8)
+  }else line('M-1 11L3 13M-3 14L1 16',complexions[o.skin][1],1.9);
   if(panic)oval(15,18,5,5.5,'#71283a',INK,2.3);
   else if(o.face==='grit'){
     path('M6 16Q19 12 23 15L22 21H8Z','#fff6cb',INK,2.3);
     line('M12 16V20M18 16V20M7 18H21',INK,1.1)
   }else if(wink||o.face==='smile')path('M6 12Q14 16 23 13Q17 30 6 12Z','#fffce3',INK,2.2);
   else if(her)path('M11 17Q14 14 17 15.5Q20 14 23 16.5Q17 22 11 17Z','#e0506a',INK,1.7);
+  else if(full)path('M9 18Q15 15 22 17.5Q16 22.5 9 18Z','#d47e6c',INK,1.7);
   else line('M12 17Q17 14 22 16',INK,2.4);
   if(o.eyes!=='none'){
     line('M-15 2L6 -1M12 0H23',INK,o.eyes==='goggles'?6:3);
@@ -2160,7 +2189,7 @@ function torso(o,cloth,skin,bob){
   if(o.top==='hood'){
     oval(-13,-57+bob,15,18,dark,INK,3);line('M-21 -47Q-28 -54 -20 -64',light,4)
   }
-  const her=billie(o);
+  const her=charlotte(o);
   if(her){
     path('M-13 -31Q-10 -42 -15 -53L5 -62L15 -57Q21 -50 17 -43Q12 -38 16 -30L-4 -24Z',light,INK,3.5);
     flat('M-12 -46Q-2 -41 15 -42Q12 -38 14 -33H-12Q-10 -40 -12 -46Z',dark);
@@ -2178,7 +2207,7 @@ function torso(o,cloth,skin,bob){
     case 'tee':
       for(let y=-54;y<=-38;y+=8)rect(-8,y,25,4,dark);break;
     case 'bare':
-      // Billie wears a sports top here
+      // Charlotte wears a sports top here
       if(her){
         path('M-14 -53L-8 -56Q-3 -48 5 -49Q10 -51 11 -59L15 -57Q21 -50 17 -42L-12 -41Q-12 -47 -14 -53Z','#ef4f86',INK,2.6);
         line('M-9 -45L14 -46','#ffb0cc',2.2);break
@@ -2442,11 +2471,13 @@ function perkHTML(){
       button(owned?'Active':(career.bits>=cost?'Buy ':'')+bits(cost),'perk-'+key,'act '+(owned?'green':'pink'),owned||career.bits<cost)+'</section>'
   }).join('')+'</div>'
 }
-// Shirtless is a sports top on Billie.
-const pieceName=(slot,item)=>slot==='top'&&item.key==='bare'&&career.outfit.survivor==='billie'?'Sports top':item.name;
+// Two pieces go by another name on Charlotte.
+const herNames={'top.bare':'Sports top','beard.none':'None'};
+const pieceName=(slot,item)=>career.outfit.survivor==='charlotte'&&herNames[slot+'.'+item.key]||item.name;
 function fittingRoom(){
   const gun=storeTab==='paint',slot=gun?'paint':storeSlot;
-  const items=catalog[slot],current=selection(career,slot,storeGun);
+  // Andrew can shave. Charlotte has nothing to shave.
+  const items=catalog[slot].filter(i=>i.key!=='shave'||career.outfit.survivor!=='charlotte'),current=selection(career,slot,storeGun);
   const item=items.find(i=>i.key===previewItem)||items[0];
   const owned=owns(career,slot,item,storeGun),active=current===item.key,heads=stat('g'+storeGun+'.headkills');
   const action=active?'Equipped':owned?'Equip':item.need?fmt(heads)+' / '+fmt(item.need[storeGun])+' kills':item.rank?'Free at rank '+item.rank:career.bits<item.cost?'Need '+bits(item.cost-career.bits)+' more':'Buy &amp; equip '+bits(item.cost);
@@ -2559,7 +2590,7 @@ function snapshot(){
 }
 function wearCheck(){
   // Taking something off is not dressing up, and both survivors are free, so neither counts.
-  if(Object.keys(wardrobe).every(slot=>{const i=catalog[slot].find(i=>i.key===career.outfit[slot]);return slot==='survivor'||i&&i.key!=='none'&&(i.cost||i.rank)})&&!stat('feat.dressed'))tracker.feat('dressed')
+  if(Object.keys(wardrobe).every(slot=>{const i=catalog[slot].find(i=>i.key===career.outfit[slot]);return slot==='survivor'||i&&i.key!=='none'&&i.key!=='shave'&&(i.cost||i.rank)})&&!stat('feat.dressed'))tracker.feat('dressed')
 }
 function checkRecords(){
   if(!tracker.dirty)return;
@@ -2689,7 +2720,7 @@ function recordsHTML(){
 
 // ---------- menu.js ----------
 // The main menu, the settings screen and the living title picture behind them.
-const version='0.6';
+const version='0.6.1';
 let askReset=false;
 function menuHTML(){
   const g=game,live=g.mode!=='ready'||g.done||g.continues,free=freeTokens(),rank=rankFor(career.lifetime);
