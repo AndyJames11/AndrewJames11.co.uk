@@ -572,6 +572,28 @@ h3{font-size:30rem;-webkit-text-stroke:4rem var(--ink)}
 .keys{column-span:all;grid-template-columns:repeat(4,auto);justify-content:space-between;gap:13rem 22rem}
 /* Three cards to read: progress goes above them */
 #stage:has(#panel.reward) #progressNote{bottom:auto;top:14rem}
+/* Repairs by hand */
+#mend{position:absolute;transform:translate(-50%,-100%);height:44rem;padding:0 15rem 3rem 9rem;gap:9rem;border-width:3rem;border-radius:13rem;font-size:21rem;background:linear-gradient(#e7b56c,#b9783a);box-shadow:inset 0 3rem #ffe0a8,inset 0 -4rem #85502a,0 3rem var(--ink);color:#2a1712;white-space:nowrap;pointer-events:none;-webkit-text-stroke:0}
+#mend kbd{background:#2a1712;color:#ffe9c4;border-color:#5a3522;box-shadow:none}
+#mend.busy{background:linear-gradient(#c0f658,#88db36);box-shadow:inset 0 3rem #eeff96,inset 0 -4rem #4ca333,0 3rem var(--ink)}
+.touch #mend{transform:none;left:56rem;top:auto;bottom:28rem;height:96rem;width:290rem;font-size:31rem;border-radius:22rem;border-width:4rem;pointer-events:auto;padding:0 0 5rem;touch-action:none}
+/* Charged guns */
+#load.charged{border-color:#2a1c5c;background:linear-gradient(#2b2158f5,#171235f5);box-shadow:inset 0 3rem #8f7bff,0 0 22rem #8b6bff88,0 4rem var(--ink)}
+#load.charged #weapon{color:#c9bcff}
+.card.charged,.gunSummary.charged{border-color:#8b6bff;background:linear-gradient(140deg,#2c2260,#171c3a)}.card.charged header span,.gunSummary.charged .fitted{color:#a996ff}
+/* Fifteen guns and a door */
+.shop.guns .inventory{gap:9rem;margin-top:14rem}.shop.guns .card{padding:8rem 12rem 9rem}.shop.guns .card main{height:57rem}.shop.guns .card canvas{height:54rem}
+.shop.guns .card h3{font-size:25rem}#panel.shop.guns{padding:16rem 26rem 20rem}
+.card.door{flex-direction:column;gap:3rem;border:3rem solid #6d3244;background:linear-gradient(130deg,#3a2540,#1c1e36);box-shadow:inset 0 2rem #7a4560;color:#ffc2a8;-webkit-text-stroke:0}
+.card.door .unknown{font-size:56rem;color:#9a5376}.card.door b{font:italic 700 25rem/1 Barlow}.card.door small{font:700 17rem Barlow;color:#d9a9b4}
+.touch #panel.shop.guns .card .act{height:50rem}
+/* Things nobody has found yet */
+.secret{color:#ff9ad0!important}
+.sample .unknown{height:62rem;font-size:58rem;line-height:62rem;color:#6d5a86}.samples.lots .unknown,.samples.many .unknown{height:50rem;line-height:50rem;font-size:48rem}
+.showcase .unknown{position:absolute;inset:0;display:grid;place-items:center;font-size:210rem;color:#1d3a5a}
+.setOn{color:#ffcc41}.storeHint .setOn{font:italic 700 24rem/1 Barlow;text-transform:uppercase}
+/* Fifteen weapon challenges */
+.recGrid.four{grid-template-columns:repeat(4,minmax(0,1fr));gap:8rem}.four .feat{gap:10rem;padding:6rem 11rem 7rem 9rem}.four .medal{width:46rem;height:46rem;font-size:22rem}.four .feat h3{font-size:21rem}#panel .four .feat p{font-size:16rem}
 
 /* Sits behind the game, so it is only ever seen if the game has not started */
 #loading{position:fixed;inset:0;display:grid;place-content:center;justify-items:center;gap:12px;padding:24px;font:700 18px/1.4 sans-serif;text-align:center;color:#c7d6eb}
