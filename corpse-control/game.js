@@ -4573,7 +4573,7 @@ function drawDelivery(dt,W,H,S){
     if(odd==='suit')local(x,y-Math.abs(Math.sin(step))*6*S,1.5*S,0,()=>{rect(-15,-17,27,11,'#242b3d',INK,2);rect(-12,-17,5,7,'#fff');rect(-11,-16,2.6,8,'#e8334e');rect(-14,-52,18,8,'#242b3d',INK,2);rect(-20,-45,30,4,'#242b3d',INK,2);rect(10,-13,14,11,'#8a5130',INK,2,1)})
   }
   const a=Math.min(1,d.t*3,Math.max(0,6-d.t+(d.t0||0)));
-  if(a>0){c.save();c.globalAlpha=a;const w=Math.min(W*.54,d.note.length*13.5*S+60*S),x=W-w/2-34*S;rect(x-w/2,H*.05,w,54*S,'#14202f',INK,4*S,8*S);label(d.note,x,H*.05+28*S,Math.min(25*S,w/d.note.length*1.75),'#ffd83a',null);c.restore()}
+  if(a>0){c.save();c.globalAlpha=a;const w=Math.min(W*.4,d.note.length*13.5*S+60*S),x=W*.53;rect(x-w/2,H*.05,w,54*S,'#14202f',INK,4*S,8*S);label(d.note,x,H*.05+28*S,Math.min(25*S,w/d.note.length*1.75),'#ffd83a',null);c.restore()}
   if(Math.floor(d.t*1.6)>d.cooed){d.cooed++;quack(0,.75+Math.random()*.5)}
   if(duckSpot(29,W,H,S)[0]<-80*S)delivery=null
 }
