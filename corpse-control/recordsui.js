@@ -73,7 +73,7 @@ function notice25(g,pct){
 function nextNotice(){
   const g=noticeQueue.shift(),el=$('progressNote');noticeOn=!!g;
   if(!g){el.hidden=true;return}
-  el.innerHTML='<div class="top"><b>'+g.name+'</b><em>'+g.pct+'%</em></div><div class="recTrack"><i style="width:'+100*g.v/g.goal+'%"></i></div><small><span>'+g.unit.replace('$#','cash').replace('# ','').replace('#','')+'</span><span>'+fmt(Math.round(g.v))+' / '+fmt(g.goal)+'</span></small>';
+  el.innerHTML='<div class="top"><b>'+g.name+'</b><em>'+g.pct+'%</em></div><div class="recTrack"><i style="width:'+100*g.v/g.goal+'%"></i></div><small><span>'+g.unit.replace('#',fmt(g.goal))+'</span><span>'+fmt(Math.round(g.v))+' / '+fmt(g.goal)+'</span></small>';
   el.className=settings.progress;el.hidden=false;placeNotice();
   el.style.animation='none';void el.offsetWidth;el.style.animation='';
   setTimeout(nextNotice,2700)

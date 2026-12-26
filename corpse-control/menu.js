@@ -1,19 +1,19 @@
 'use strict';
 // The main menu, the settings screen and the living title picture behind them.
-const version='0.4';
+const version='0.5';
 let askReset=false;
 function menuHTML(){
   const g=game,live=g.mode!=='ready'||g.done||g.continues,free=freeTokens(),rank=rankFor(career.lifetime);
   const deepest=Math.max(savedBest,stat('max.wave')),top=career.boards.score?.[0]?.v;
   const line=[deepest?'Best wave '+deepest:'',top?'High score '+big(top):'','Rank '+rank.level+' · '+rank.title].filter(Boolean);
   const wave=g.mode==='clear'?g.wave+1:g.wave;
-  return '<div class="masthead"><h1 id="panelTitle">Dead<em>shift</em></h1><p>'+line.join('<i></i>')+'</p></div>'+
+  return '<div class="masthead"><h1 id="panelTitle">Corpse<br><em>Control</em></h1><p>'+line.join('<i></i>')+'</p></div>'+
     '<div class="menuList">'+button(live?'<span>Continue run<small>'+(g.mode==='over'?'Wave '+g.wave+' lost':'Wave '+wave+' · '+CASH(g.cash))+'</small></span>':'Start run','play','green play')+
     button(icon('brain')+'<span>Locker</span>'+bits(career.bits),'locker','pink wide')+
     button(icon('trophy')+'<span>Records</span>'+(free?'<span class="dotCount">'+free+' to spend</span>':'<em>'+fmt(credOf(stat))+' Cred</em>'),'records','blue wide')+
     '<div class="two">'+button('Settings','settings')+button('How to play','help')+'</div>'+
     (live&&g.mode!=='over'?button('End run &amp; bank '+bits(payout(g).total),'restart','padOption'):'')+'</div>'+
-    '<div class="version">Version '+version+'</div>'
+    '<div class="corner"><div class="version">Version '+version+'</div></div>'
 }
 function settingsHTML(){
   const value=key=>key==='sound'?(muted?'off':'on'):settings[key];
@@ -50,7 +50,7 @@ function settingAction(op){
 function wipeCareer(data){
   const runs=Math.max(career.runs,Number(data.runs)||0)+1;
   career=readProfile({...data,runs});tracker.log={};persist();
-  savedBest=stat('max.wave');try{localStorage.setItem('deadshift.best',savedBest)}catch{}
+  savedBest=stat('max.wave');try{localStorage.setItem('corpsecontrol.best',savedBest)}catch{}
   levels=null;reset();if(career.checkpoint&&game.resume(career.checkpoint))game.applyProfile(career,buffOf(career));
   setOverlay('menu')
 }

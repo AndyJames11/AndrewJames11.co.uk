@@ -1,5 +1,5 @@
 'use strict';
-const profileKey='deadshift.career.v1',legacyKey='deadshift.checkpoint.v1';
+const profileKey='corpsecontrol.career.v1',legacyKey='corpsecontrol.checkpoint.v1';
 let localOnly=false;
 function loadCareer(){
   let data;

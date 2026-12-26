@@ -4,7 +4,7 @@ let screenCtx,background=document.createElement('canvas'),foreground=document.cr
 let touch=wantsTouch(), rotated=false, overlay='', tab='guns',overButton=false;
 let viewDpr=1,rightPointer=null,leftPointer=null,aimTouch=null,fireHeld=false,queued=false,move={x:0,y:0},keys=new Set();
 let savedBest=0,muted=false;
-try{savedBest=Number(localStorage.getItem('deadshift.best'))||0;muted=localStorage.getItem('deadshift.mute')==='yes'}catch{}
+try{savedBest=Number(localStorage.getItem('corpsecontrol.best'))||0;muted=localStorage.getItem('corpsecontrol.mute')==='yes'}catch{}
 let ac,noise;
 function audioInit(){
   if(muted)return;
@@ -66,7 +66,7 @@ function eventFX(kind,d){
       saveRun();
       if(game.done>savedBest){
         savedBest=game.done;
-        try{localStorage.setItem('deadshift.best',savedBest)}catch{}
+        try{localStorage.setItem('corpsecontrol.best',savedBest)}catch{}
       }
       if(kind==='over'){fx(230,35,.26,.81,'triangle');fx(500,60,.37,.5,'noise')}
       else fx(474,1370,.105,.3,'triangle');
@@ -76,7 +76,7 @@ function eventFX(kind,d){
 let game=new Run(eventFX);
 game.resume(career.checkpoint);game.applyProfile(career,buffOf(career));
 const icon=id=>'<svg aria-hidden="true"><use href="#'+id+'"/></svg>';
-const splash='<div class="splash">'+icon('skull')+'Deadshift</div>';
+const splash='<div class="splash">'+icon('skull')+'Corpse Control</div>';
 const closeButton='<button id="close" class="square" data-op="close" aria-label="Close">'+icon('exit')+'</button>';
 const button=(label,op,style='',disabled=false)=>'<button class="'+style+'" data-op="'+op+'" '+(disabled?'disabled':'')+'>'+label+'</button>';
 let trail=[],home=false,activeGun=-1,oldCombo=0,priorMode='';
@@ -112,7 +112,7 @@ function updateAudio(){
   $('audio').title=(muted?'Enable sound':'Mute sounds')+' (M)'
 }
 function toggleAudio(){
-  muted=!muted;try{localStorage.setItem('deadshift.mute',muted?'yes':'no')}catch{}
+  muted=!muted;try{localStorage.setItem('corpsecontrol.mute',muted?'yes':'no')}catch{}
   updateAudio();audioInit();fx(600,700,.05,.12)
 }
 function stats(items){

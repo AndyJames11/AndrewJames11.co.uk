@@ -374,10 +374,10 @@ h3{font-size:30rem;-webkit-text-stroke:4rem var(--ink)}
 #stage.home #hud{visibility:hidden}
 #shade.menu{background:none;backdrop-filter:none;display:block}
 #panel.menu,.touch #panel.menu:not(.shop){position:absolute;inset:0;width:100%;max-height:none;height:100%;border:0;border-radius:0;box-shadow:none;padding:0;text-align:left;background:linear-gradient(90deg,#081226f2 0,#081226cc 27%,#08122600 52%)}
-.masthead{position:absolute;left:78rem;top:9%}
-.masthead h1{font-size:172rem;line-height:.86;letter-spacing:-1rem;-webkit-text-stroke:17rem var(--ink);text-shadow:0 9rem var(--ink);color:var(--cream)}
+.masthead{position:absolute;left:78rem;top:4.5%}
+.masthead h1{font-size:136rem;line-height:.87;letter-spacing:-.5rem;-webkit-text-stroke:17rem var(--ink);text-shadow:0 9rem var(--ink);color:var(--cream)}
 .masthead h1 em{font-style:italic;color:var(--green)}
-#panel .masthead p{display:flex;align-items:center;gap:13rem;margin:21rem 0 0 4rem;font:700 25rem/1 Barlow;color:#d6e4f5;text-transform:uppercase;letter-spacing:.6rem;white-space:nowrap}
+#panel .masthead p{display:flex;align-items:center;gap:13rem;margin:17rem 0 0 4rem;font:700 24rem/1 Barlow;color:#d6e4f5;text-transform:uppercase;letter-spacing:.6rem;white-space:nowrap}
 .masthead p i{width:7rem;height:7rem;border-radius:50%;background:var(--gold)}
 .menuList{position:absolute;left:78rem;bottom:7%;width:452rem;display:flex;flex-direction:column;gap:14rem}
 .menuList button{height:73rem;font-size:35rem;border-radius:17rem}
@@ -392,10 +392,11 @@ h3{font-size:30rem;-webkit-text-stroke:4rem var(--ink)}
 .menuList .wide .dotCount{height:36rem;line-height:29rem;font-size:21rem;padding:0 13rem;border-radius:20rem}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:14rem}
 .menuList .two button{height:63rem;font-size:29rem;padding:0 8rem 4rem}
-.menuList .slim{height:52rem;font-size:26rem}
 #panel .menuList .padOption{height:auto;padding:5rem 0 0;font-size:23rem;color:#d3e0ef}
-.version{position:absolute;right:30rem;bottom:20rem;background:none;border:0;box-shadow:none;font:700 19rem/1 Barlow;color:#d9e6f5cc;text-transform:none;-webkit-text-stroke:0;padding:12rem}
-.touch .menuList{bottom:5%;gap:12rem}.touch .masthead{top:6%}
+.corner{position:absolute;right:26rem;bottom:18rem;display:flex;align-items:center;gap:8rem}
+.corner .red{height:46rem;font-size:23rem;padding:0 16rem 3rem;border-width:3rem;border-radius:11rem}
+.version{background:none;border:0;box-shadow:none;font:700 19rem/1 Barlow;color:#d9e6f5cc;text-transform:none;-webkit-text-stroke:0;padding:12rem}
+.touch .menuList{bottom:5%;gap:12rem}.touch .masthead{top:3.5%}
 #menuBtn{position:absolute;right:calc(100% + 18rem);height:66rem;font-size:31rem;padding:0 24rem 4rem}
 .touch #menuBtn{height:78rem}
 #help{left:calc(100% + 18rem)}
