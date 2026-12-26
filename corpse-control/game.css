@@ -393,8 +393,8 @@ h3{font-size:30rem;-webkit-text-stroke:4rem var(--ink)}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:14rem}
 .menuList .two button{height:63rem;font-size:29rem;padding:0 8rem 4rem}
 #panel .menuList .padOption{height:auto;padding:5rem 0 0;font-size:23rem;color:#d3e0ef}
-.corner{position:absolute;right:26rem;bottom:18rem;display:flex;align-items:center;gap:8rem}
-.corner .red{height:46rem;font-size:23rem;padding:0 16rem 3rem;border-width:3rem;border-radius:11rem}
+.menuCorner{position:absolute;right:26rem;bottom:18rem;display:flex;align-items:center;gap:8rem}
+.menuCorner .red{height:46rem;font-size:23rem;padding:0 16rem 3rem;border-width:3rem;border-radius:11rem}
 .version{background:none;border:0;box-shadow:none;font:700 19rem/1 Barlow;color:#d9e6f5cc;text-transform:none;-webkit-text-stroke:0;padding:12rem}
 .touch .menuList{bottom:5%;gap:12rem}.touch .masthead{top:3.5%}
 #menuBtn{position:absolute;right:calc(100% + 18rem);height:66rem;font-size:31rem;padding:0 24rem 4rem}
@@ -418,15 +418,14 @@ h3{font-size:30rem;-webkit-text-stroke:4rem var(--ink)}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 
 /* Progress towards a challenge */
-#progressNote{position:absolute;z-index:2;left:29rem;bottom:136rem;width:352rem;pointer-events:none;background:#14233bf0;border:4rem solid var(--ink);border-radius:15rem;box-shadow:inset 0 2rem #56709a,0 4rem var(--ink);padding:9rem 14rem 10rem;color:var(--cream);animation:notice 2.6s both}
+#progressNote{position:absolute;z-index:2;left:29rem;bottom:136rem;width:372rem;pointer-events:none;background:#14233bf0;border:4rem solid var(--ink);border-radius:15rem;box-shadow:inset 0 2rem #56709a,0 4rem var(--ink);padding:9rem 14rem 10rem;color:var(--cream);animation:notice 2.6s both}
 .touch.fight #progressNote.corner{left:56rem;bottom:236rem}
-#progressNote.player{bottom:auto;width:340rem;transform:translate(-50%,-100%);animation-name:noticeFade}
+#progressNote.player{bottom:auto;width:372rem;transform:translate(-50%,-100%);animation-name:noticeFade}
 #progressNote .top{display:flex;justify-content:space-between;align-items:baseline;gap:10rem}
 #progressNote .top b{font:italic 700 25rem/1 Barlow;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-right:3rem}
 #progressNote em{font:italic 700 25rem/1 Barlow;color:var(--gold)}
 #progressNote .recTrack{margin:7rem 0 6rem;height:13rem}
-#progressNote small{display:flex;justify-content:space-between;gap:12rem;font:700 19rem/1 Barlow;color:#c5d6ea}
-#progressNote small span:first-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#progressNote small{display:flex;justify-content:space-between;align-items:flex-end;gap:14rem;font:700 19rem/1.1 Barlow;color:#c5d6ea}
 #progressNote small span:last-child{color:var(--cream);white-space:nowrap}
 @keyframes notice{0%{opacity:0;transform:translateX(-50rem)}8%,88%{opacity:1;transform:none}100%{opacity:0}}
 @keyframes noticeFade{0%,100%{opacity:0}8%,88%{opacity:1}}

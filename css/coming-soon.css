@@ -27,7 +27,7 @@ body, html {
   }
   
   hr {
-    margin: auto;
+    margin: 0 auto 1rem;
     width: 40%;
   }
 

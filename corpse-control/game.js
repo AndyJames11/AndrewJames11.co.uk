@@ -2520,7 +2520,7 @@ function placeNotice(){
   const el=$('progressNote');if(el.hidden)return;
   if(settings.progress==='player'){
     const p=game.player,S=game.scale;
-    el.style.left=clamp(p.x,190,game.W-190)+'rem';el.style.top=Math.max(150,p.y-168*S)+'rem'
+    el.style.left=clamp(p.x,204,game.W-204)+'rem';el.style.top=Math.max(150,p.y-168*S)+'rem'
   }else el.style.left=el.style.top=''
 }
 function toast(kind,title,note){
@@ -2608,7 +2608,7 @@ function recordsHTML(){
 
 // ---------- menu.js ----------
 // The main menu, the settings screen and the living title picture behind them.
-const version='0.5';
+const version='0.5.1';
 let askReset=false;
 function menuHTML(){
   const g=game,live=g.mode!=='ready'||g.done||g.continues,free=freeTokens(),rank=rankFor(career.lifetime);
@@ -2621,7 +2621,7 @@ function menuHTML(){
     button(icon('trophy')+'<span>Records</span>'+(free?'<span class="dotCount">'+free+' to spend</span>':'<em>'+fmt(credOf(stat))+' Cred</em>'),'records','blue wide')+
     '<div class="two">'+button('Settings','settings')+button('How to play','help')+'</div>'+
     (live&&g.mode!=='over'?button('End run &amp; bank '+bits(payout(g).total),'restart','padOption'):'')+'</div>'+
-    '<div class="corner"><div class="version">Version '+version+'</div></div>'
+    '<div class="menuCorner"><div class="version">Version '+version+'</div></div>'
 }
 function settingsHTML(){
   const value=key=>key==='sound'?(muted?'off':'on'):settings[key];
