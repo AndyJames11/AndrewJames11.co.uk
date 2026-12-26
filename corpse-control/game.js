@@ -1854,7 +1854,7 @@ function gunArt(canvas,gun){
   local(gun.pair?40:pistol?61:id===1||id===12||id===15?73:id===14?72:id===11?68:64,gun.pair?39:pistol&&!gun.mods.length?25:33,scale,-.10,()=>fittedGun(gun));c=prev
 }
 function player(g){
-  const o=g.outfit,skin=complexions[o.skin],cloth=clothes[o.top]||skin;
+  const o=g.outfit,duck=o.body==='duck',skin=duck?duckSkin:complexions[o.skin],cloth=duck?duckSkin:clothOf(o)||skin;
   let p=g.player,a=g.angle(),s=g.scale,t=p.step;
   let face=Math.cos(a)>=0?1:-1,aim=Math.atan2(Math.sin(a),Math.abs(Math.cos(a))),kick=g.kick/.115;
   let bob=p.walk*Math.sin(2*t)*2.4+Math.sin(g.time*3.5)*.9;
@@ -1862,10 +1862,9 @@ function player(g){
   local(p.x,p.y,s,0,()=>{
     c.scale(face,1);
     const her=lottie(o);
-    survivorLeg(her?9:10,-p.walk*Math.sin(t),true,o,skin);
-    survivorLeg(her?-9:-11,p.walk*Math.sin(t),false,o,skin);
-    torso(o,cloth,skin,bob);
-    if(o.top==='coat')local(-20,-50+bob,.98,-.09,()=>{
+    if(duck){duckLeg(10,-p.walk*Math.sin(t));duckLeg(-10,p.walk*Math.sin(t));local(0,bob*.5,1,0,duckBody)}
+    else{survivorLeg(her?9:10,-p.walk*Math.sin(t),true,o,skin);survivorLeg(her?-9:-11,p.walk*Math.sin(t),false,o,skin);torso(o,cloth,skin,bob)}
+    if(o.top==='coat'&&!duck)local(-20,-50+bob,.98,-.09,()=>{
       rect(-12,-13,22,36,'#945539',INK,3.5,6);rect(-16,-3,16,21,'#c97b38',INK,3,4);
       rect(-17,-4,17,9,'#f6ab47',INK,2.4,2);rect(-11,2,6,6,'#f9d77a',INK,1.5,1)
     });
@@ -1879,6 +1878,7 @@ function player(g){
     }else neckwear(o.chest,bob);
     // Head
     local(0,-86+bob,1,aim*.22,()=>{
+      if(duck)return duckHead(o,aim);
       if(o.style!=='bald')hairBehind(o,g.time);
       path(her?'M-26 -6 Q-27 -27 -4 -28Q26 -29 28 -9L27 2L29.5 8L25 11Q22 24 9 27H-3Q-26 23 -26 -6Z':'M-26 -6 Q-27 -27 -4 -28Q26 -29 28 -9L27 2L30 9L25 12Q24 26 9 27H-7Q-27 25 -26 -6Z',skin[0],INK,4);
       flat('M-20 -10L-7 -6L-7 14L0 22L20 22Q17 26 6 25H-7L-22 16Z',skin[1]);
@@ -1912,7 +1912,7 @@ function player(g){
         local(19,0,1,0,()=>fittedGun(g.gun));
         path('M2 4L14 3Q20 1 21 5L24 6Q26 13 20 16L2 16Z',far?skin[1]:skin[0],INK,3.1);
         flat('M4 11L21 12L20 15H4Z',skin[1]);
-        if(!['bare','vest'].includes(o.top))rect(0,2,7,15,cloth[1],INK,2.1,1.6);
+        if(!duck&&!['bare','vest','plain'].includes(o.top))rect(0,2,7,15,cloth[1],INK,2.1,1.6);
         if(!far||o.arms!=='parrot')local(-10,5,1,0,()=>armwear(o.arms,aim+turn+.48*load))
       })
     }
@@ -2158,7 +2158,8 @@ function crossArt(x,y,r,color,kind=lookOf('cross')){
     if(kind==='dot'){dot(x,y,j?4.6:7.4,ink);dot(x,y,r+3,null,ink+(j?'66':''),j?1.6:0.01)}
     if(kind==='skull')local(x,y,(r+5)/17,0,()=>path('M-10 13V8Q-17 4 -15 -5Q-13 -16 0 -16Q13 -16 15 -5Q17 4 10 8V13H4V9M-4 9V13H-10M0 13V9',null,ink,(j?2.6:6)*17/(r+5)))
   }
-  if(kind==='skull'){dot(x-(r+5)*.36,y-(r+5)*.16,(r+5)*.17,color,INK,1);dot(x+(r+5)*.36,y-(r+5)*.16,(r+5)*.17,color,INK,1);dot(x,y,1.8,color,INK,1.2)}
+  if(kind==='loading'){const n=Math.floor(performance.now()/90)%8;for(let i=0;i<8;i++){const a=i*TAU/8,k=((i-n+8)%8+1)/8;c.save();c.globalAlpha*=.3+k*.7;dot(x+Math.cos(a)*(r+2),y+Math.sin(a)*(r+2),2.2+k*2.2,color,INK,1.6);c.restore()}dot(x,y,2.6,color,INK,1.5)}
+  else if(kind==='skull'){dot(x-(r+5)*.36,y-(r+5)*.16,(r+5)*.17,color,INK,1);dot(x+(r+5)*.36,y-(r+5)*.16,(r+5)*.17,color,INK,1);dot(x,y,1.8,color,INK,1.2)}
   else if(kind!=='dot')dot(x,y,2.6,color,INK,1.5)
 }
 // ---------- What the power-ups look like out on the field ----------
@@ -2278,7 +2279,10 @@ function sampleArt(el,slot,key,small){
   const prev=c,was=game.outfit,[w,h]=slot==='place'?(small?[224,138]:[460,300]):small?[156,84]:[300,240];
   c=setup(el,w,h,2);game.outfit={...was,[slot]:key};
   const back=col=>{rect(0,0,w,h,col,null,0,small?8:14)};
-  if(slot==='place'){
+  if(slot==='pal'){
+    back('#5f9a5a');const s=small?1.25:3.1;
+    if(key==='none')label('...',w/2,h/2,small?34:70,'#d5efc8',null);else palSprite(key,w/2,h*(small?.93:.82),key==='gnome'?s*.86:s)
+  }else if(slot==='place'){
     const [a,b]=placeShot(key),k=Math.max(w/1100,h/620),left=(w-1100*k)/2;
     c.save();c.beginPath();c.roundRect(0,0,w,h,12);c.clip();c.drawImage(a,left,0,1100*k,620*k);
     const s=small?.62:1.18;
@@ -2306,6 +2310,109 @@ function sampleArt(el,slot,key,small){
     for(const p of pieces){const k=small?.62:1.35;local(w/2+p.vx*big*k,h/2+(p.vy*big+(p.pull??1)*700*big*big/2)*k,k*(small?1.05:1.15),p.along?Math.atan2(p.vy,p.vx):p.still?0:p.a,()=>pieceArt[p.kind](p))}
   }
   game.outfit=was;c=prev
+}
+
+// ---------- pals.js ----------
+// Companions, and the one costume that goes over everything. None of them help. That is the point.
+const palNotes={
+  none:'Just you, then.',
+  rock:'This is Dave. Dave is a rock. He does not fight, talk or help. You will never see him move.',
+  brick:'Brick does exactly what Dave does. He just costs a lot more.',
+  snail:'Express will be with you shortly. Express is always with you shortly.',
+  gnome:'Colin watches your back. He watches it all the time. Please make him stop.',
+  duck:'Geoffrey is a real duck. He has seen what is under the pond, and he will not discuss it.',
+  pixel:'One of the thirty. He was signed for, so he is yours now.',
+  pigeon:'Beans was in the duck delivery. Nobody knows how. He would rather you did not mention it.'
+};
+const palLines={
+  rock:['...'],brick:['...'],snail:['Wait up!','Nearly there.','Go on without me.'],gnome:['I saw that.','Behind you.','Hm.'],
+  duck:['Quack.','Quack?','Quack!'],pixel:['QUACK','PRESS START'],pigeon:['Coo.','Quack. I mean coo.','Nice crumbs.']
+};
+const googly=(x,y,r,look=0)=>{dot(x,y,r,'#fff',INK,2);dot(x+r*.35,y+look,r*.45,INK)};
+const pixelDuck=['....YYY...','...YYYY...','...YYKYOO.','Y..YYYYOO.','YY.YYYY...','YYYYYYYY..','YYWWWYYY..','.YYWYYYY..','..YYYYY...','...O.O....'];
+const pixelTone={Y:'#ffd83a',K:'#14202f',O:'#ff8c28',W:'#f0a51e'};
+function pixels(rows,size,tone=pixelTone){
+  const w=rows[0].length,h=rows.length;
+  for(const pass of [0,1])rows.forEach((row,y)=>[...row].forEach((ch,x)=>{if(ch==='.')return;c.fillStyle=pass?tone[ch]:INK;const g=pass?.25:2.4;c.fillRect((x-w/2)*size-g,(y-h)*size-g,size+g*2,size+g*2)}))
+}
+// Every one of them stands on 0,0 and faces right.
+const palArt={
+  rock(){path('M-24 -3Q-29 -17 -16 -27Q-3 -36 11 -29Q26 -21 24 -6Q22 1 0 1Q-21 1 -24 -3Z','#8d97a6',INK,3.5);flat('M-18 -9Q-20 -19 -9 -25Q0 -30 8 -26Q-7 -22 -10 -8Z','#b9c3cf');line('M10 -9L15 -5M-3 -4L2 -3','#5c6675',2.4);googly(2,-17,5);googly(14,-17,4.4)},
+  brick(){path('M-27 -23L-20 -30L25 -30L25 -6L18 1L-27 1Z','#8f3a2c',INK,3.5);flat('M-24 -21L-18 -27H22L16 -21Z','#e58a6a');rect(-26,-21,43,21,'#c9593f');flat('M-22 -4L-18 -18H-10L-14 -4Z','#dd7657');line('M12 -6L6 -3M-20 -8L-16 -4','#7d2f23',2);googly(-1,-12,5);googly(11,-12,4.4)},
+  snail(t){
+    const w=Math.sin(t*3)*1.5;path('M-30 1Q-20 -9 0 -7L13 -7Q15 -20 22 -24Q31 -23 29 -12Q28 1 18 1Z','#e8bf86',INK,3);line('M21 -23L18 '+(-35+w)+'M26 -23L29 '+(-35-w),INK,3);dot(18,-36+w,3.6,'#fff',INK,2);dot(29,-36-w,3.6,'#fff',INK,2);dot(19,-36+w,1.4,INK);dot(30,-36-w,1.4,INK);
+    dot(-6,-18,17,'#7b63c9',INK,3.4);line('M-6 -18Q-1 -22 -4 -26Q-13 -28 -16 -18Q-14 -7 -3 -8Q7 -11 6 -20','#c8b8ff',3);line('M22 -10Q25 -8 28 -11',INK,2);rect(-15,-39,19,9,'#e53039',INK,2.2,2);label('24H',-5.5,-34,8,'#fff',null)
+  },
+  gnome(){
+    path('M-15 1Q-19 -23 0 -25Q19 -23 15 1Z','#3f86c8',INK,3.2);rect(-15,-9,30,6,'#5a3a26',INK,2);rect(-4,-10,8,8,'#ffc33f',INK,1.8,1);
+    path('M-13 -31Q-17 -11 0 -6Q17 -11 13 -31Z','#f4f1ea',INK,3);oval(0,-32,11,8,'#ffc49a',INK,2.4);dot(0,-29,4,'#f0906a',INK,1.8);dot(-4.6,-34,1.8,INK);dot(4.6,-34,1.8,INK);path('M-15 -36Q0 -44 15 -36L3 -68Q0 -71 -3 -66Z','#e03a3a',INK,3.2);flat('M-9 -40L-1 -62L-3 -41Z','#ff7a68')
+  },
+  duck(t,step){
+    const s=Math.sin(step)*5;for(const [x,k] of [[-3,s],[5,-s]]){line('M'+x+' -9L'+(x+k)+' -1',INK,5.5);line('M'+x+' -9L'+(x+k)+' -1','#ff8c28',2.6);path('M'+(x+k-3)+' -2L'+(x+k+9)+' 1L'+(x+k-4)+' 2Z','#ff8c28',INK,2)}
+    path('M-31 -25Q-22 -20 -15 -25Q-4 -31 9 -26L10 -40Q12 -53 23 -52Q34 -50 32 -39Q30 -33 25 -31Q27 -9 7 -7Q-20 -4 -31 -25Z','#fdfcf6',INK,3.2);path('M-17 -19Q-6 -27 8 -19Q4 -9 -7 -10Q-15 -12 -17 -19Z','#dfe5ec',INK,2.4);
+    path('M31 -45Q40 -46 44 -41Q41 -37 30 -38Z','#ff9a2e',INK,2.4);dot(24,-44,2.4,INK);dot(24.7,-45,.8,'#fff');path('M17 -29L9 -34L9 -24L17 -28L25 -23L25 -33Z','#e8334e',INK,2);dot(17,-28.6,2.4,'#ff7d8c',INK,1.4)
+  },
+  pixel(t,step){local(0,Math.abs(Math.sin(step))*-4,1,0,()=>pixels(pixelDuck,4.4))},
+  pigeon(t,step){
+    const s=Math.sin(step)*4,n=Math.sin(step*2)*2.5;for(const k of [s,-s]){line('M0 -8L'+k+' 0L'+(k+6)+' 0',INK,4.6);line('M0 -8L'+k+' 0L'+(k+6)+' 0','#f0788c',2)}
+    path('M-29 -14L-12 -26Q2 -33 12 -24Q16 -9 0 -6Q-12 -5 -29 -14Z','#8c97ad',INK,3);path('M-24 -16Q-8 -26 4 -18Q-4 -9 -24 -16Z','#6a7590',INK,2.2);line('M-14 -18L-9 -13M-7 -20L-2 -14','#3f4860',2.4);
+    path('M3 -23L'+(7+n)+' -37Q'+(14+n)+' -44 '+(20+n)+' -37L15 -20Z','#4fae8e',INK,2.8);dot(14+n,-38,7.4,'#8c97ad',INK,2.8);path('M'+(20+n)+' -39L'+(29+n)+' -35L'+(20+n)+' -34Z','#ffd27a',INK,2);dot(16+n,-39,3,'#ff8c3a',INK,1.4);dot(16.4+n,-39,1.2,INK)
+  }
+};
+function palSprite(kind,x,y,s,t=0,step=0,face=1){
+  const art=palArt[kind];if(!art)return;
+  oval(x,y,26*s,6*s,'#0d2d3080');local(x,y,s,0,()=>{c.scale(face,1);art(t,step)})
+}
+// ---------- Following you about ----------
+const pal={x:-1,y:0,step:0,face:1,wait:0,talk:9,scale:0,kind:''};
+const palPace={duck:175,pixel:190,pigeon:165,snail:7};
+function movePal(g,dt){
+  const kind=g.outfit?.pal,S=g.scale,p=g.player;if(!palArt[kind])return pal.kind='';
+  const x=Math.max(28*S,p.x-62*S),y=clamp(p.y+7*S,g.top,g.end+8*S);
+  if(pal.kind!==kind||pal.scale!==S||pal.x<0||pal.x>g.W){Object.assign(pal,{x,y,kind,scale:S,wait:0});return}
+  if(!dt)return;
+  const dx=x-pal.x,dy=y-pal.y,far=Math.hypot(dx,dy),pace=palPace[kind]*S;
+  if(!palPace[kind]){
+    // Nobody has ever seen them do it.
+    pal.wait=far>120*S?pal.wait+dt:0;if(pal.wait>1.1){Object.assign(pal,{x,y,wait:0})}
+    pal.face=p.x>=pal.x?1:-1
+  }else if(far>(kind==='snail'?3:16)*S){
+    const go=Math.min(far,pace*dt*(far>170*S&&kind!=='snail'?2:1));pal.x+=dx/far*go;pal.y+=dy/far*go;pal.step+=go/S*.16;if(Math.abs(dx)>3*S)pal.face=Math.sign(dx)
+  }else pal.face=1;
+  if(g.mode==='fight'&&(pal.talk-=dt)<=0){
+    pal.talk=(palPace[kind]?18:45)+Math.random()*22;
+    const lines=kind==='duck'&&g.outfit.body==='duck'?['Father?','Quack, sir.']:palLines[kind];
+    pop(pal.x,pal.y-62*S,lines[Math.floor(Math.random()*lines.length)],'#fff7da',20,1.3)
+  }
+}
+const drawPal=g=>{if(pal.kind)palSprite(pal.kind,pal.x,pal.y,g.scale,g.time,pal.step,pal.face)};
+// ---------- Full Duck ----------
+const duckSkin=['#ffd83a','#f0a51e','#fff489'];
+function duckLeg(x,phase){
+  const foot=-phase*8,y=-7-Math.max(0,phase)*4;
+  local(x,0,1,0,()=>{line('M0 -24L'+foot+' '+y,INK,10);line('M0 -24L'+foot+' '+y,'#ff8c28',5);path('M'+(foot-6)+' '+(y+1)+'L'+(foot+4)+' '+(y-3)+'L'+(foot+17)+' '+(y+3)+'L'+(foot+10)+' '+(y+5)+'L'+(foot+12)+' '+(y+8)+'H'+(foot-6)+'Z','#ff8c28',INK,3)})
+}
+function duckBody(){
+  path('M-17 -33L-43 -48Q-41 -33 -34 -27L-41 -25Q-28 -14 -10 -20Z','#f0a51e',INK,3.4);
+  path('M-24 -38Q-23 -61 3 -63Q24 -60 25 -39Q23 -19 1 -18Q-22 -19 -24 -38Z',duckSkin[0],INK,3.8);
+  flat('M-19 -36Q-20 -25 -3 -21Q12 -20 19 -28Q4 -24 -8 -32Q-14 -38 -12 -52Q-18 -46 -19 -36Z',duckSkin[1]);oval(12,-40,8,13,duckSkin[2])
+}
+function duckHead(o,aim){
+  const her=lottie(o);
+  if(o.hat==='none')path('M-5 -26Q-16 -37 -10 -46Q-5 -43 -2 -36Q-1 -48 8 -50Q8 -40 7 -27Z',duckSkin[0],INK,3.2);
+  path('M-28 -2Q-28 -30 2 -31Q30 -29 30 -2Q28 27 0 28Q-26 26 -28 -2Z',duckSkin[0],INK,4);flat('M-23 -4Q-22 20 0 24Q12 24 19 19Q-3 19 -10 5Q-15 -7 -12 -22Q-22 -16 -23 -4Z',duckSkin[1]);
+  // The beard stays. It is still James in there.
+  if(!her&&o.beard==='none'){const [shade,shine]=o.style==='bald'?ownHair.james:hairTone(o);path('M-6 12Q4 17 14 15L31 16Q30 29 20 35L15 31L8 36L3 30L-4 30Q-8 21 -6 12Z',shade,INK,2.8);line('M2 21L5 26M14 22L15 28M22 21L20 27',shine,2)}
+  const iris=eyeColors[o.survivor];
+  oval(7,-5,7.6,9.6,'#fff',INK,2.6);oval(22,-6,5.6,8.4,'#fff',INK,2.4);
+  if(o.face==='sleep')for(const [x,r] of [[7,8],[22,6]])path('M'+(x-r)+' -5Q'+x+' -19 '+(x+r)+' -5Z',duckSkin[1],INK,2.2);
+  oval(9.5,-3+aim*3,4,5.8,iris,INK,1.6);oval(24,-4+aim*3,3,5,iris,INK,1.4);dot(10,-3+aim*3,2,INK);dot(24.4,-4+aim*3,1.7,INK);dot(11,-6+aim*3,1.3,'#fff');
+  if(her)line('M0 -11L-5 -15M4 -14L1 -19M20 -14L20 -19M25 -14L29 -18',INK,2.4);
+  if(['focus','grit'].includes(o.face))line('M-1 -18L13 -13M19 -13L29 -18',INK,3.6);
+  if(her)oval(-3,8,6,3.4,'#ff6c5c66');
+  path('M12 7Q25 0 44 5Q53 8 50 13Q41 16 29 15Q18 17 12 13Z','#ff8c28',INK,3.2);path('M16 15Q29 18 42 15Q39 22 28 22Q18 21 16 15Z','#d9621a',INK,2.6);flat('M18 8Q28 4 38 7Q28 7 19 10Z','#ffc07a');dot(40,8,1.3,INK);
+  glasses(o);
+  if(o.hat!=='none'&&o.hat!=='duck')headwear({...o,style:'bald'},duckSkin)
 }
 
 // ---------- render.js ----------
@@ -2542,12 +2649,12 @@ function drawScene(g,dt){
   for(const t of g.turrets)turretArt(g,t);
   if(g.mode==='fight'||g.mode==='ready')aimGuide(g);
   for(let z of actors){
-    if(z===p)player(g);
+    if(z===p){if(pal.y<=p.y)drawPal(g);player(g);if(pal.y>p.y)drawPal(g)}
     else if(z.x<W+90)zombie(g,z)
   }
   for(const v of g.cars)carArt(g,v);
   if(g.mode==='ready'){
-    local(p.x,p.y-(['top','duck','cat','crown'].includes(g.outfit?.hat)||g.outfit?.hat==='none'&&['mohawk','knot','bunches'].includes(g.outfit.style)?174:154)*S+Math.sin(g.time*3)*3,S,0,()=>{
+    local(p.x,p.y-(['top','duck','cat','crown','pillow','dave'].includes(g.outfit?.hat)||g.outfit?.hat==='none'&&['mohawk','knot','bunches'].includes(g.outfit.style)?174:154)*S+Math.sin(g.time*3)*3,S,0,()=>{
       label('YOU',0,-5,23,'#a3ffff',INK,4.5);
       path('M-9 11L9 11L0 21Z','#7efffb',INK,2.6)
     })
@@ -2757,9 +2864,18 @@ const feats=[
   ['vandal','Vandal','Find the hidden target in all six locations',40,'Once is an accident. Six is a hobby.'],
   ['gold','Fool\'s Gold','Kill a golden zombie',10,'All that glitters still bites.'],
   ['set','Dressed for Success','Wear a full outfit that does something',10,'Some outfits are more than the sum of their parts.'],
-  ['sets','Wardrobe Department','Find all twelve outfit bonuses',50,'Twelve outfits. Twelve secrets.']
+  ['sets','Wardrobe Department','Find all twelve outfit bonuses',50,'Twelve outfits. Twelve secrets.'],
+  // Jokes. They pay in Bits and silly things to wear, never in Cred.
+  ['parcel','A Small Administrative Error','Take delivery of thirty ducks',0,'An old code opens the main menu. Up twice, down twice, and you know the rest. On a phone, swipe it, then tap twice.'],
+  ['beans','You\'re Not Supposed to Be Here','Find the one that is not a duck',0,'Keep ordering. Sooner or later, one of the thirty is not what it says on the label.'],
+  ['screw','Loose Screw','Unscrew the sign on the main menu',0,'Whoever put up the sign on the main menu was in a hurry.'],
+  ['lights','Who Turned Out the Lights?','Turn the lights off, and on, and on again',0,'There is a light switch in the graveyard. Nobody asks why.'],
+  ['doze','Caught Napping','Leave the main menu alone until everyone nods off, then wake them',0,'Go and make a cup of tea. See who is still awake when you get back.'],
+  ['dave','He Was Always There','Let Dave get as close as he likes',0,'Take Dave to the main menu. Look away. Look back. Repeat.'],
+  ['loading','Please Wait','Sit through the most important loading screen in the game',0,'Your rank on the main menu is not a button. Press it anyway.'],
+  ['ascend','One of Us','Kill 250 zombies in the Duck hat with Geoffrey by your side',20,'Wear the hat. Walk with Geoffrey. Do the work. The ducks are watching.']
 ].map(([id,name,text,cred,clue=''])=>({id,name,text,cred:+cred,clue}));
-const featPages=[[0,12,'1 – 12'],[12,24,'13 – 24'],[24,36,'Elite'],[36,41,'Locations'],[41,53,'Secrets']];
+const featPages=[[0,12,'1 – 12'],[12,24,'13 – 24'],[24,36,'Elite'],[36,41,'Locations'],[41,53,'Secrets'],[53,61,'More secrets']];
 const dressedFor={
   beach:o=>o.eyes==='goggles'&&o.arms==='float'&&o.legs==='shorts'&&o.top==='bare',
   disco:o=>o.eyes==='star'&&o.legs==='disco'&&o.shoes==='skates',
@@ -2916,7 +3032,9 @@ class Tracker {
     }
     if(t===10&&!z.screamed)this.feat('mute');
     if(t===9&&z.shield>0)this.feat('shield');
-    if(g.outfit?.hat==='duck'){this.add('duck');if(this.log.duck>=100||(this.total?.('duck')||0)>=100)this.feat('duck')}
+    if(g.outfit?.hat==='duck'){this.add('duck');if(this.log.duck>=100||(this.total?.('duck')||0)>=100)this.feat('duck');
+      if(g.outfit.pal==='duck'){this.add('ducked');if(this.log.ducked>=250||(this.total?.('ducked')||0)>=250)this.feat('ascend')}
+    }
   }
   clear(g){
     const w=this.wave,n=g.wave;
@@ -2966,30 +3084,32 @@ const rarities={
 };
 const [C,U,R,E,L]=['common','uncommon','rare','epic','legendary'];
 // key, name, rarity (none = free), rank reward. The first piece in each slot is the default look,
-// and only that and the two survivors are free.
+// and only that and the two survivors are free. It is plain on purpose: everything else is a step up.
 const wardrobe={
   survivor:['Survivor',['james','James'],['lottie','Lottie']],
   skin:['Head',['sun','Fair'],['porcelain','Porcelain',C],['honey','Honey',C],['umber','Umber',C],['espresso','Espresso',C],['ghoul','Undead',L]],
   style:['Hairstyles',['own','Short crop'],['messy','Messy',C],['curls','Curls',C],['ponytail','Ponytail',C],['bob','Curtains',C],['bald','Bald',C],['mullet','Mullet',U],['plait','Plait',U],['knot','Top knot',U],['bunches','Bunches',U],['dreads','Dreadlocks',R],['mohawk','Mohawk',R]],
   hair:['Hair colour',['brown','Dark brown'],['black','Jet black',C],['gold','Blond',C],['ginger','Ginger',C],['silver','Silver fox',U],['pink','Bubblegum',R]],
-  hat:['Hat',['cap','Red cap'],['none','Bare head',C],['duck','Duck hat',E],['top','Top hat',R],['helmet','Army helmet',R],['cat','Kitty ears',E],['crown','Crown','',27],['nightcap','Nightcap','secret',0,'moon']],
-  face:['Expression',['focus','Focused'],['smile','Cheeky',C],['panic','Panic',C],['grit','Gritted teeth',C],['sleep','Half asleep',U],['wink','Wink',C]],
-  eyes:['Glasses',['none','No glasses'],['specs','Readers',C],['sun','Shades',U],['goggles','Swim goggles',R],['mono','Cyber eye',L],['star','Star specs',E]],
+  hat:['Hat',['none','No hat'],['cap','Red cap',C],['duck','Duck hat',E],['top','Top hat',R],['helmet','Army helmet',R],['cat','Kitty ears',E],['crown','Crown','',27],['nightcap','Nightcap','secret',0,'moon'],['pillow','Pillow','secret',0,'doze'],['dave','Dave the Hat','secret',0,'dave']],
+  face:['Expression',['calm','Neutral'],['focus','Focused',C],['smile','Cheeky',C],['panic','Panic',C],['grit','Gritted teeth',C],['sleep','Half asleep',U],['wink','Wink',C]],
+  eyes:['Glasses',['none','No glasses'],['specs','Readers',C],['sun','Shades',U],['goggles','Swim goggles',R],['mono','Cyber eye',L],['star','Star specs',E],['pixel','Pixel shades','secret',0,'parcel'],['glow','Glowing eyes','secret',0,'lights']],
   beard:['Facial hair',['none','Full beard'],['shave','Clean shave',C],['tache','Fake moustache',C],['goatee','Goatee',C],['beard','Lumberjack',U],['whiskers','Silver whiskers','',2]],
-  top:['Tops',['coat','Blue coat'],['hood','Hoodie',C],['tee','Striped tee',C],['vest','Army vest',R],['bare','Shirtless',U],['suit','Dinner jacket',E]],
-  chest:['Neckwear',['scarf','Scarf'],['none','No accessory',C],['tie','Silk tie',C],['ammo','Bandolier',R],['tags','Dog tags',U],['bow','Bow tie',U]],
+  top:['Tops',['plain','Plain T-shirt'],['coat','Blue coat',U],['hood','Hoodie',C],['tee','Striped tee',C],['vest','Army vest',R],['bare','Shirtless',U],['suit','Dinner jacket',E]],
+  chest:['Neckwear',['none','No accessory'],['scarf','Scarf',C],['tie','Silk tie',C],['ammo','Bandolier',R],['tags','Dog tags',U],['bow','Bow tie',U]],
   arms:['Arms',['none','No accessory'],['float','Swim armbands',R],['armor','Shoulder pads',E],['captain','Captain band',C],['parrot','Pirate parrot','',5],['flame','Ghost flame','',10],['buddy','Pocket zombie','',30]],
   legs:['Bottoms',['jeans','Jeans'],['shorts','Beach shorts',C],['sweats','Joggers',C],['army','Camo trousers',U],['smart','Suit trousers',U],['disco','Disco pants',E]],
-  knees:['Knees',['none','No pads'],['pads','Knee pads',C],['riot','Riot guards',R],['neon','Neon pads',U]],
-  shoes:['Footwear',['boots','Trail boots'],['heels','High heels',R],['wellies','Wellies',C],['smart','Smart shoes',C],['skates','Roller skates',L],['kicks','High-tops',U]]
+  knees:['Knees',['none','No pads'],['pads','Knee pads',C],['riot','Riot guards',R],['neon','Neon pads',U],['tape','Duct tape','secret',0,'screw']],
+  shoes:['Footwear',['white','Plain trainers'],['boots','Trail boots',C],['heels','High heels',R],['wellies','Wellies',C],['smart','Smart shoes',C],['skates','Roller skates',L],['kicks','High-tops',U]],
+  body:['Costume',['none','Own clothes'],['duck','Full Duck','secret',0,'ascend']]
 };
 // Things you see while playing rather than wear. A location can be bought, or won with its feat.
 const extras={
+  pal:['Companion',['none','Nobody'],['rock','Dave the Rock',C],['snail','Express the Snail',U],['gnome','Colin the Gnome',R],['duck','Geoffrey the Duck',E],['brick','Brick','mythic'],['pixel','Pixel duck','secret',0,'parcel'],['pigeon','Beans','secret',0,'beans']],
   place:['Location',['graveyard','Graveyard'],['beach','Zombie Beach',E,0,'beach'],['disco','Dead Disco',E,0,'disco'],['camp','Boot Camp',E,0,'camp'],['ball','Black Tie Ball',E,0,'ball'],['pond','Duck Pond',E,0,'pond']],
   burst:['Headshots',['classic','Classic'],['confetti','Confetti',C],['hearts','Hearts',U],['stars','Seeing stars',U],['ducks','Rubber ducks',R],['skulls','Little ghosts','',11],['fireworks','Fireworks','',23]],
   trail:['Bullets',['classic','Tracer'],['ice','Ice',C],['fire','Fire',U],['notes','Music notes',R],['bubbles','Bubbles','',7],['ghost','Ghostly','',19],['rainbow','Rainbow','',29],['moonbeam','Moonbeams','secret',0,'vandal']],
   bags:['Sandbags',['classic','Sandbags'],['pink','Pink',C],['bricks','Toy bricks',U],['ginger','Gingerbread',R],['camo','Camo','',13],['gold','Gold','',20],['bones','Bones','secret',0,'sets']],
-  cross:['Crosshair',['classic','Classic'],['plus','Plus',C],['triangle','Triangle',C],['heart','Heart',U],['dot','Dot','',4],['skull','Skull','',15]]
+  cross:['Crosshair',['classic','Classic'],['plus','Plus',C],['triangle','Triangle',C],['heart','Heart',U],['dot','Dot','',4],['skull','Skull','',15],['loading','Loading','secret',0,'loading']]
 };
 // Headhunter is earned on each gun separately and cannot be bought.
 const headhunterGoals=[2500,2500,2500,2500,2500,...Array(13).fill(1000)];
@@ -3077,7 +3197,12 @@ function readProfile(data={}){
     const worn=Object.hasOwn(bundled,old.hair)?bundled[old.hair]:['own'];
     data={...data,unlocks:[...data.unlocks,...kept,...(kept.length?['hat.none']:[])],outfit:{...old,style:old.survivor==='lottie'&&worn[1]||worn[0]}}
   }
-  const p={unlocks:[],outfit:{},paint:[],checkpoint:data.checkpoint||null};
+  // Up to 0.9.1 everyone started in a red cap, coat, scarf and boots. Whoever has those keeps them, and stays dressed.
+  if(data.look!==2&&(data.checkpoint||data.outfit&&typeof data.outfit==='object')){
+    const was={hat:'cap',face:'focus',top:'coat',chest:'scarf',shoes:'boots'};
+    data={...data,unlocks:[...(Array.isArray(data.unlocks)?data.unlocks:[]),...Object.entries(was).map(([slot,key])=>slot+'.'+key)],outfit:{...was,...data.outfit}}
+  }
+  const p={look:2,unlocks:[],outfit:{},paint:[],checkpoint:data.checkpoint||null};
   readRecords(data,p);
   p.kit={};for(const k of Object.keys(kitNames)){const n=data.kit?.[k];if(Number.isSafeInteger(n)&&n>0)p.kit[k]=Math.min(99,n)}
   p.claimed=Number.isSafeInteger(data.claimed)&&data.claimed>0?data.claimed:1;p.start=Number.isSafeInteger(data.start)&&startNames[data.start]?data.start:0;
@@ -3113,9 +3238,8 @@ function acquire(p,slot,key,id=0){
   if(slot==='paint')p.paint[id]=key;
   else if(slot!=='perk')p.outfit[slot]=key;
   if(slot==='style'){
-    // Any new hairstyle includes going without a hat, or nobody would see it.
-    if(key!=='own'&&!p.unlocks.includes('hat.none'))p.unlocks.push('hat.none');
-    if(p.unlocks.includes('hat.none'))p.outfit.hat='none'
+    // Hats come off for a new hairstyle, or nobody would see it.
+    p.outfit.hat='none'
   }
   return true
 }
@@ -3158,6 +3282,9 @@ const clothes={
   tee:['#f6e8ca','#b5333d','#fff'],vest:['#778343','#475136','#bbcc72'],
   suit:['#32394c','#191e2f','#78829a']
 };
+// A plain T-shirt, in a colour each.
+const plainTop={james:['#8db4d8','#5d86ad','#c9e1f5'],lottie:['#e59bb1','#b46a85','#ffd2de']};
+const clothOf=o=>o.top==='plain'?plainTop[o.survivor]||plainTop.james:clothes[o.top];
 const lottie=o=>o.survivor==='lottie';
 // Their own dark brown each, and their own eyes. Every other shade is shared.
 const ownHair={james:['#3a2721','#6f4a3a'],lottie:['#4c2e27','#85543f']},eyeColors={james:'#52adac',lottie:'#9a6238'};
@@ -3359,6 +3486,11 @@ function headwear(o,skin){
       path('M-31 -10Q-33 -34 -8 -40Q14 -45 27 -26Q46 -30 54 -8Q56 4 47 8Q44 -8 30 -10Q10 -22 -31 -10Z','#5b6fd0',INK,4);
       flat('M-28 -15Q-28 -32 -8 -36Q-19 -27 -18 -15Z','#8fa2f4');for(const [x,y,r] of [[-14,-27,3.6],[4,-34,3],[16,-22,3.4],[37,-18,3]])star(x,y,r*1.5,'#ffe27a',null);
       path('M-33 -11Q0 -23 31 -13L30 -4Q0 -13 -31 -2Z','#f4f1ff',INK,2.8);dot(48,11,7,'#f4f1ff',INK,2.8);dot(46,9,2,'#fff');break;
+    case 'pillow':
+      path('M-36 -26Q-43 -44 -31 -49Q0 -58 33 -50Q45 -44 37 -26Q42 -15 31 -14Q0 -20 -30 -12Q-42 -14 -36 -26Z','#f7f4ff',INK,4);flat('M-31 -29Q-35 -41 -27 -45Q-8 -51 10 -49Q-14 -42 -20 -22Z','#fff');
+      for(const x of [-18,0,18])line('M'+x+' -50Q'+(x+3)+' -33 '+(x-1)+' -17','#b9c4ee',2.6);line('M-29 -13Q-28 8 -19 22M27 -14Q31 4 25 18','#7d8bd8',3.4);break;
+    case 'dave':
+      local(1,-23,1.12,-.06,()=>palArt.rock());break;
     case 'crown':
       path('M-31 -8L-38 -42L-22 -30L-15 -54L-1 -34L14 -55L20 -31L36 -44L30 -10Q0 -20 -31 -8Z','#ffcc41',INK,4);
       flat('M-29 -14L-33 -35L-22 -25L-16 -44L-8 -31L-20 -17Z','#fff3a8');flat('M20 -16L25 -34L32 -37L28 -13Z','#d98a1f');
@@ -3371,6 +3503,32 @@ function headwear(o,skin){
       line('M-19 -23L-31 -26M-19 -20L-31 -19M9 -24L21 -29M10 -21L24 -21','#e1cffa',2);
       path('M-9 -24L-3 -25L-6 -21Z','#ffafc7',INK,1.5);
       line('M-13 -19Q-10 -16 -6 -21Q-3 -16 2 -20',INK,1.8);break;
+  }
+}
+function glasses(o){
+  if(o.eyes!=='none'){
+    if(!['pixel','glow'].includes(o.eyes))line('M-15 2L6 -1M12 0H23',INK,o.eyes==='goggles'?6:3);
+    switch(o.eyes){
+      case 'mono':
+        dot(8,0,12,'#79869e',INK,2.5);dot(8,0,8,'#a3163e',INK,2);dot(9,0,5,'#ff372c');dot(10,-1,2.7,'#ffe9b2');break;
+      case 'star':
+        star(8,0,14,'#ffe02e');star(25,-1,10,'#ffcf39');dot(8,0,4,'#cb2871');dot(25,-1,3,'#cb2871');break;
+      case 'specs':
+        dot(7,0,10,'#92caff46',INK,2.6);oval(25,-1,7,9,'#92caff44',INK,2.6);line('M1 0L6 -6M21 -2L24 -6','#fff',1.8);break;
+      case 'sun':
+        path('M-5 -6L33 -7L30 4Q20 13 18 -1H15Q14 13 0 7Z','#1d283d',INK,2.7);
+        flat('M1 4L7 -5H11L4 5ZM22 3L26 -5H29L24 3Z','#81a6c5');break;
+      case 'pixel':
+        for(const [x,y,w,h] of [[-17,-8,54,5],[-4,-4,19,5],[-1,0,14,5],[19,-4,15,5],[21,0,11,5]])rect(x,y,w,h,'#0b0f18');
+        for(const [x,y] of [[0,-4],[4,-4],[4,0],[22,-4],[25,0]])rect(x,y,3.6,3.6,'#fff');break;
+      case 'glow':
+        for(const [x,r] of [[10,7],[25,5]]){glow(x,1,r*4.4,'#7dfff0aa');oval(x,1,r,r*1.15,'#b8fff6','#1c9c94',2);dot(x,1,r*.5,'#fff')}break;
+      case 'goggles':
+        for(const [x,w] of [[-5,22],[18,15]]){
+          rect(x,-10,w,19,'#37ebda',INK,2.6,7);rect(x+3,-7,w-6,13,'#2b89c8bb','#176584',1.6,5);
+          seg(x+5,0,x+10,-6,'#e7ffff',2.1)
+        }
+    }
   }
 }
 function expression(o,aim){
@@ -3401,25 +3559,7 @@ function expression(o,aim){
   else if(her)path('M11 17Q14 14 17 15.5Q20 14 23 16.5Q17 22 11 17Z','#e0506a',INK,1.7);
   else if(full)path('M9 18Q15 15 22 17.5Q16 22.5 9 18Z','#d47e6c',INK,1.7);
   else line('M12 17Q17 14 22 16',INK,2.4);
-  if(o.eyes!=='none'){
-    line('M-15 2L6 -1M12 0H23',INK,o.eyes==='goggles'?6:3);
-    switch(o.eyes){
-      case 'mono':
-        dot(8,0,12,'#79869e',INK,2.5);dot(8,0,8,'#a3163e',INK,2);dot(9,0,5,'#ff372c');dot(10,-1,2.7,'#ffe9b2');break;
-      case 'star':
-        star(8,0,14,'#ffe02e');star(25,-1,10,'#ffcf39');dot(8,0,4,'#cb2871');dot(25,-1,3,'#cb2871');break;
-      case 'specs':
-        dot(7,0,10,'#92caff46',INK,2.6);oval(25,-1,7,9,'#92caff44',INK,2.6);line('M1 0L6 -6M21 -2L24 -6','#fff',1.8);break;
-      case 'sun':
-        path('M-5 -6L33 -7L30 4Q20 13 18 -1H15Q14 13 0 7Z','#1d283d',INK,2.7);
-        flat('M1 4L7 -5H11L4 5ZM22 3L26 -5H29L24 3Z','#81a6c5');break;
-      case 'goggles':
-        for(const [x,w] of [[-5,22],[18,15]]){
-          rect(x,-10,w,19,'#37ebda',INK,2.6,7);rect(x+3,-7,w-6,13,'#2b89c8bb','#176584',1.6,5);
-          seg(x+5,0,x+10,-6,'#e7ffff',2.1)
-        }
-    }
-  }
+  glasses(o);
   if(o.beard==='tache')path('M15 14Q7 9 3 15L-3 14Q2 25 15 17Q22 23 31 15Q25 17 22 13Q18 11 15 14Z','#502834',INK,2.2);
   if(o.beard==='whiskers'){
     path('M14 14Q6 8 2 15Q-4 20 -8 11Q-8 31 14 19Q34 29 36 11Q31 19 26 15Q21 10 14 14Z','#cadde8',INK,2.5);
@@ -3463,6 +3603,7 @@ function torso(o,cloth,skin,bob){
     case 'suit':
       path('M-4 -58L8 -36L16 -58Z','#f6f5df',INK,1.5);
       path('M-2 -59L-10 -51L-4 -48L-8 -46L6 -36ZM16 -59L21 -51L18 -48L21 -46L10 -36Z','#66708e',INK,1.5);break;
+    case 'plain':line('M-4 -57Q5 -50 14 -57',dark,2.6);break;
     default:line('M8 -50L9 -38',trim,2);
   }
   path(her?'M-16 -36L16 -38L17 -28L-15 -26Z':'M-19 -36L17 -38L17 -28L-17 -26Z',o.top==='suit'?INK:'#644439',INK,3);
@@ -3543,18 +3684,19 @@ function survivorLeg(x,phase,back,o,skin){
       if(shoe==='heels'){
         path('M-14 6L-10 3L-4 2L3 -4L7 -3L6 7L3 7L2 1L-4 7H-14Z','#ff3158',INK,2.2);return
       }
-      const color={boots:back?'#493a37':'#79513a',wellies:'#f9c22e',smart:'#292633',kicks:'#e53039',skates:'#49d4e4'}[shoe];
+      const color={white:back?'#c3ccd6':'#f1f4f7',boots:back?'#493a37':'#79513a',wellies:'#f9c22e',smart:'#292633',kicks:'#e53039',skates:'#49d4e4'}[shoe];
       if(shoe==='wellies')rect(-6,-11,13,13,color,INK,2.5,2);
       const y=shoe==='skates'?-4:0;
       local(0,y,1,0,()=>{
         path('M-7 -2Q-15 -2 -14 5L-13 7H7L6 -3L0 -4Z',color,INK,3.2);
-        line('M-11 4H5',shoe==='boots'?'#a58060':shoe==='smart'?'#695553':'#fff4bb',2);
+        line('M-11 4H5',shoe==='boots'?'#a58060':shoe==='smart'?'#695553':shoe==='white'?'#a9b5c2':'#fff4bb',2);
         line('M-10 0L-5 -1',shoe==='boots'?'#ce9763':'#fffbdb',1.8);
         if(shoe==='skates')for(const n of [-9,3])dot(n,9.5,3.5,'#ff5684',INK,1.8);
         if(shoe==='kicks')line('M-2 1L3 -1','#fff',2)
       })
     });
-    if(o.knees!=='none'){
+    if(o.knees==='tape'){rect(k-7.5,h-5,15,10,'#b8c1cc',INK,2.4,1);line('M'+(k-6)+' '+(h-2)+'L'+(k+6)+' '+(h-3)+'M'+(k-6)+' '+(h+2)+'L'+(k+6)+' '+(h+1),'#8691a0',1.6)}
+    else if(o.knees!=='none'){
       const riot=o.knees==='riot',col=o.knees==='neon'?'#79ff5c':riot?'#768495':'#887150';
       rect(k-7,h-6,14,riot?15:11,col,INK,2.5,4);seg(k-3,h-3,k+3,h-3,'#ffefbf',1.7);
       if(riot)seg(k-3,h+2,k+3,h+2,INK,2)
@@ -3690,7 +3832,7 @@ function summaryHTML(g){
     '<div class="row">'+button('Main menu','home')+button('Play again','again','green')+'</div>'
 }
 let storeTab='perks',storeSlot='survivor',storeGun=0,previewItem='',notice='';
-const slotOf={style:'survivor',fx:'burst',place:'place'},kinds2={...wardrobe,...extras};
+const slotOf={style:'survivor',fx:'burst',place:'place',pal:'pal'},kinds2={...wardrobe,...extras};
 // A full outfit can do something. The first time each one is found it pays out, and it only ever shows while it is on.
 let setsOn=new Set();
 function checkSets(){
@@ -3776,12 +3918,12 @@ function fittingRoom(){
   const item=items.find(i=>i.key===previewItem)||items[0];
   const owned=owns(career,slot,item,storeGun),active=current===item.key,heads=stat('g'+storeGun+'.headkills');
   const action=active?'Equipped':owned?'Equip':item.need?fmt(heads)+' / '+fmt(item.need[storeGun])+' kills':hush(item)?'Secret':item.rank?'Free at rank '+item.rank:career.bits<item.cost?'Need '+bits(item.cost-career.bits)+' more':'Buy &amp; equip '+bits(item.cost);
-  const place=slot==='place',secret=item.rarity==='secret',won=item.feat&&stat('feat.'+item.feat),feat=!secret&&item.feat&&feats.find(f=>f.id===item.feat);
+  const place=['place','pal'].includes(slot),secret=item.rarity==='secret',won=item.feat&&stat('feat.'+item.feat),feat=!secret&&item.feat&&feats.find(f=>f.id===item.feat);
   const preview='<section class="fitting"><div class="tryout">'+(gun?guns[storeGun].name:kinds2[slot][0])+'</div>'+
     '<div class="showcase">'+(hush(item)?'<span class="unknown">?</span>':'<canvas id="tryArt"></canvas>')+'</div><h2>'+pieceName(slot,item)+'</h2>'+(item.rarity?'<div class="rarity '+item.rarity+'">'+rarities[item.rarity][0]+'</div>':'')+(feat?'<div class="needs">'+(won?'Won with the feat '+feat.name+'.':'Free if you do this: '+feat.text.replace(/^./,ch=>ch.toLowerCase())+'.')+'</div>':'')+(secret&&!won?'<div class="needs">There is a way to win this. Nobody is going to tell you what it is.</div>':'')+(item.need?'<div class="needs">Get '+fmt(item.need[storeGun])+' headshot kills with the '+gunNames[storeGun]+'<div class="recTrack"><i style="width:'+Math.min(100,100*heads/item.need[storeGun])+'%"></i></div></div>':'')+
     button(action,'buy-'+item.key,'act '+(owned?'green':'pink'),active||!owned&&(item.rank||item.need||secret||career.bits<item.cost))+'</section>';
   const categories=gun?knownGuns().map(i=>button(guns[i].name,'model-'+i,i===storeGun?'gold':'')).join(''):
-    Object.entries(storeTab==='fx'?extras:wardrobe).filter(([s])=>s!=='place').map(([s,[name]])=>button(name,'slot-'+s,s===slot?'gold':'')).join('');
+    Object.entries(storeTab==='fx'?extras:wardrobe).filter(([s])=>s!=='place'&&s!=='pal').map(([s,[name]])=>button(name,'slot-'+s,s===slot?'gold':'')).join('');
   const cells=items.map(i=>{
     const active=i.key===current;
     return button((hush(i)?'<span class="unknown">?</span>':'<canvas data-item="'+i.key+'"></canvas>')+'<span class="'+i.rarity+'">'+pieceName(slot,i)+'</span>'+
@@ -3792,18 +3934,19 @@ function fittingRoom(){
 }
 function lockerHTML(){
   const rank=rankFor(career.lifetime),pct=100*(career.lifetime-rank.start)/(rank.next-rank.start);
-  const tabs=[['perks','Perks'],['style','Character'],['paint','Gun skins'],['fx','Effects'],['place','Locations']].map(([id,name])=>button(name,'tab-'+id,storeTab===id?'pink':'')).join('');
+  const tabs=[['perks','Perks'],['style','Character'],['paint','Gun skins'],['pal','Companions'],['fx','Effects'],['place','Locations']].map(([id,name])=>button(name,'tab-'+id,storeTab===id?'pink':'')).join('');
   const upcoming=rankRewards.find(i=>i.rank>rank.level);
   const prize=upcoming?'Rank '+upcoming.rank+' reward · '+rewardText(upcoming):'All rank rewards unlocked';
   const hints={
     perks:'Permanent perks stack with weapon upgrades and stay active in every run.',
     style:'Pick your survivor, then try on a piece and buy it. Some things go well together.',
     paint:'Buy a finish once for every gun. Headhunter is earned gun by gun, with headshot kills.',
+    pal:hush(catalog.pal.find(i=>i.key===previewItem)||catalog.pal[0])?'Somebody has gone missing. Try looking where nobody would.':palNotes[previewItem]||palNotes.none,
     fx:'Things you see in the middle of a fight. None of them change how the game plays.',
     place:'Fight somewhere else, against a crowd dressed for it. Buy a location, or win it by dressing up yourself.'
   };
   return '<div class="notes"><h1 id="panelTitle">Customisation</h1><div class="tabs">'+tabs+'</div>'+wallet()+'</div>'+closeButton+
-    '<div class="storeHint" role="status">'+(localOnly?'Storage unavailable. Purchases will only last until you close this page.':['style','fx'].includes(storeTab)&&setsOn.size?setLine():notice||(storeTab==='style'&&storeSlot==='style'?'Every style works in every hair colour. Your first one comes with Bare head, so you can show it off.':hints[storeTab]))+'</div>'+
+    '<div class="storeHint" role="status">'+(localOnly?'Storage unavailable. Purchases will only last until you close this page.':['style','fx'].includes(storeTab)&&setsOn.size?setLine():notice||(storeTab==='style'&&storeSlot==='style'?'Every style works in every hair colour. Hats come off when you pick one, so you can show it off.':hints[storeTab]))+'</div>'+
     (storeTab==='perks'?perkHTML():fittingRoom())+
     '<div class="career"><strong>Rank '+rank.level+' · '+rank.title+'</strong><div class="rankTrack"><i style="width:'+pct+'%"></i></div>'+
     '<span>'+fmt(rank.next-career.lifetime)+' to rank '+(rank.level+1)+'</span><span>Runs <b>'+fmt(stat('games'))+'</b></span><span>Kills <b>'+fmt(stat('kills'))+'</b></span><span>Best combo <b>×'+fmt(stat('max.combo'))+'</b></span></div>'+
@@ -3816,13 +3959,14 @@ function paintPreviews(){
     if(painting){gunArt(el,{...game.arsenal[storeGun],paint:key});return}
     if(extras[storeSlot])return sampleArt(el,storeSlot,key,small);
     const prev=c,outfit={...career.outfit,[storeSlot]:key};
+    if(storeSlot!=='body')outfit.body='none';
     if(storeSlot==='style'||small&&storeSlot==='hair')outfit.hat='none';
     // Crop each thumbnail to the body part being edited. Show the entire
     // equipped outfit in the main preview, even when two items overlap.
     const thumb=small?{
       hat:[1.08,15,109],hair:[1.14,18,103],skin:[1.18,0,88],face:[1.25,-4,85],
       beard:[1.4,-6,77],eyes:[1.44,-5,87],top:[1.67,0,45],chest:[1.83,0,47],
-      arms:[1.51,12,55+(key==='buddy'?6:0)],legs:[2.03,0,19],knees:[2.12,0,15],shoes:[2.06,0,9],style:[1.1,14,92.5],survivor:[1.95,9,68]
+      arms:[1.51,12,55+(key==='buddy'?6:0)],legs:[2.03,0,19],knees:[2.12,0,15],shoes:[2.06,0,9],style:[1.1,14,92.5],body:[1.9,4,70],survivor:[1.95,9,68]
     }[storeSlot]:null;
     if(thumb){
       if(['top','chest'].includes(storeSlot))outfit.arms='none';
@@ -3832,7 +3976,7 @@ function paintPreviews(){
       if(storeSlot==='top')outfit.chest='none'
     }
     const [scale,dx,dy]=thumb||[1.95,0,71];
-    const [w,h]=!small?[300,320]:storeSlot==='survivor'?[240,290]:storeSlot==='style'?[156,104]:[156,84];
+    const [w,h]=!small?[300,320]:['survivor','body'].includes(storeSlot)?[240,290]:storeSlot==='style'?[156,104]:[156,84];
     c=setup(el,w,h,2);
     if(!small){
       oval(150,302,93,14,'#0a1d32af','#81dfef',2);oval(150,300,63,8,'#071627aa')
@@ -4075,7 +4219,7 @@ function snapshot(){
 }
 function wearCheck(){
   // Taking something off is not dressing up, and both survivors are free, so neither counts.
-  if(Object.keys(wardrobe).every(slot=>{const i=catalog[slot].find(i=>i.key===career.outfit[slot]);return slot==='survivor'||i&&i.key!=='none'&&i.key!=='shave'&&(i.cost||i.rank||i.feat)})&&!stat('feat.dressed'))tracker.feat('dressed')
+  if(Object.keys(wardrobe).every(slot=>{const i=catalog[slot].find(i=>i.key===career.outfit[slot]);return slot==='survivor'||slot==='body'||i&&i.key!=='none'&&i.key!=='shave'&&(i.cost||i.rank||i.feat)})&&!stat('feat.dressed'))tracker.feat('dressed')
 }
 // A new feat is saved the moment you earn it.
 function keepFeats(){
@@ -4084,7 +4228,7 @@ function keepFeats(){
   persist()
 }
 // Finding something hidden pays, once.
-const secretBits={bears:1000,lastone:1000,maxed:10000,charged:500,storm:1500,moon:500,overtime:250,sight:250,vandal:1500,gold:250,sets:3000};
+const secretBits={bears:1000,lastone:1000,maxed:10000,charged:500,storm:1500,moon:500,overtime:250,sight:250,vandal:1500,gold:250,sets:3000,parcel:300,beans:300,screw:150,lights:150,doze:150,dave:300,loading:150,ascend:1000};
 function checkRecords(){
   if(rankFor(career.lifetime).level>shownRank)noteRank();
   if(!tracker.dirty)return;
@@ -4094,8 +4238,8 @@ function checkRecords(){
     const had=tokensNow;
     for(const f of feats)if(now['feat.'+f.id]>levels['feat.'+f.id]){
       const pay=secretBits[f.id];toast(f.clue?'Secret found':'Feat unlocked',f.name,pay?'+'+fmt(pay)+' Bits':'+'+f.cred+' Cred');if(pay)payBits(pay);
-      const place=catalog.place.find(i=>i.feat===f.id),gun=guns.find(g=>g.secret===f.id),gift=Object.keys(catalog).flatMap(slot=>slot==='place'||slot==='perk'?[]:catalog[slot].filter(i=>i.feat===f.id))[0];
-      if(place)toast('Location won',place.name,'In Customisation');if(gun)toast('Secret weapon',gun.name,'In the shop');if(gift)toast('Secret item',gift.name,'In Customisation')
+      const place=catalog.place.find(i=>i.feat===f.id),gun=guns.find(g=>g.secret===f.id),gift=Object.keys(catalog).flatMap(slot=>slot==='place'||slot==='perk'?[]:catalog[slot].filter(i=>i.feat===f.id));
+      if(place)toast('Location won',place.name,'In Customisation');if(gun)toast('Secret weapon',gun.name,'In the shop');for(const g of gift)toast('Secret item',g.name,'In Customisation')
     }
     for(const ch of challengeList)for(let n=levels[ch.id]+1;n<=now[ch.id];n++)toast((ch.group==='Skill'?'Skill ':'Challenge ')+roman[n],ch.name,'+'+ch.cred[n-1]+' Cred');
     gunNames.forEach((n,i)=>{if(now['hunt'+i]>levels['hunt'+i])toast('Camo unlocked','Headhunter · '+n,'In Gun skins')});
@@ -4157,12 +4301,12 @@ function challengesHTML(){
   }).join('')+'</div>'
 }
 // The collecting ones say how far along you are.
-const tallyOf=(id,on)=>on?'':id==='sets'?' ('+outfitSets.filter(s=>stat('set.'+s.key)).length+' found)':id==='vandal'?' ('+Object.keys(sights).filter(k=>stat('sight.'+k)).length+' found)':'';
+const tallyOf=(id,on)=>on?'':id==='ascend'&&stat('ducked')?' ('+fmt(stat('ducked'))+' / 250)':id==='sets'?' ('+outfitSets.filter(s=>stat('set.'+s.key)).length+' found)':id==='vandal'?' ('+Object.keys(sights).filter(k=>stat('sight.'+k)).length+' found)':'';
 function featsHTML(){
   const got=feats.filter(f=>stat('feat.'+f.id)).length;
   return subTabs(featPages.map((p,i)=>[i,p[2]]),recPage,'page').replace('</div>','<span class="count">'+got+' of '+feats.length+' unlocked</span></div>')+'<div class="recGrid">'+feats.slice(...featPages[recPage]).map(f=>{
     const on=stat('feat.'+f.id),hidden=f.clue&&!on;
-    return '<section class="feat '+(on?'done':'locked')+(recPage===2||f.clue?' elite':'')+'"><div class="medal '+(on?'m5':'m0')+'">'+(hidden?'?':icon(on?'trophy':'skull'))+'</div><div class="body"><h3>'+(hidden?'Secret':f.name)+'</h3><p>'+(hidden?f.clue:f.text)+tallyOf(f.id,on)+'</p><div class="tally"><span>'+(on?'Unlocked':'Locked')+'</span><b>+'+f.cred+' Cred</b></div></div></section>'
+    return '<section class="feat '+(on?'done':'locked')+(recPage===2||f.clue?' elite':'')+'"><div class="medal '+(on?'m5':'m0')+'">'+(hidden?'?':icon(on?'trophy':'skull'))+'</div><div class="body"><h3>'+(hidden?'Secret':f.name)+'</h3><p>'+(hidden?f.clue:f.text)+tallyOf(f.id,on)+'</p><div class="tally"><span>'+(on?'Unlocked':'Locked')+'</span><b>+'+(f.cred?f.cred+' Cred':fmt(secretBits[f.id])+' Bits')+'</b></div></div></section>'
   }).join('')+'</div>'
 }
 function bonusesHTML(){
@@ -4228,14 +4372,14 @@ function recordsHTML(){
 
 // ---------- menu.js ----------
 // The main menu, the settings screen and the living title picture behind them.
-const version='0.9.1';
+const version='0.10.0';
 let askReset=false;
 function menuHTML(){
   const g=game,live=g.mode!=='ready'||g.done||g.continues,free=freeTokens(),rank=rankFor(career.lifetime);
   const deepest=Math.max(savedBest,stat('max.wave')),top=career.boards.score?.[0]?.v;
-  const line=[deepest?'Best wave '+deepest:'',top?'High score '+big(top):'','Rank '+rank.level+' · '+rank.title].filter(Boolean);
+  const line=[deepest?'Best wave '+deepest:'',top?'High score '+big(top):'','<span class="rankTap">Rank '+rank.level+' · '+rank.title+'</span>'].filter(Boolean);
   const wave=g.mode==='clear'?g.wave+1:g.wave;
-  return '<div class="masthead"><h1 id="panelTitle">Corpse<br><em>Control</em></h1><p>'+line.join('<i></i>')+'</p></div>'+
+  return '<div class="masthead'+(screwTurns>5?' loose':'')+'"><div class="behind">Property of<br>Geoffrey</div><h1 id="panelTitle">Corpse<br><em>Control</em></h1><span class="screw" style="transform:rotate('+screwTurns*-75+'deg)"></span><p>'+line.join('<i></i>')+'</p></div>'+
     '<div class="menuList">'+button(live?'<span>Continue run<small>'+(g.mode==='over'?'Wave '+g.wave+' lost':'Wave '+wave+' · '+CASH(g.cash))+(g.daily?' · Daily':'')+'</small></span>':'Start run','play','green play')+
     button('<span class="day">'+new Date().getDate()+'</span><span>Daily run</span><em>'+(career.daily.goal?'Done today':career.daily.streak?career.daily.streak+' day streak':'New today')+'</em>','daily','gold wide')+
     button(icon('brain')+'<span>Customisation</span>'+bits(career.bits),'locker','pink wide')+
@@ -4318,8 +4462,13 @@ function drawDisc(dt,S){
   c.save();c.globalAlpha=Math.min(1,moonAwake*3);rect(bx-wide/2,by-20*S,wide,40*S,'#fffdf4',INK,3.4*S,13*S);path('M'+(x-9)+' '+(by-19*S)+'L'+x+' '+(by-34*S)+'L'+(x+11)+' '+(by-19*S)+'Z','#fffdf4',null);label(moonLine,bx,by+1,23*S,'#1b2436',null);c.restore()
 }
 const W0=()=>game.W;
+let standIn=null;const paradeStandIn=()=>standIn||=paradeZombie(0,0);
+function zombieAt(p){
+  const W=game.W,H=game.H,zs=1.72*Math.min(H/790,W/1440*1.12);
+  return parade.filter(z=>!z.down&&Math.abs(p.x-z.x)<36*zs*z.k.size&&p.y<H*(.80+.125*z.row)+6&&p.y>H*(.80+.125*z.row)-122*zs*z.k.size).sort((a,b)=>b.row-a.row)[0];
+}
 function menuPoke(p){
-  const W=game.W,H=game.H;audioInit();
+  const W=game.W,H=game.H;audioInit();if(extraPoke(p))return;
   if(menuDisc&&Math.hypot(p.x-menuDisc[0],p.y-menuDisc[1])<menuDisc[2]*1.05){
     const found=stat('feat.moon');moonAwake=3;
     if(found)moonLine=moonAfter[Math.floor(Math.random()*moonAfter.length)];
@@ -4328,8 +4477,8 @@ function menuPoke(p){
   }
   if(p.x<W*.46||!hero)return;
   // You are never really off duty.
-  const S=Math.min(H/790,W/1440*1.12),zs=1.72*S;shotAt={x:p.x,y:p.y,t:1.2};hero.kick=.115;shotSound(hero.gun.id);
-  const hit=parade.filter(z=>!z.down&&Math.abs(p.x-z.x)<36*zs*z.k.size&&p.y<H*(.80+.125*z.row)+6&&p.y>H*(.80+.125*z.row)-122*zs*z.k.size).sort((a,b)=>b.row-a.row)[0];
+  shotAt={x:p.x,y:p.y,t:1.2};hero.kick=.115;shotSound(hero.gun.id);
+  const hit=zombieAt(p);
   if(!hit)return;
   // Word gets around.
   rowdy=menuTime+6;hit.down=.42;fx(790,366,.1,.12);fx(900,180,.2,.115,'noise');tracker.add('menukills');if(stat('menukills')>=25&&!stat('feat.overtime'))tracker.feat('overtime')
@@ -4341,8 +4490,10 @@ function drawMenu(dt){
     paintPlace({W,H,line:-600,top:Math.round(H*.6),end:Math.round(H*.97),row:H*.054,trees:[[.02,1,0],[.2,.62,1],[.43,.74,0],[.995,.98,1]]},menuBack,menuFront,viewDpr);
     parade=[0,1,2,3,4,5].map(i=>paradeZombie(i,W*(.76+i*.075)))
   }
+  const real=dt;if((idle+=dt)>75&&!lights&&!delivery)dozing=true;
   if(calm.matches)dt=0;
   menuTime+=dt;
+  const still=dozing||lights>0;
   c.drawImage(menuBack,0,0,W,H);
   ambience(game,menuTime,W,H,Array.from({length:22},(_,i)=>[((i*331)%W)+Math.cos(menuTime*.5+i)*22,H*((placeOf()==='disco'?.68:.55)+.4*((i*.37)%1)*(placeOf()==='disco'?.6:1))+Math.sin(i*25+menuTime*.65)*20]),1.2);
   const zs=1.72*S,floor=z=>H*(.80+.125*z.row);
@@ -4351,18 +4502,19 @@ function drawMenu(dt){
   const heroX=W*.585,heroY=H*.955;
   hero=Object.create(game,{scale:{value:2.75*S},time:{value:menuTime},reload:{value:0},walk:{value:0},kick:{value:hero?Math.max(0,hero.kick-dt):0,writable:true},
     player:{value:{x:heroX,y:heroY,step:0,walk:0}},aim:{value:hero?hero.aim:{x:W,y:H*.6}},mode:{value:'ready'}});
+  if(dozing){Object.defineProperty(hero,'outfit',{value:{...game.outfit,face:'sleep'}});hero.aim.x=heroX+300*S;hero.aim.y=heroY+20*S}
   // Aim at whoever is closest and drop them before they arrive.
   const next=parade.filter(z=>!z.down).sort((a,b)=>a.x-b.x)[0];
-  menuDisc=discAt(W,H);drawDisc(dt,S);
+  menuDisc=discAt(W,H);drawDisc(dt,S);drawSwitch(W,H,S);
   if(shotAt){hero.aim.x=shotAt.x;hero.aim.y=shotAt.y;if((shotAt.t-=dt)<=0)shotAt=null}
-  else if(next){
+  else if(next&&!still){
     const tx=next.x-8*zs,ty=floor(next)-76*zs,k=Math.min(1,dt*7);
     hero.aim.x+=(tx-hero.aim.x)*k;hero.aim.y+=(ty-hero.aim.y)*k;
     if(next.x<W*.765&&dt){next.down=.42;hero.kick=.115;next.shot=.07}
   }
   for(const z of parade){
     if(z.down){z.down-=dt;if(z.down<=0)Object.assign(z,paradeZombie(z.order+6,Math.max(W*1.06,...parade.map(o=>o.x+W*.075))))}
-    else{z.x-=z.speed*S*dt*(menuTime<rowdy?4.5:1.5);z.phase+=dt*(menuTime<rowdy?8:3.4)}
+    else if(!still){z.x-=z.speed*S*dt*(menuTime<rowdy?4.5:1.5);z.phase+=dt*(menuTime<rowdy?8:3.4)}
   }
   for(const z of [...parade].sort((a,b)=>a.row-b.row)){
     const y=floor(z);
@@ -4373,14 +4525,150 @@ function drawMenu(dt){
     zombie(view,z);c.restore()
   }
   oval(heroX,heroY,46*hero.scale,12*hero.scale,'#07202699');
-  player(hero);
+  menuPal(W,H,S,heroX,heroY);
+  if(lights===2){
+    // That is not who was standing there.
+    const z=paradeStandIn();z.x=heroX;c.save();c.translate(heroX,0);c.scale(-1,1);c.translate(-heroX,0);
+    zombie(Object.create(game,{scale:{value:2.75*S},mode:{value:'fight'},foot:{value:()=>heroY}}),z);c.restore()
+  }else player(hero);
+  if(career.outfit.pal==='rock'&&daveSteps>=10&&lights!==2)menuPal(W,H,S,heroX,heroY);
+  if(dozing){drawSnores(heroX+40*S,heroY-315*S,1.5*S,.2);for(const z of parade)if(!z.down&&z.x<W)drawSnores(z.x,floor(z)-125*zs*z.k.size,S,z.order*.13)}
   const flash=parade.find(z=>z.down>.35)||shotAt?.t>1.1,lit={11:'',12:'#7dffcf',13:'#8fd3ff'}[hero.gun.id];
   if(flash&&lit)glow(hero.barrel(0).mx,hero.barrel(0).my,70*S,lit);
   else if(flash&&lit!==''){
     const b=hero.barrel(0);
     local(b.mx,b.my,2.3*S,b.angle,()=>{glow(5,0,63,'#ffda3299');flat('M-3 0L6 -16L11 -6L36 -1L15 5L8 16Z','#ff8528');flat('M-2 0L6 -9L9 -3L27 -1L10 3L7 10Z','#fffbb8')})
   }
-  c.drawImage(menuFront,0,H-150*S,W,205*S)
+  c.drawImage(menuFront,0,H-150*S,W,205*S);drawDelivery(real,W,H,S);if(lights===1)drawDark(W,H,S,hero,floor,zs)
+}
+
+// ---------- extras.js ----------
+// More things hiding on the main menu. Everything here is for looks, a few Bits and a laugh.
+const quack=(at=0,low=1)=>{fx(560*low,300*low,.075,.11,'sawtooth',at);fx(410*low,250*low,.05,.13,'square',at+.03)};
+const found=id=>{if(!stat('feat.'+id)){tracker.feat(id);keepLog();fx(523,1046,.09,.3,'triangle');fx(784,1568,.06,.35,'sine',.12)}};
+// ---------- The duck delivery ----------
+const order=['ArrowUp','ArrowUp','ArrowDown','ArrowDown','ArrowLeft','ArrowRight','ArrowLeft','ArrowRight','KeyB','KeyA'];
+let codeAt=0,delivery=null,swipeFrom=null,tapsLeft=0;
+// Swallows the last two letters, so they do not press anything else on the way.
+function duckCode(k){
+  if(k===order[codeAt]){if(++codeAt===order.length){codeAt=0;deliver();return true}fx(300+codeAt*45,320+codeAt*45,.04,.07,'square');return codeAt>8}
+  // A third Up still counts as two.
+  codeAt=k==='ArrowUp'?(codeAt===2?2:1):0;return false
+}
+function deliver(){
+  if(delivery)return;
+  tracker.add('parades');keepLog();
+  const n=(stat('parades')-1)%4,odd=['','back','pigeon','suit'][n];
+  delivery={t:0,odd,at:11+Math.floor(Math.random()*9),got:false,cooed:0,note:odd==='pigeon'?'Duck delivery confirmed. Quantity: 29. We are looking into it.':odd==='suit'?'Duck delivery confirmed. Quantity: 30. One is management.':'Duck delivery confirmed. Quantity: 30.'};
+  for(let i=0;i<6;i++)quack(i*.17,.8+((i*7)%5)*.12);found('parcel')
+}
+const duckSpot=(i,W,H,S)=>[W+70*S+i*74*S-delivery.t*(calm.matches?420:265)*S,H*.985-(i%2)*13*S];
+function drawDelivery(dt,W,H,S){
+  if(!delivery)return;
+  const d=delivery;d.t+=dt;
+  for(let i=0;i<30;i++){
+    const [x,y]=duckSpot(i,W,H,S);if(x<-80*S||x>W+80*S)continue;
+    const step=d.t*9+i*1.7,odd=i===d.at?d.odd:'';
+    palSprite(odd==='pigeon'?'pigeon':'pixel',x,y,1.5*S,d.t,step,odd==='back'?1:-1);
+    if(odd==='suit')local(x,y-Math.abs(Math.sin(step))*6*S,1.5*S,0,()=>{rect(-15,-17,27,11,'#242b3d',INK,2);rect(-12,-17,5,7,'#fff');rect(-11,-16,2.6,8,'#e8334e');rect(-14,-52,18,8,'#242b3d',INK,2);rect(-20,-45,30,4,'#242b3d',INK,2);rect(10,-13,14,11,'#8a5130',INK,2,1)})
+  }
+  const a=Math.min(1,d.t*3,Math.max(0,6-d.t+(d.t0||0)));
+  if(a>0){c.save();c.globalAlpha=a;const w=Math.min(W*.54,d.note.length*13.5*S+60*S),x=W-w/2-34*S;rect(x-w/2,H*.05,w,54*S,'#14202f',INK,4*S,8*S);label(d.note,x,H*.05+28*S,Math.min(25*S,w/d.note.length*1.75),'#ffd83a',null);c.restore()}
+  if(Math.floor(d.t*1.6)>d.cooed){d.cooed++;quack(0,.75+Math.random()*.5)}
+  if(duckSpot(29,W,H,S)[0]<-80*S)delivery=null
+}
+// ---------- Fingers have no arrow keys, so swipes do the same job and two taps finish it ----------
+window.addEventListener('pointerdown',e=>{wakeUp();if(overlay==='menu'&&e.pointerType==='touch')swipeFrom=point(e)},{capture:true});
+window.addEventListener('pointerup',e=>{
+  if(!swipeFrom||overlay!=='menu'){swipeFrom=null;return}
+  const p=point(e),dx=p.x-swipeFrom.x,dy=p.y-swipeFrom.y,far=Math.max(Math.abs(dx),Math.abs(dy));swipeFrom=null;
+  if(far>45)duckCode(Math.abs(dx)>Math.abs(dy)?dx>0?'ArrowRight':'ArrowLeft':dy>0?'ArrowDown':'ArrowUp');
+  else if(codeAt>=8&&far<18)duckCode(order[codeAt])
+},{capture:true});
+// ---------- Nobody is watching, so nobody is working ----------
+let idle=0,dozing=false;
+function wakeUp(){
+  idle=0;if(!dozing)return;
+  dozing=false;moonAwake=3;moonLine='Shhh!';fx(900,300,.08,.2,'triangle');found('doze')
+}
+window.addEventListener('keydown',wakeUp,{capture:true});
+window.addEventListener('pointermove',()=>{if(!dozing)idle=0});
+function drawSnores(x,y,S,seed){c.save();for(let i=0;i<3;i++){const k=(performance.now()*.0003+i/3+seed)%1;c.globalAlpha=Math.sin(k*PI)*.95;label('z',x+k*34*S,y-k*62*S,(17+k*19)*S,'#fff',INK,3)}c.restore()}
+// ---------- The light switch ----------
+let lights=0;
+const switchAt=(W,H,S)=>[W*.968,H*.715,S];
+function drawSwitch(W,H,S){
+  const [x,y]=switchAt(W,H,S);
+  local(x,y,S,0,()=>{rect(-6,20,12,H*.12/S,'#6b4a31',INK,3);rect(-17,-23,34,46,'#f3ead2',INK,3.4,6);rect(-6,-12,12,24,'#c9bfa4',INK,2.4,3);rect(-5,lights===1?1:-11,10,11,'#fffdf4',INK,2.2,2)})
+}
+function flipSwitch(){
+  lights=(lights+1)%3;fx(1900,900,.12,.04,'square');fx(500,260,.08,.06,'square',.03);
+  if(lights===2)fx(120,60,.16,.7,'sawtooth',.1);
+  if(!lights)found('lights')
+}
+// Whoever is about to be on the stage is only a pair of eyes.
+function drawDark(W,H,S,hero,floor,zs){
+  c.fillStyle='#02050cf2';c.fillRect(0,0,W,H);
+  const eyes=(x,y,r,gap,col)=>{glow(x+gap/2,y,r*5,col+'77');dot(x,y,r,col);dot(x+gap,y,r,col)},k=hero.scale,blink=menuTime%4>.16;
+  if(blink)eyes(hero.player.x+9*k,hero.player.y-86*k,4*k,15*k,'#fff6d8');
+  for(const z of parade)if((menuTime+z.order*.9)%3.4>.15)eyes(z.x-16*zs*z.k.size,floor(z)-84*zs*z.k.size,3.4*zs,13*zs,'#ff5a3c');
+  const [x,y,r]=menuDisc;if((menuTime+2)%5>.2)eyes(x-r*.32,y-r*.05,r*.11,r*.64,'#ffffff');
+  drawSwitch(W,H,S)
+}
+// ---------- Dave ----------
+// He comes a little closer every time you look at something else.
+let daveSteps=0;
+function lookAway(){if(career.outfit.pal==='rock'&&++daveSteps===10)found('dave')}
+function menuPal(W,H,S,heroX,heroY){
+  const kind=career.outfit.pal;if(!palArt[kind])return;
+  const s=2.35*S;
+  if(kind==='rock'){
+    if(daveSteps>=10)return local(heroX+2*S,heroY-hatTop(career.outfit)*2.75*S,s,-.06,()=>palArt.rock());
+    return palSprite('rock',W*.405+(heroX-118*S-W*.405)*daveSteps/9,heroY-4*S,s)
+  }
+  palSprite(kind,heroX-128*S,heroY+4*S+(kind==='duck'||kind==='pigeon'?Math.abs(Math.sin(menuTime*1.7))*-3*S:0),s,menuTime,0,kind==='snail'?-1:1)
+}
+const hatTop=o=>({top:143,crown:138,cat:130,duck:138,nightcap:126,helmet:124,pillow:134,dave:148}[o.hat]||(o.style==='mohawk'||o.style==='knot'?132:122));
+// ---------- A loose screw, and loading that never needed doing ----------
+let screwTurns=0,rankTaps=0,loadingShow=null;
+function secretTap(el){
+  if(el.closest('.screw')){
+    if(screwTurns>=6)return true;
+    screwTurns++;fx(1500+screwTurns*90,1300,.05,.05,'square');const s=panel.querySelector('.screw');
+    if(screwTurns<6)s.style.transform='rotate('+screwTurns*-75+'deg) scale('+(1+screwTurns*.05)+')';
+    else{panel.querySelector('.masthead').classList.add('loose');fx(300,70,.2,.35,'triangle');fx(2400,900,.08,.12,'square',.3);fx(2000,800,.05,.1,'square',.45);quack(.7);found('screw')}
+    return true
+  }
+  if(el.closest('.rankTap')){fx(400+rankTaps*80,480+rankTaps*80,.05,.07,'triangle');if(++rankTaps>=5){rankTaps=0;fakeLoading()}return true}
+  return false
+}
+const loadingSteps=[['Filling sandbags',14],['Teaching zombies to walk',31],['Removing teaching from zombies',38],['Counting the zombies. They\'ve moved. Starting again',9],['Removing unnecessary ducks',62],['Adding necessary ducks',88],['Asking Geoffrey',99],['Too many ducks. This is fine',100]];
+function fakeLoading(){
+  if(loadingShow)return;
+  const el=loadingShow=document.createElement('div');el.id='fakeLoad';stage.append(el);let i=0;
+  const end=()=>{if(loadingShow!==el)return;loadingShow=null;el.remove();found('loading')};
+  const step=()=>{
+    if(loadingShow!==el)return;
+    if(i>=loadingSteps.length||overlay!=='menu')return end();
+    const [text,pct]=loadingSteps[i++];
+    el.innerHTML='<b>'+text+(i<loadingSteps.length?'...':'.')+'</b><div><i style="width:'+pct+'%"></i></div><small>'+pct+'%</small>';
+    if(i>=5)quack(0,.8+i*.05);setTimeout(step,i===loadingSteps.length?1900:1050)
+  };
+  step()
+}
+// ---------- What a click on the picture might have been aimed at ----------
+function extraPoke(p){
+  const W=game.W,H=game.H,S=Math.min(H/790,W/1440*1.12),[x,y]=switchAt(W,H,S);
+  if(Math.abs(p.x-x)<36*S&&Math.abs(p.y-y)<42*S&&(lights||!zombieAt(p))){flipSwitch();return true}
+  if(delivery){
+    for(let i=0;i<30;i++){
+      const [dx,dy]=duckSpot(i,W,H,S);if(Math.abs(p.x-dx)>36*S||p.y>dy+12*S||p.y<dy-76*S)continue;
+      if(i===delivery.at&&delivery.odd==='pigeon'){delivery.note='Ah. You were not supposed to see that.';delivery.t0=delivery.t;fx(300,240,.12,.25,'sine');fx(320,250,.1,.25,'sine',.3);found('beans')}
+      else quack(0,.7+Math.random()*.7);
+      return true
+    }
+  }
+  return lights>0
 }
 
 // ---------- codes.js ----------
@@ -4590,7 +4878,7 @@ function eventFX(kind,d){
       hitEffect(game,d);if(!d.first&&!d.kill)break;
       fx(900,180,.2,.115,'noise');if(d.shield||d.plate)fx(1900,900,.07,.09,'square');else if(d.helmet)fx(1310,348,.13,.26);else if(d.head)fx(790,366,.1,.12);break;
     case 'cash':pop(d.x,d.y,'+'+CASH(d.n),'#c3ff56',30);if(once('cash',45))fx(1180,1670,.055,.12,'sine',.045);break;
-    case 'loading':fx(900,100,.18,.135,'noise');break;
+    case 'loading':fx(900,100,.18,.135,'noise');if(game.outfit.body==='duck')quack(.12);break;
     case 'equip':case 'loaded':if(kind==='equip')saveRun();fx(3200,720,.14,.095,'noise');fx(1600,480,.18,.11,'noise',.07);break;
     case 'wall':
       fx(500,45,.48,.28,'noise');fx(96,38,.16,.21);shake=d.broken?5:2;
@@ -4842,6 +5130,7 @@ function setOverlay(next,back=false){
   if(!back){if(!subPanels.has(next))trail=[];else if(next!==overlay)trail.push(overlay)}
   if(next==='menu')home=true;else if(!subPanels.has(next))home=false;
   // The second half of a double click on a button should not fire the gun.
+  if(next==='menu'){idle=0;if(overlay&&overlay!=='menu')lookAway()}
   if(overlay&&!next)armedAt=performance.now()+250;
   calmUntil=0;frozen=false;overlay=next;release();$('shade').hidden=!next;$('hud').inert=!!next;field.inert=!!next;
   $('shade').className=next;stage.classList.toggle('home',home);
@@ -4882,7 +5171,7 @@ function shop(){
   if(overlay==='shop')closePanel();else if(!overlay||overlay==='clear')setOverlay('shop');
 }
 panel.addEventListener('click',e=>{
-  if(overlay==='menu'&&!e.target.closest('button'))return menuPoke(point(e));
+  if(overlay==='menu'&&!e.target.closest('button'))return secretTap(e.target)||menuPoke(point(e));
   const el=e.target.closest('[data-op]');if(!el||el.disabled||tooSoon())return;
   let op=el.dataset.op;
   if(op==='start')return start();
@@ -5016,6 +5305,7 @@ window.addEventListener('keydown',e=>{
   if(k.startsWith('Arrow')||k==='Space')e.preventDefault();
   if(e.repeat)return;
   audioInit();keys.add(k);
+  if(overlay==='menu'&&duckCode(k))return;
   if(k==='KeyB')shop();
   else if(k==='KeyL'){if(overlay==='locker')closePanel();else if(overlay==='menu')openLocker()}
   else if(k==='KeyC'){if(overlay==='records')closePanel();else if(['menu','pause'].includes(overlay))openRecords()}
@@ -5083,7 +5373,7 @@ function frame(t){
   if(overlay==='shop'&&once('shine',50))for(const el of panel.querySelectorAll('canvas[data-gun]'))if(game.arsenal[+el.dataset.gun].charged)gunArt(el,game.arsenal[+el.dataset.gun]);
   // The title screen stays alive. Every other panel sits over a still picture.
   if(overlay==='menu')drawMenu(dt);
-  else if(!frozen){if(home)drawMenu(0);else drawScene(game,dt);frozen=!!overlay}
+  else if(!frozen){if(home)drawMenu(0);else{movePal(game,dt);drawScene(game,dt)}frozen=!!overlay}
   showFps();
   requestAnimationFrame(frame)
 }
