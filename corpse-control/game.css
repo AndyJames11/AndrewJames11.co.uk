@@ -233,7 +233,7 @@ h3{font-size:30rem;-webkit-text-stroke:4rem var(--ink)}
 .categories{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:repeat(7,1fr);gap:9rem 8rem;padding:13rem 10rem 17rem}
 .categories button{padding:0 2rem 3rem;font-size:23rem;border:3rem solid #091628;border-radius:10rem;white-space:nowrap}
 .armory .categories{grid-template-rows:repeat(8,1fr)}
-.fx .categories{grid-template-columns:1fr;grid-template-rows:repeat(4,1fr);gap:14rem}
+.fx .categories{grid-template-columns:1fr;grid-template-rows:repeat(5,1fr);gap:12rem}
 .fx .categories button{font-size:29rem}
 .samples{display:grid;grid-template-columns:repeat(2,1fr);grid-template-rows:repeat(3,1fr);gap:10rem}
 .samples.pair{grid-template-rows:1fr}
@@ -633,7 +633,11 @@ h3{font-size:30rem;-webkit-text-stroke:4rem var(--ink)}
 .samples.heaps .sample{font-size:18rem;padding:0 0 3rem}.samples.heaps .sample canvas{height:46rem;margin-bottom:-3rem}.samples.heaps .unknown{height:44rem;line-height:44rem;font-size:42rem}
 .shop.guns .inventory.secrets{grid-template-columns:repeat(4,minmax(0,1fr))}
 .inventory.secrets .mystery p{font-size:17rem;line-height:1.2}
-.records .subTabs button{padding-left:12rem;padding-right:12rem}
+.records .subTabs{gap:7rem}.records .subTabs button,.touch .records .subTabs button,.touch #panel.records .subTabs button{padding-left:9rem;padding-right:9rem;font-size:20rem;min-width:0}.records .subTabs .count{font-size:18rem}
+
+/* 0.12 */
+.pal .samples.heaps{grid-template-columns:repeat(4,minmax(0,1fr));grid-template-rows:repeat(4,minmax(0,1fr));gap:7rem}
+.pal .samples.heaps .sample{padding:3rem 0 5rem;font-size:17rem;justify-content:space-between;min-height:0;white-space:nowrap}.pal .samples.heaps .sample canvas{height:56rem;margin:0}
 
 /* Sits behind the game, so it is only ever seen if the game has not started */
 #loading{position:fixed;inset:0;display:grid;place-content:center;justify-items:center;gap:12px;padding:24px;font:700 18px/1.4 sans-serif;text-align:center;color:#c7d6eb}
