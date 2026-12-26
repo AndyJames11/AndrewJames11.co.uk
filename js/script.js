@@ -368,9 +368,6 @@ function resetSweepstake() { // Resets sweesptake section back to default state
 
 // CURRENCY CONVERTOR
 
-// API key required for getting conversion rates from v6.exchangerate-api.com
-const apiKey = "307f81c5347b7086b868c498";
-
 // Retrieves values from the form.
 let currencyAmount = document.getElementById("currencyAmount"); // ID of amount to convert field
 let currencyFrom = document.getElementById("currencyFrom"); // ID for 'From' field 
@@ -378,32 +375,68 @@ let currencyTo = document.getElementById("currencyTo"); // ID for 'To' field
 let convert = document.getElementById("convert"); // ID of the 'Convert' button
 let result = document.getElementById("finalValue"); // ID of the result field
 
+// Rates already fetched, stored by 'From' currency. The rates only change once a day,
+// so this avoids asking the API again every time the button is clicked.
+const savedRates = {};
+
+function getRates(fromCurrency) {
+    if (savedRates[fromCurrency]) {
+        return Promise.resolve(savedRates[fromCurrency]);
+    }
+
+    // Obtains current conversion rates from ExchangeRate-API's open access endpoint, which does not need an API key.
+    return fetch(`https://open.er-api.com/v6/latest/${fromCurrency}`)
+    .then(response => {
+        if (response.status === 429) { // 429 means too many requests have been made
+            throw new Error("busy");
+        }
+        return response.json();
+    })
+    .then(data => {
+        if (data.result !== "success" || !data.rates) {
+            throw new Error("no rates");
+        }
+        savedRates[fromCurrency] = data.rates;
+        return data.rates;
+    });
+}
+
 function Convert() {
     let fromCurrency = currencyFrom.value; // Obtains currency selected in 'From' field
     let toCurrency = currencyTo.value; // Obtains currency selected in 'To' field
-    let amount = parseFloat(currencyAmount.value); // Converts value in 'amount' field to a 'floating-point number'.
-    // JavaScript may interpret inputs in this field as Strings even if they are numbers.
-    // This is likely not necessary but I read online that this is considered good practice
+    // Removes commas, spaces and currency symbols so that '£1,000' is read as 1000.
+    let cleanAmount = currencyAmount.value.replace(/[£$€¥,\s]/g, "");
+    let amount = Number(cleanAmount); // Converts value in 'amount' field to a number.
 
-    // If input is not a number (NaN) an alert appears asking to enter a valid number
-    if (isNaN(amount) || amount <= 0) {
+    // If input is empty, not a number (NaN) or not above 0, an alert appears asking to enter a valid number
+    if (cleanAmount === "" || !Number.isFinite(amount) || amount <= 0) {
         alert("Please enter a valid amount.");
         return;
     }
 
-    // Obtains current conversion rates from the currency converter API.
-    fetch(`https://v6.exchangerate-api.com/v6/${apiKey}/latest/${fromCurrency}`)
-    .then(response => response.json())
-    .then(data => {
-        if (data.conversion_rates && data.conversion_rates[toCurrency]) {
-            let rate = data.conversion_rates[toCurrency];
-            let total = rate * amount;
-            result.innerHTML = `${amount} ${fromCurrency} = ${total.toFixed(2)} ${toCurrency}`;
+    // Both currencies must be chosen before anything can be converted
+    if (fromCurrency === "Select One" || toCurrency === "Select One") {
+        alert("Please choose a currency to convert from and to.");
+        return;
+    }
+
+    result.textContent = "Converting...";
+
+    getRates(fromCurrency)
+    .then(rates => {
+        // Ignores this answer if the currencies have been changed or reset since the button was clicked
+        if (currencyFrom.value !== fromCurrency || currencyTo.value !== toCurrency) {
+            result.textContent = "";
+            return;
         }
+        let total = rates[toCurrency] * amount;
+        result.textContent = `${amount} ${fromCurrency} = ${total.toFixed(2)} ${toCurrency}`;
     })
     .catch(error => {
         console.error("Error fetching the exchange rate:", error);
-        result.innerHTML = "Sorry, something went wrong.";
+        result.textContent = error.message === "busy" ?
+            "Too many conversions at the moment. Please try again in 20 minutes." :
+            "Sorry, the exchange rates could not be loaded. Please try again later.";
     });
 };
 
