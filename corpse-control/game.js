@@ -3192,7 +3192,7 @@ function defenceHTML(g){
     return '<button class="wallTile'+(full?' whole':'')+'" data-op="fix'+i+'" aria-label="Section '+(i+1)+', '+h+' of '+max+(full?', intact':', repair for '+CASH(price))+'"'+(full||price>g.cash?' disabled':'')+'><canvas data-wall="'+i+'"></canvas><i><b style="width:'+100*h/max+'%;background:'+wallHue(h/max)+'"></b></i><span>'+(full?h:CASH(price))+'</span></button>'}).join('');
   return '<div class="defence split"><section class="wallSide"><h2>'+wallNames[g.tier][1]+' <em>Lv. '+(g.tier+1)+'</em></h2><p>'+(g.damage?'Pick a damaged section to fix it. The left one is the top of the field.':'All seven sections are intact.')+'</p><div class="wallRow">'+tiles+'</div>'+
     '<div class="fixRow">'+(short?button(some.length?'Repair what I can · '+CASH(some.cost):'Not enough cash','some','act green',!some.length):button(g.damage?'Repair all · '+CASH(g.fixAll):'Nothing to repair','all','act green',!g.damage))+(g.damage&&next&&cost<=g.cash?'<small>Upgrading repairs everything for free.</small>':'')+'</div>'+
-    '<div class="nextWall">'+(next?'<canvas data-tier="'+g.tier+'"></canvas><span class="arrow">➜</span><canvas data-tier="'+(g.tier+1)+'"></canvas><div><h3>'+wallNames[g.tier+1][0]+'</h3><p>'+wallNames[g.tier+1][1]+' · <b>'+max+' → '+next+'</b> HP a section</p>'+button('Upgrade · '+CASH(cost),'upgrade','gold act',cost>g.cash)+'</div>':'<canvas data-tier="'+g.tier+'"></canvas><div><h3>'+wallNames[g.tier][0]+'</h3><p>Structural integrity guaranteed until structural failure.</p></div>')+'</div></section>'+
+    '<div class="nextWall">'+(next?'<canvas data-tier="'+g.tier+'"></canvas><span class="arrow">➜</span><canvas data-tier="'+(g.tier+1)+'"></canvas><div><h3>'+wallNames[g.tier+1][0]+'</h3><p>'+wallNames[g.tier+1][1]+' · <b>'+max+' → '+next+'</b> HP a section</p>'+button('Upgrade · '+CASH(cost)+lacks(cost,g.cash),'upgrade','gold act',cost>g.cash)+'</div>':'<canvas data-tier="'+g.tier+'"></canvas><div><h3>'+wallNames[g.tier][0]+'</h3><p>Structural integrity guaranteed until structural failure.</p></div>')+'</div></section>'+
     '<section class="sentrySide"><canvas id="sentryPic"></canvas>'+sentryHTML(g)+'</section></div>'
 }
 function paintDefences(){
@@ -3248,7 +3248,7 @@ function sentryHTML(g){
   const title='<h3>Sentry'+(n?' <em>Lv. '+n+'</em>':'')+'</h3>';
   if(!g.sentryReady)return title+'<p>Geoffrey Defence Systems opens after wave '+sentryFrom+'.</p>'+button('Opens after wave '+sentryFrom,'sentry','act',true);
   return title+'<p>'+(list?sentryWords[n]:'It cannot get any bigger. We asked.')+'</p><div class="sentryPower">Damage per second <b>'+(n?power(n):0)+(list?' → '+power(n+1):'')+'</b></div><div class="sentryRow">'+
-    (list?button((n?'Upgrade':'Buy')+' · '+CASH(cost),'sentry','gold act',cost>g.cash):'<b>Maximum strength</b>')+
+    (list?button((n?'Upgrade':'Buy')+' · '+CASH(cost)+lacks(cost,g.cash),'sentry','gold act',cost>g.cash):'<b>Maximum strength</b>')+
     (n?button('Targets: '+sentryModes[g.sentryMode],'aimsentry','act '+(g.sentryMode===2?'red':'')):'')+'</div>'
 }
 function paintSentry(){
@@ -5821,7 +5821,7 @@ function perkHTML(){
     const {key,name,text}=perk,level=perkLevel(career.unlocks,key),cost=level<3?perkCost(perk,level+1):0,say=n=>text.replace('#',perkValue(key,n));
     return '<section class="ability '+(level?'unlocked':'')+(level>2?' full':'')+'"><div class="badge">'+perkBadge(key)+'</div><h3>'+name+'<span class="pips" aria-label="Level '+level+' of 3">'+[1,2,3].map(n=>'<i class="'+(n<=level?'on':'')+'"></i>').join('')+'</span></h3>'+
       '<div class="effect">'+say(level||1)+(level&&level<3?'<br><em>Next: '+perkValue(key,level+1)+'</em>':'')+'</div>'+
-      button(level>2?'Maxed':(level?'Level '+(level+1)+' ':'Buy ')+bits(cost),'perk-'+key,'act '+(level>2?'green':'pink'),level>2||career.bits<cost)+'</section>'
+      button(level>2?'Maxed':(level?'Level '+(level+1)+' ':'Buy ')+bits(cost)+lacks(cost,career.bits,fmt),'perk-'+key,'act '+(level>2?'green':'pink'),level>2||career.bits<cost)+'</section>'
   }).join('')+'</div>'+headStart()
 }
 // What new runs begin with. The gun is a choice, the rest is simply yours once you reach the rank.
@@ -6070,7 +6070,7 @@ document.addEventListener('click',e=>{
 function kitShopHTML(){
   return '<div class="kitNote">'+(coop?'In co-op, power-ups last until the end of this run.':'Power-ups are yours to keep. Use them now, or save them for another run.')+'</div><div class="kitGrid">'+kitList.map(i=>{
     const n=kitCount(i.key),full=n>=i.most,cost=game.price(kitCost(i,n));
-    return '<div class="kitCard'+(n?' has':'')+'">'+kitIcon(i.key)+'<h3>'+i.name+'</h3><p>'+i.text+(i.key==='nuke'&&game.nuked&&game.mode==='fight'?' <b>Already used this wave.</b>':'')+'</p><footer><span>'+n+' / '+i.most+'</span>'+button(full?'Full':CASH(cost),'kit-'+i.key,'act gold',full||game.cash<cost)+'</footer></div>'
+    return '<div class="kitCard'+(n?' has':'')+'">'+kitIcon(i.key)+'<h3>'+i.name+'</h3><p>'+i.text+(i.key==='nuke'&&game.nuked&&game.mode==='fight'?' <b>Already used this wave.</b>':'')+'</p><footer><span>'+n+' / '+i.most+'</span>'+button(full?'Full':CASH(cost)+lacks(cost,game.cash),'kit-'+i.key,'act gold',full||game.cash<cost)+'</footer></div>'
   }).join('')+'</div>'
 }
 // ---------- Boss rewards ----------
@@ -6387,7 +6387,7 @@ function recordsHTML(){
 
 // ---------- menu.js ----------
 // The main menu, the settings screen and the living title picture behind them.
-const version='0.18.1';
+const version='0.18.2';
 let askReset=false;
 function menuHTML(){
   const g=game,live=g.mode!=='ready'||g.done||g.continues,free=freeTokens(),rank=rankFor(career.lifetime);
@@ -7828,6 +7828,8 @@ openRun();
 const icon=id=>'<svg aria-hidden="true"><use href="#'+id+'"/></svg>';
 const splash='<div class="splash">'+icon('skull')+'Corpse Control</div>';
 const closeButton='<button id="close" class="square" data-op="close" aria-label="Close">'+icon('exit')+'</button>';
+// What you are short by, under or beside a price
+const lacks=(cost,have,say=CASH)=>cost>have?'<small class="lacks">Need '+say(cost-have)+' more</small>':'';
 const button=(label,op,style='',disabled=false)=>'<button class="'+style+'" data-op="'+op+'" '+(disabled?'disabled':'')+'>'+label+'</button>';
 let trail=[],home=false,activeGun=-1,oldCombo=0,priorMode='';
 function announce(msg){
@@ -7915,7 +7917,7 @@ function gunCard(id){
     const f=feats.find(f=>f.id===gun.secret);
     return '<div class="card mystery"><header><h3>???</h3><span>Secret weapon</span></header><div class="unknown">?</div><p>'+f.clue+'</p></div>'
   }
-  const label=active?'Upgrade':owns?'Equip':CASH(gun.cost);
+  const label=active?'Upgrade':owns?'Equip':CASH(gun.cost)+lacks(gun.cost,g.cash);
   // A gun you own but are not holding can be picked up by clicking anywhere on its card.
   const full=gun.mods.length>5;
   return '<div class="card '+(active?'equipped':owns?'mine':'')+(gun.charged?' charged':'')+'"'+(owns&&!active?' data-op="gun'+id+'"':'')+'><header><h3>'+gun.name+'</h3><span>'+(gun.charged?'Charged':full?active?'Equipped':'Max':gun.mods.length?gun.mods.length+' of 6 fitted':active?'Equipped':gun.type)+'</span></header><main><canvas data-gun="'+id+'"></canvas>'+(active&&full?'<b class="maxed">Max</b>':button(label,active?'mods':'gun'+id,'act '+(owns?'green':'gold'),!owns&&g.cash<gun.cost))+'</main><div class="stats"><span>DMG <b>'+(gun.pellets?gun.pellets+'×':'')+Number(gun.dmg.toFixed(1))+'</b></span><span>'+(gun.money?'Shot <b>'+CASH(g.fee):'Mag <b>'+gun.mag)+'</b></span><span><b>'+Number(gun.rate.toFixed(2))+'</b>/s</span><span>Cash <b>×'+gun.pay+'</b></span></div></div>'
@@ -7950,7 +7952,7 @@ function upgradeHTML(gun){
   const values=rows.map(([title,read])=>'<div><span>'+title+'</span><b class="'+(read(base)!==read(gun)?'better':'')+'">'+read(gun)+'</b></div>').join('');
   const free=giftOn(),items=mods.map(({key,name,description,cost:list},i)=>{
     const cost=game.price(list),gift=free&&key==='laser',owned=gun.mods.includes(key),change=owned?'':upgradeEffect(gun,key);
-    return '<div class="modRow '+(gift?'gift ':'')+(owned?'installed':i===5?'special':'')+'">'+modIcon(key)+'<div><h3>'+name+(key===pick?'<small>Best value</small>':'')+'</h3><span>'+description+'</span>'+(change?'<span class="change">'+change+'</span>':'')+'</div>'+button(owned?'Fitted':gift?'<s>'+CASH(cost)+'</s> Free':CASH(cost),'mod-'+key,'act '+(gift?'green':'gold'),owned||!gift&&(free||game.cash<cost))+'</div>'
+    return '<div class="modRow '+(gift?'gift ':'')+(owned?'installed':i===5?'special':'')+'">'+modIcon(key)+'<div><h3>'+name+(key===pick?'<small>Best value</small>':'')+'</h3><span>'+description+'</span>'+(change?'<span class="change">'+change+'</span>':'')+'</div>'+button(owned?'Fitted':gift?'<s>'+CASH(cost)+'</s> Free':CASH(cost)+(free?'':lacks(cost,game.cash)),'mod-'+key,'act '+(gift?'green':'gold'),owned||!gift&&(free||game.cash<cost))+'</div>'
   }).join('');
   return '<div class="workshop">'+art+'<div class="modStats">'+values+'</div><div class="modNote">'+(free||lessonOn()?'Courtesy of Geoffrey. Don\'t ask where he got it.':gun.charged?'Double damage and half as many rounds again, until the run ends.':gun.mods.length<6&&stat('tip.mods')<4?'A fully upgraded gun can beat one that costs far more. Try improving a favourite.':gunNotes[gun.id]||'Upgrades stay with this weapon for the run.')+'</div></div><div class="choices">'+items+'</div></div>'
 }
