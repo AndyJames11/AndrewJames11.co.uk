@@ -656,6 +656,24 @@ h3{font-size:30rem;-webkit-text-stroke:4rem var(--ink)}
 #panel.summary .panelStats div{padding:8rem 8rem 9rem}#panel.summary .panelStats{margin:11rem auto 8rem}#panel.summary h1{font-size:44rem}
 .runTitle{margin-top:4rem}.receipt{padding-top:9rem;padding-bottom:9rem}#panel.summary .endBalance{margin-top:8rem}#panel.summary .next{margin-bottom:9rem}.touch #panel.summary .panelStats div{font-size:22rem}#panel.summary .promotion{margin-top:8rem}
 
+/* 0.14: filter, saved outfits */
+.storeHint{height:56rem;margin:0;display:flex;align-items:center;justify-content:center;flex-wrap:wrap;padding:0 330rem 0 140rem;line-height:1.15;column-gap:7rem}
+.locker:has(.perkPages) .storeHint{padding:0 230rem 0 140rem}
+.shelfTools,.setsBtn{position:absolute;top:85rem;display:flex;gap:6rem;z-index:2}.shelfTools{right:28rem}.setsBtn{left:34rem}
+.shelfTools button,.setsBtn button{height:38rem;font-size:19rem;padding:0 13rem 3rem;border-width:3rem;border-radius:10rem;white-space:nowrap}
+.touch .storeHint{font-size:20rem}.touch .shelfTools button,.touch .setsBtn button{height:42rem}
+.nothing{display:grid;place-items:center;height:100%;font:700 24rem Nunito;color:#9fb3cc}.samples.none{display:block}
+#panel .style .samples.pair .sample{min-width:0}
+.sets{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12rem;height:458rem}
+.setCard{background:#142438;border:3rem solid #0a1628;border-radius:18rem;box-shadow:inset 0 2rem #344d68;padding:12rem 11rem 15rem;display:flex;flex-direction:column;align-items:center;gap:9rem;min-width:0}
+.setCard.on{border-color:var(--green)}.setCard canvas{flex:1;min-height:0;width:100%;object-fit:contain}
+#panel .setCard button{width:100%;height:50rem;font-size:24rem;padding:0 4rem 3rem;border-width:3rem;border-radius:11rem}#panel .setCard .two{display:flex;gap:7rem;width:100%}#panel .setCard .two button{height:42rem;font-size:19rem}
+.setName{width:100%;box-sizing:border-box;background:#0c1b2d;border:2.5rem solid #33496399;border-radius:9rem;color:#fff9e3;font:italic 700 24rem/1 Barlow;text-align:center;padding:8rem 4rem;text-transform:uppercase;user-select:text;touch-action:auto}
+.setName:focus{border-color:var(--gold);outline:none}
+.setCard.empty{justify-content:space-between;border-style:dashed;border-color:#33496a;background:#14243880}.setCard.empty h3{font-size:24rem;color:#9fb3cc}.plus{font:700 120rem/1 Barlow;color:#33496a}
+.place .samples.many .sample canvas{height:46rem}.place .samples.many{grid-template-rows:repeat(4,minmax(0,1fr))}.place .samples.many .sample{min-height:0;padding:4rem 0 6rem}
+.touch .sets{height:440rem}
+
 /* Sits behind the game, so it is only ever seen if the game has not started */
 #loading{position:fixed;inset:0;display:grid;place-content:center;justify-items:center;gap:12px;padding:24px;font:700 18px/1.4 sans-serif;text-align:center;color:#c7d6eb}
 #loading a{color:#b5f252;padding:8px;touch-action:auto}
