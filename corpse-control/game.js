@@ -822,7 +822,7 @@ class Run {
         glob.gone=true;b.result={head:false};if(b.shell)b.shell.hit=true;this.emit('splash',{x:b.x,y:b.y,shot:true,id:b.id,cleaver:glob.cleaver||glob.brick,brick:glob.brick});return
       }
       if(bear){
-        b.result={head:false};if(b.shell)b.shell.hit=true;this.bears++;this.grace=Math.max(this.grace,this.time+1);this.emit('bear',{x:this.bear.x,y:this.bear.y,n:this.bears});this.bear=null;return
+        b.result={head:false};if(b.shell)b.shell.hit=true;this.bears++;this.grace=Math.max(this.grace,this.time+1);this.emit('bear',{id:b.id,x:this.bear.x,y:this.bear.y,n:this.bears});this.bear=null;return
       }
       if(parcel){b.result={head:false};if(b.shell)b.shell.hit=true;this.grace=Math.max(this.grace,this.time+1);this.unpack();return}
       if(!enemy){
@@ -875,7 +875,7 @@ class Run {
       if(b.shell){if(b.shell.grazed===i)continue;b.shell.grazed=i;b.shell.hit=true}
       // The next few rounds are already on their way, so they get away with it.
       this.grace=this.time+1;this.sight[i]=(this.sight[i]||0)+1;const down=this.sight[i]>=need;
-      this.emit('graze',{x:this.W*u,y:this.top*v,r:this.top*r,i,n:this.sight[i],need,down,place});
+      this.emit('graze',{id:b.id,x:this.W*u,y:this.top*v,r:this.top*r,i,n:this.sight[i],need,down,place});
       if(place==='ball'&&down)this.boom(this.W*u,this.top+(this.end-this.top)*.34,{r:250*this.scale,dmg:520*hpScale(this.wave),by:'item'});
       if(list.every((s,j)=>(this.sight[j]||0)>=s[3])){this.seen=1;this.scene(place)}
     }
@@ -2424,7 +2424,7 @@ function playerArt(g){
       flat('M-20 -10L-7 -6L-7 14L0 22L20 22Q17 26 6 25H-7L-22 16Z',skin[1]);if(o.skin==='ghoul'){oval(8,2,13,14,'#4c6b3a');path('M-4 -20L3 -12L-1 -5',null,'#3d5230',3);for(const [x,y,a] of [[-1,-18,.8],[2,-12,-.2],[0,-7,-1]])local(x,y,1,a,()=>line('M-4 0H4','#3d5230',2))}
       survivorHair(o);
       oval(-15,8,6.8,8.2,skin[0],INK,2.6,-.45);
-      line('M-18 8Q-15 4 -12 11',skin[1],2.2);if(her)dot(-16,17,2.6,'#ffd84a',INK,1.6);hairInFront(o,g.time);
+      line('M-18 8Q-15 4 -12 11',skin[1],2.2);if(her)for(const y of [15,18.5])oval(-15.5,y,2.3,2.7,null,'#ffd84a',1.6);hairInFront(o,g.time);
       expression(o,aim);
       headwear(o,skin);
     });
@@ -2808,14 +2808,24 @@ function sampleArt(el,slot,key,small){
   const prev=c,was=game.outfit,[w,h]=slot==='place'?(small?[224,138]:[460,300]):small?[156,84]:[300,240];
   c=setup(el,w,h,2);game.outfit={...was,[slot]:key};
   const back=col=>{rect(0,0,w,h,col,null,0,small?8:14)};
+  // A quiet corner of the graveyard, with a little moonlight
+  const lawn=()=>{
+    const [a]=placeShot('graveyard'),k=a.width/1100,sh=small?250:300,sw=sh*w/h;c.save();c.beginPath();c.roundRect(0,0,w,h,small?8:14);c.clip();
+    c.drawImage(a,(560-sw/2)*k,(small?250:235)*k,sw*k,sh*k,0,0,w,h);
+    const g=c.createRadialGradient(w/2,h*.6,4,w/2,h*.6,w*.52);g.addColorStop(0,'#d8f7a866');g.addColorStop(1,'#d8f7a800');c.fillStyle=g;c.fillRect(0,0,w,h);c.restore()
+  };
   if(slot==='walk'){
-    back('#5f9a5a');const s=small?.66:1.9,t=1.1;oval(w/2,h*(small?.89:.93),34*s,6*s,'#0d2d3080');
+    lawn();const s=small?.56:1.6,t=1.1;oval(w/2,h*(small?.89:.93),34*s,6*s,'#0d2d3080');
     c.save();c.beginPath();c.rect(0,0,w,h);c.clip();player({player:{x:w/2,y:h*(small?.87:.92),step:t,walk:key==='classic'?.8:1},angle:()=>0,time:0,scale:s,kick:0,reload:0,portrait:true,outfit:{...was,walk:key,back:'none'}});c.restore()
   }else if(slot==='pal'){
-    back('#5f9a5a');const s=small?1.25:3.1;
-    if(key==='none')label('...',w/2,h/2,small?34:70,'#d5efc8',null);else palSprite(key,w/2,h*(small?.93:.82),!small&&['holly','graham','biscuit','winston','gordon'].includes(key)?s*.76:!small&&key==='reginald'?s*.7:small&&['holly','reginald','graham','gordon'].includes(key)?s*.84:key==='gnome'?s*.86:key==='cloud'?s*.58:s)
+    lawn();const s=small?1.13:2.85;
+    // The job is still open
+    if(key==='none')local(w/2,h*.8,small?.8:2,0,()=>{
+      oval(0,2,44,9,'#0d2d3080');path('M-38 -4Q-42 -20 -26 -20Q0 -12 26 -20Q42 -20 38 -4Q30 8 0 8Q-30 8 -38 -4Z','#b9594a',INK,3);oval(0,-8,25,7.5,'#ffe6bd',INK,2.4);line('M-31 -5Q-30 2 -20 4','#e08a74',2.4);
+      line('M27 -14V-32',INK,6);line('M27 -14V-32','#a56b3b',2.6);local(27,-39,1,.07,()=>{rect(-21,-9,42,17,'#fff4d6',INK,2.6,3);label('VACANCY',0,0,9.5,'#2a2f45',null)})
+    });else palSprite(key,w/2,h*(small?.93:.86),!small&&['holly','graham','biscuit','winston','gordon'].includes(key)?s*.76:!small&&key==='reginald'?s*.7:small&&['holly','reginald','graham','gordon'].includes(key)?s*.84:key==='gnome'?s*.86:key==='cloud'?s*.58:s)
   }else if(slot==='emote'){
-    back('#5f9a5a');emoteBubble(w/2,h*(small?.95:.86),small?.62:1.7,key,{quack:.17,help:.4,bad:.9,cheers:1.2,cuppa:.9,tech:2,exec:1.5,calc:1.6,helped:1.8}[key]||1)
+    lawn();emoteBubble(w/2,h*(small?.95:.9),small?.55:1.45,key,{quack:.17,help:.4,bad:.9,cheers:1.2,cuppa:.9,tech:2,exec:1.5,calc:1.6,helped:1.8}[key]||1)
   }else if(slot==='place'){
     const [a,b]=placeShot(key),k=Math.max(w/1100,h/620),left=(w-1100*k)/2;
     c.save();c.beginPath();c.roundRect(0,0,w,h,12);c.clip();c.drawImage(a,left,0,1100*k,620*k);
@@ -2826,7 +2836,7 @@ function sampleArt(el,slot,key,small){
     });
     c.drawImage(b,left,h-(small?24:58),1100*k,205*k);c.restore()
   }else if(slot==='bags'){
-    back('#5f9a5a');
+    lawn();
     if(small)local(w/2,h/2+4,1,0,()=>{[[0,1,2],[-24,-18,1],[22,-18,0]].forEach(([x,y,v])=>bag(x,y+9,0,1,v,false))});else wallSample(w,h)
   }else if(slot==='cross'){
     back('#1c3148');crossArt(w/2,h/2,small?18:44,crossColours[settings.colour],key)
@@ -3490,7 +3500,7 @@ function sentryHTML(g){
   const n=g.sentry,list=sentryPrice[n],cost=list&&g.price(list);
   const power=l=>{const [a,b,on,off]=sentryStats[l-1];return Math.round(a*b*on/(on+off))};
   const title='<h3>Sentry'+(n?' <em>Lv. '+n+'</em>':'')+'</h3>';
-  if(!g.sentryReady)return title+'<p>Geoffrey Defence Systems opens after wave '+sentryFrom+'.</p>'+button('Opens after wave '+sentryFrom,'sentry','act',true);
+  if(!g.sentryReady)return title+'<p>A turret that shoots by itself for the whole run. From Geoffrey Defence Systems, the lowest bidder.</p>'+button('Opens after wave '+sentryFrom,'sentry','act',true);
   return title+'<p>'+(list?sentryWords[n]:'It cannot get any bigger. We asked.')+'</p><div class="sentryPower">Damage per second <b>'+(n?power(n):0)+(list?' → '+power(n+1):'')+'</b></div><div class="sentryRow">'+
     (list?button((n?'Upgrade':'Buy')+' · '+CASH(cost)+lacks(cost,g.cash),'sentry','gold act',cost>g.cash):'<b>Maximum strength</b>')+
     (n?button('Targets: '+sentryModes[g.sentryMode],'aimsentry','act '+(g.sentryMode===2?'red':'')):'')+'</div>'
@@ -4781,13 +4791,13 @@ class Tracker {
       case 'bricked':if(d.hit)this.add('bonked');else this.brick();break;
       case 'petsave':this.add('petsaves');break;
       case 'plank':if(d.id>=0){this.add('hits');this.add('g'+d.id+'.hits');w.hits++}if(d.down){this.add('planks');if((this.total?.('planks')||this.log.planks)>=15)this.feat('planning')}break;
-      case 'bear':this.add('hits');w.hits++;if(d.n>=3)this.feat('bears');break;
+      case 'bear':this.add('hits');if(d.id>=0)this.add('g'+d.id+'.hits');w.hits++;if(d.n>=3)this.feat('bears');break;
       case 'secret':this.feat(d);break;
       case 'charged':this.add('charges');this.feat('charged');if(d.n>=3)this.feat('storm');break;
       case 'banana':this.add('banana.'+d.place);if(Object.keys(bananas).filter(k=>(this.total?.('banana.'+k)||0)>0||this.log['banana.'+k]).length>=5)this.feat('fiveaday');break;
       case 'slip':this.add('slips');break;case 'bump':this.add('bumps');if(d.both)this.add('bumped2');break;case 'coin':if(!d.mine)this.add('coins');break;
       case 'gold':this.add('gold');this.feat('gold');break;
-      case 'graze':this.add('hits');w.hits++;break;
+      case 'graze':this.add('hits');if(d.id>=0)this.add('g'+d.id+'.hits');w.hits++;break;
       case 'sight':{
         this.add('sight.'+d.place);this.feat('sight');
         if(['graveyard','beach','disco','camp','ball','pond'].every(k=>(this.total?.('sight.'+k)||0)>0||this.log['sight.'+k]))this.feat('vandal');break
@@ -5000,6 +5010,7 @@ function stepLook(slot,by){
       if(d[0]||d[1])o.dyes[s]=d;else delete o.dyes[s];return
     }
     const list=lookChoices(slot),at=list.findIndex(i=>i.key===o[slot]);o[slot]=list[(at+by+list.length)%list.length].key;
+    if(slot==='survivor')usualHair(o);
     if(slot==='survivor'&&o.survivor==='lottie'&&o.beard==='shave')o.beard='none'
   })
 }
@@ -5248,9 +5259,10 @@ function readProfile(data={}){
   }
   if(Array.isArray(data.unlocks))for(const i of dyePatterns)if(data.unlocks.includes('dye.'+i.key))p.unlocks.push('dye.'+i.key);
   // 0.16.2 made these free. Whoever paid gets the Bits back, once.
-  p.fair=5;p.back=0;const since=data.fair===true||data.fair===1?1:[2,3,4,5].includes(data.fair)?data.fair:0;
+  p.fair=6;p.back=0;const since=data.fair===true||data.fair===1?1:[2,3,4,5,6].includes(data.fair)?data.fair:0;
   if(Array.isArray(data.unlocks)){p.back=1200*new Set(paid.filter(k=>since<1&&madeFree.includes(k)||since<2&&madeFree2.includes(k)||since<5&&k==='pal.rock')).size;p.bits+=p.back}
   // 0.18.3 retired four perks. Every level paid for comes back, once.
+  if(since<6&&p.outfit.survivor==='lottie')usualHair(p.outfit);
   p.perkBack=0;if(since<3)for(const [key,each] of [['hands',15000],['belt',6000],['steady',11000],['sneakers',4000]])p.perkBack+=each*[0,1,3,7][perkLevel(paid,key)];
   // 0.18.10 made levels 2 and 3 cheaper. The difference comes back, once.
   if(since<4)for(const k of perks)p.perkBack+=k.cost*[0,0,.5,2][perkLevel(p.unlocks,k.key)];
@@ -5283,6 +5295,10 @@ function readDaily(d){
   if(!d||typeof d!=='object')d={};
   return {day:day(d.day),base:cleanStats(d.base),done:Array.isArray(d.done)?d.done.filter(i=>[0,1,2].includes(i)).slice(0,3):[],score:whole(d.score),wave:whole(d.wave),runs:whole(d.runs),goal:d.goal===true,streak:whole(d.streak),last:day(d.last),bestStreak:whole(d.bestStreak)}
 }
+// Lottie ties hers back unless told otherwise, and James does not
+function usualHair(o){
+  if(o.survivor==='lottie'&&o.style==='own')o.style='ponytail';else if(o.survivor==='james'&&o.style==='ponytail')o.style='own'
+}
 function acquire(p,slot,key,id=0){
   if(!Object.hasOwn(catalog,slot)||!Number.isInteger(id)||id<0||id>=numberOfGuns)return false;
   const item=catalog[slot].find(i=>i.key===key);
@@ -5297,7 +5313,7 @@ function acquire(p,slot,key,id=0){
     p.bits-=item.cost;p.unlocks.push(slot+'.'+key)
   }else if(selection(p,slot,id)===key)return false;
   if(slot==='paint')p.paint[id]=key;
-  else p.outfit[slot]=key;
+  else{p.outfit[slot]=key;if(slot==='survivor')usualHair(p.outfit)}
   if(slot==='style'){
     // Hats come off for a new hairstyle, or nobody would see it.
     p.outfit.hat='none'
@@ -5441,7 +5457,7 @@ const clothOf=o=>o.top==='plain'?plainTop[o.survivor]||plainTop.james:clothes[o.
 const showsHair=o=>['none','cat','dave','pillow'].includes(o.hat);
 const lottie=o=>o.survivor==='lottie';
 // Their own dark brown each, and their own eyes. Every other shade is shared.
-const ownHair={james:['#3a2721','#6f4a3a'],lottie:['#4c2e27','#85543f']},eyeColors={james:'#52adac',lottie:'#9a6238'};
+const ownHair={james:['#3a2721','#6f4a3a'],lottie:['#3d2823','#74503f']},eyeColors={james:'#52adac',lottie:'#93743a'};
 const hairTone=o=>o.hair==='brown'?ownHair[o.survivor]||ownHair.james:hairColors[o.hair];
 // ---------- Hair ----------
 // Every style comes in every colour. Each one is drawn in up to four layers: behind the head,
@@ -5465,6 +5481,8 @@ function hairBehind(o,time){
     const [x,y,r]=her?[-9,-47,13]:[-20,-41,11];
     dot(x,y,r,base,INK,3.4);line('M'+(x-r*.5)+' '+(y+2)+'Q'+(x-2)+' '+(y-r*.8)+' '+(x+r*.45)+' '+(y-2)+'M'+(x-3)+' '+(y+r*.45)+'Q'+(x+3)+' '+y+' '+(x+r*.6)+' '+(y+4),light,2.2)
   }
+  // Her far side falls behind the cheek
+  if(her&&o.style==='own')local(26,-10,1,Math.sin(time*2.6+1)*.025,()=>{path('M-8 -6Q4 -2 4 12Q6 24 3 34Q4 42 5 46Q-2 50 -8 46Q-11 22 -9 4Z',base,INK,3);line('M-1 8Q1 20 -1 32',light,2)});
   local(-22,-6,1,Math.sin(time*2.6)*.05,()=>{
     switch(o.style){
       case 'messy':
@@ -5513,8 +5531,8 @@ function hairBehind(o,time){
       }
       case 'own':
         if(!her)break;
-        path('M6 -16Q-15 -14 -17 12Q-20 36 -17 58Q-6 65 6 60Q12 40 12 2Z',base,INK,3.5);
-        line('M-10 4Q-13 30 -11 52M-3 12Q-6 34 -3 54',light,2.6)
+        path('M8 -14Q-7 -14 -9 4Q-13 20 -9 34Q-12 46 -8 55Q-1 60 8 56Q14 38 13 2Z',base,INK,3.4);
+        line('M-3 6Q-6 22 -3 34Q-5 44 -2 51',light,2.2)
     }
   });
 }
@@ -5525,9 +5543,9 @@ function hairInFront(o,time){
   local(-17,-12,1,Math.sin(time*2.6+.6)*.03,()=>{
     // No outline along the top, so it joins the rest of her hair
     if(o.style==='own'){
-      flat('M-8 -1Q4 -8 10 0Q8 14 10 30Q10 48 14 61Q5 69 -7 64Q-13 40 -11 14Z',base);
-      line('M10 0Q8 14 10 30Q10 48 14 61Q5 69 -7 64Q-13 40 -11 16',INK,3);
-      line('M-4 6Q-6 30 -1 57M3 5Q1 28 6 53',light,2.2)
+      flat('M-9 -3Q3 -8 9 0Q7 12 8 24Q9 36 5 46Q5 54 9 59Q1 64 -6 60Q-10 48 -7 38Q-11 24 -10 10Z',base);
+      line('M9 0Q7 12 8 24Q9 36 5 46Q5 54 9 59Q1 64 -6 60Q-10 48 -7 38Q-11 24 -10 13',INK,2.9);
+      line('M-3 5Q-6 22 -2 36Q-4 48 0 56',light,2.1)
     }else if(o.style==='bob'){
       flat('M-9 0Q4 -8 10 0Q9 16 15 31Q17 38 21 42Q6 50 -10 43Q-14 24 -11 10Z',base);
       line('M10 0Q9 16 15 31Q17 38 21 42Q6 50 -10 43Q-14 26 -12 14',INK,3);
@@ -5597,7 +5615,11 @@ function hairOnTop(o){
       // Curtains, parted in the middle
       top('M-28 3Q-40 -14 -29 -29Q-17 -44 9 -38Q31 -42 35 -18Q37 -8 33 1Q28 -3 26 -12Q20 -24 11 -32Q6 -14 -6 -7Q-11 -4 -12 5L-20 1Z','M5 -34Q-15 -34 -25 -13M1 -26Q-10 -23 -16 -8M16 -34Q27 -30 30 -13');return;
   }
-  if(her)top('M-28 10Q-38 -8 -31 -24Q-20 -42 6 -41Q31 -39 33 -8L32 -1Q27 -18 10 -31Q0 -14 -9 -6L-13 8L-20 8Z','M5 -35Q-15 -32 -24 -12M14 -34Q24 -29 28 -19');
+  // Parted in the middle
+  if(her){
+    path('M-26 11Q-34 -8 -28 -22Q-18 -37 5 -37L11 -35L16 -36Q32 -32 33 -9Q34 -1 32 5Q29 2 30 -5Q27 -18 11 -28Q3 -14 -8 -8Q-13 -3 -13 9L-20 9Z',base,INK,3.3);
+    line('M3 -31Q-13 -30 -21 -13M6 -26Q-4 -16 -15 -11M17 -30Q26 -25 28 -14',light,2.2);line('M11 -34L11 -28',INK,2)
+  }
   else top('M-28 0Q-37 -13 -30 -25L-25 -33L-17 -35L-12 -39L-3 -38L3 -41L11 -38L19 -37L23 -32L29 -28L31 -12L27 -19L22 -18L18 -22L13 -17L8 -21L2 -18L-3 -20L-8 -12L-10 -3L-19 -4Z','M-25 -19Q-20 -28 -11 -31M-3 -32L5 -34M13 -32L21 -28M-13 -22L-5 -26M6 -27L14 -27',2.6)
 }
 function survivorHair(o){
@@ -5668,13 +5690,18 @@ function hatArt(o,skin){
 }
 function glasses(o){
   if(o.eyes!=='none'){
-    if(!['pixel','glow'].includes(o.eyes))line('M-15 2L6 -1M12 0H23',INK,o.eyes==='goggles'?6:3);
+    if(!['pixel','glow'].includes(o.eyes)&&!(o.eyes==='specs'&&lottie(o)))line('M-15 2L6 -1M12 0H23',INK,o.eyes==='goggles'?6:3);
     switch(o.eyes){
       case 'mono':
         dot(8,0,12,'#79869e',INK,2.5);dot(8,0,8,'#a3163e',INK,2);dot(9,0,5,'#ff372c');dot(10,-1,2.7,'#ffe9b2');break;
       case 'star':
         star(8,0,14,'#ffe02e');star(25,-1,10,'#ffcf39');dot(8,0,4,'#cb2871');dot(25,-1,3,'#cb2871');break;
       case 'specs':
+        // Hers are thin, round and silver
+        if(lottie(o)){
+          for(const [x,y,w,h] of [[7.6,2.2,10.8,11.2],[24.4,1.4,6.6,9.9]]){oval(x,y,w,h,'#e8f4ff1c','#46536b',1.9);oval(x,y,w,h,'#ffffff00','#dfe7f2',1)}
+          line('M-15 2L-4.5 .5','#46536b',1.9);line('M-15 2L-4.5 .5','#dfe7f2',1);line('M0 7L4 0','#ffffff90',1.6);break
+        }
         dot(7,0,10,'#92caff46',INK,2.6);oval(25,-1,7,9,'#92caff44',INK,2.6);line('M1 0L6 -6M21 -2L24 -6','#fff',1.8);break;
       case 'sun':
         path('M-5 -6L33 -7L30 4Q20 13 18 -1H15Q14 13 0 7Z','#1d283d',INK,2.7);
@@ -5696,20 +5723,22 @@ function glasses(o){
 }
 function expression(o,aim){
   const iris=eyeColors[o.survivor]||eyeColors.james,sleepy=o.face==='sleep',panic=o.face==='panic',wink=o.face==='wink';
-  oval(8,1,8.2,10,'#fff8db',INK,2.5);
+  // Behind her own frames, or the rims of her eyes would look like a second pair
+  const fine=lottie(o)&&o.eyes==='specs',rim=fine?1.3:2.5;
+  oval(8,1.2,lottie(o)?8:8.2,lottie(o)?9.2:10,'#fff8db',INK,rim);
   oval(11,2+aim*3.2,panic?2.5:4.6,panic?3:6.7,INK);if(!panic){oval(11.3,2.2+aim*3.2,3.1,5.1,iris);oval(11.8,2.2+aim*3.2,1.8,3.2,INK)}dot(12,aim*3.2,1.45,'#fff');
   if(!wink){
-    oval(23,0,5,8.4,'#fff3d2',INK,2.3);oval(25,1+aim*2.6,panic?1.6:3,panic?2:5.5,INK);if(!panic){oval(25.3,1.2+aim*2.6,1.9,4,iris);oval(25.6,1.2+aim*2.6,1.1,2.4,INK)}
+    oval(23,.4,5,lottie(o)?7.8:8.4,'#fff3d2',INK,Math.min(rim,2.3));oval(25,1+aim*2.6,panic?1.6:3,panic?2:5.5,INK);if(!panic){oval(25.3,1.2+aim*2.6,1.9,4,iris);oval(25.6,1.2+aim*2.6,1.1,2.4,INK)}
   }else line('M27 -4L20 0L28 2',INK,2.6);
   const her=lottie(o),full=!her&&o.beard==='none';
   if(her&&!sleepy){
-    line('M0 -2Q5 -12 15 -6'+(wink?'':'M19 -5Q23 -11 28 -5'),INK,2.6);
-    line('M1 -4L-5 -8M-.5 0L-6 -2'+(wink?'':'M27 -6L31 -10'),INK,2.2);
+    line('M-1 -2Q4 -11 15 -6'+(wink?'':'M19 -5Q23 -10 28 -4'),INK,2.8);
+    line('M0 -3L-5 -6'+(wink?'':'M27 -5L30.5 -8'),INK,2.2);
     if(!panic)dot(9.5,5+aim*3,1.1,'#fff');
   }
   if(sleepy)path('M0 2Q0 -15 15 -6L16 2ZM18 1Q22 -14 28 -5V1Z',complexions[o.skin][1],INK,2);
-  line(o.face==='focus'||o.face==='grit'?'M-1 -9Q5 -9 15 -4M20 -5L27 -11':panic?'M0 -8L11 -13M20 -12L27 -8':'M0 -8Q6 -14 14 -9M20 -9L26 -10',INK,her?2.7:3.8);
-  if(her)oval(-1,14,5,2.8,'#ff5c6c4d');else if(full){
+  line(o.face==='focus'||o.face==='grit'?'M-1 -9Q5 -9 15 -4M20 -5L27 -11':panic?'M0 -8L11 -13M20 -12L27 -8':her?'M-2 -12Q5 -19 14 -14M20 -14Q24 -17 28 -13':'M0 -8Q6 -14 14 -9M20 -9L26 -10',her?ownHair.lottie[0]:INK,her?3.4:3.8);
+  if(her){oval(-1,15,5.4,3,'#ff6a6a42');line('M18 9Q21 12 18 12.5',complexions[o.skin][1],1.9)}else if(full){
     const [shade,shine]=o.style==='bald'?ownHair.james:hairTone(o);
     path('M-14 -6L-9 -5Q-10 5 -5 14Q0 18 5 14Q9 10.5 15 12.5Q20 10.5 25 13L27.5 11Q28.5 22 20 29Q10 33.5 0 30Q-13 23 -15 9Z',shade,INK,2.6);
     line('M-10 9Q-8 17 -3 22M3 26L8 28M16 27L20 24',shine,1.8)
@@ -5719,7 +5748,7 @@ function expression(o,aim){
     path('M6 16Q19 12 23 15L22 21H8Z','#fff6cb',INK,2.3);
     line('M12 16V20M18 16V20M7 18H21',INK,1.1)
   }else if(wink||o.face==='smile')path('M6 12Q14 16 23 13Q17 30 6 12Z','#fffce3',INK,2.2);
-  else if(her)path('M11 17Q14 14 17 15.5Q20 14 23 16.5Q17 22 11 17Z','#e0506a',INK,1.7);
+  else if(her){path('M7 16Q15 18.5 23.5 15Q19 24 12 22Q8.5 20 7 16Z','#fffaf0',INK,2);line('M10 23.5Q14 26 19 23','#d9707a',2.2)}
   else if(full)path('M9 18Q15 15 22 17.5Q16 22.5 9 18Z','#d47e6c',INK,1.7);
   else line('M12 17Q17 14 22 16',INK,2.4);
   glasses(o);
@@ -5986,7 +6015,7 @@ function summaryHTML(g){
   const best=g.tally.reduce((a,n,i)=>n>g.tally[a]?i:a,0),title=titleFor(g),pctOf=(a,b)=>b?Math.round(100*Math.min(a,b)/b)+'%':'–',rank=rankFor(career.lifetime);
   const facts=[['Killed by headshot',pctOf(g.headkills,g.kills)],['Shots on target',pctOf(g.landed,g.shots)],['Favourite gun',g.tally[best]?gunNames[best]:'None'],['Cash earned',CASH(g.earnings)],['Bosses',g.bosses],['Bags patched',fmt(g.mends)],...(g.perkCash?[['Extra cash from upgrades',CASH(g.perkCash)]]:[]),['Walked',fmt(Math.round(g.trek+g.trod/50))+' m'],['Time',clock(g.clock)]];
   const news=r?canAfford(career.bits)-canAfford(career.bits-r.total):0;
-  return '<h1 id="panelTitle">'+(retired?'Run complete!':'Run over')+'</h1><div class="runTitle"><small>Your title</small><b>'+title[1]+'</b><span>'+title[2]+'</span></div>'+
+  return '<h1 id="panelTitle">'+(retired?'Run complete!':'Run over')+'</h1><div class="runTitle"><small>Your title</small><b>'+title[1]+'</b><span>'+(retired&&title[0]==='short'?'Clocked off on wave 1':title[2])+'</span></div>'+
     stats([['Cleared',g.done],['Kills',fmt(g.kills)],['Best combo','×'+g.best],['Score',fmt(g.score)]])+
     '<div class="runFacts">'+facts.map(([a,b])=>'<div>'+a+'<b>'+b+'</b></div>').join('')+'</div>'+
     (g.daily?'<div class="places"><span>Daily run · '+twistOf(g.daily).name+'</span></div>':places?'<div class="places">'+places+'</div>':'')+
@@ -6219,6 +6248,7 @@ function paintPreviews(){
     if(painting){const g=game.configure(storeGun,!small&&gunDressed?optionsFor(storeGun).map(m=>m.key):[]);gunArt(el,{...g,paint:key});return}
     if(extras[storeSlot])return sampleArt(el,storeSlot,key,small);
     const prev=c,outfit={...career.outfit,walk:'classic',dyes:small?career.outfit.dyes:triedDyes(),[storeSlot]:key};
+    if(storeSlot==='survivor'&&key!==career.outfit.survivor)usualHair(outfit);
     if(small&&storeSlot!=='back')outfit.back='none';
     if(storeSlot!=='body')outfit.body='none';
     if(storeSlot==='style'||small&&storeSlot==='hair')outfit.hat='none';
@@ -6598,7 +6628,8 @@ function bonusesHTML(){
 }
 function clock(s){const h=Math.floor(s/3600),m=Math.floor(s%3600/60);return h?h+'h '+m+'m':m+'m '+Math.floor(s%60)+'s'}
 function statsHTML(){
-  const s=stat,fired=s('hits')+s('miss');
+  // Fired, hit and missed always add up, and match the table for each gun
+  const s=stat,fired=Math.max(s('shots'),s('hits'));
   const head=subTabs([['overview','Overview'],['guns','Guns'],['kills','Kills by gun'],['buys','Purchases']],statTab,'stat');
   if(statTab==='guns')return head+'<table class="recTable long"><tr><th>Gun</th><th>Fired</th><th>Hit</th><th>Accuracy</th><th>Headshots</th><th>Kills</th><th>Bought</th></tr>'+knownGuns().map(i=>{
     const n=gunNames[i],g=k=>s('g'+i+'.'+k);return '<tr><td>'+n+'</td><td>'+big(g('shots'))+'</td><td>'+big(g('hits'))+'</td><td>'+percent(g('hits'),g('shots'))+'</td><td>'+big(g('heads'))+'</td><td>'+big(g('kills'))+'</td><td>'+(i?fmt(s('buy.gun'+i)):'–')+'</td></tr>'}).join('')+'</table>';
@@ -6615,9 +6646,9 @@ function statsHTML(){
     const all=[...new Set([...Object.keys(career.stats),...Object.keys(tracker.log)])].filter(k=>k.startsWith('buy.')).map(k=>[label(k),s(k)]).sort((a,b)=>b[1]-a[1]).slice(0,14);
     return head+(all.length?'<div class="buys">'+all.map(([n,v])=>'<div><span>'+n+'</span><div class="recTrack"><i style="width:'+100*v/all[0][1]+'%"></i></div><b>'+fmt(v)+'</b></div>').join('')+'</div>':'<div class="empty">Nothing bought yet. The shop is open between waves.</div>')
   }
-  const cells=[['Runs finished',fmt(s('games'))],['Waves survived',fmt(s('waves'))],['Deepest wave',fmt(s('max.wave'))],['Time fighting',clock(s('time'))],
+  const cells=[['Runs finished',fmt(s('games'))],['Waves survived',fmt(s('waves'))],['Best wave cleared',fmt(s('max.wave'))],['Time fighting',clock(s('time'))],
     ['Zombies killed',big(s('kills'))],['Headshot kills',big(s('headkills'))],['Bosses killed',fmt(s('bosses'))],['Best combo','×'+fmt(s('max.combo'))],
-    ['Shots fired',big(s('shots'))],['Shots hit',big(s('hits'))],['Shots missed',big(s('miss'))],['Accuracy',percent(s('hits'),fired)],
+    ['Shots fired',big(fired)],['Shots hit',big(s('hits'))],['Shots missed',big(fired-s('hits'))],['Accuracy',percent(s('hits'),fired)],
     ['Headshots',big(s('heads'))],['Body shots',big(s('body'))],['Leg shots',big(s('legs'))],['Headshot rate',percent(s('heads'),s('heads')+s('body')+s('legs'))],
     ['Cash earned','$'+big(s('cash'))],['Cash spent','$'+big(s('spent'))],['Best kill','$'+big(s('max.kill'))],['Damage dealt',big(s('damage'))],
     ['Brain Bits earned',big(s('bits'))],['Brain Bits spent',big(s('bitspent'))],['Continues used',fmt(s('continues'))],['Sections breached',fmt(s('breaches'))]];
@@ -6629,7 +6660,7 @@ function boardsHTML(){
     return '<section><h3>'+b.name+'</h3>'+Array.from({length:5},(_,i)=>{
       const e=list[i];if(!e)return '<div class="slot none"><i>'+(i+1)+'</i><div><b>–</b></div></div>';
       const date=new Date(e.at).toLocaleDateString('en-GB',{day:'numeric',month:'short'});
-      return '<div class="slot p'+(i+1)+'"><i>'+(i+1)+'</i><div><b>'+(money?'$':b.key==='combo'?'×':'')+big(e.v)+'</b><small>'+(b.key==='hit'?(gunNames[e.g]||'')+' · ':'')+'Wave '+(e.wave+1)+' · '+date+(e.c?' · '+e.c+(e.c>1?' continues':' continue'):'')+'</small></div></div>'
+      return '<div class="slot p'+(i+1)+'"><i>'+(i+1)+'</i><div><b>'+(money?'$':b.key==='combo'?'×':'')+big(e.v)+'</b><small>'+(b.key==='hit'?(gunNames[e.g]||'')+' · ':'')+'Reached wave '+(e.wave+1)+' · '+date+(e.c?' · '+e.c+(e.c>1?' continues':' continue'):'')+'</small></div></div>'
     }).join('')+'</section>'
   }).join('')+'</div>'
 }
@@ -6659,12 +6690,12 @@ function recordsHTML(){
 
 // ---------- menu.js ----------
 // The main menu, the settings screen and the living title picture behind them.
-const version='0.19.0';
+const version='0.19.1';
 let askReset=false;
 function menuHTML(){
   const g=game,live=g.mode!=='ready'||g.done||g.continues,free=freeTokens(),rank=rankFor(career.lifetime);
   const deepest=Math.max(savedBest,stat('max.wave')),top=career.boards.score?.[0]?.v;
-  const line=[deepest?'Best wave '+deepest:'',top?'High score '+big(top):'','<span class="rankTap">Rank '+rank.level+' · '+rank.title+'</span>'].filter(Boolean);
+  const line=[deepest?'Cleared wave '+deepest:'',top?'High score '+big(top):'','<span class="rankTap">Rank '+rank.level+' · '+rank.title+'</span>'].filter(Boolean);
   const wave=g.mode==='clear'?g.wave+1:g.wave;
   return '<div class="masthead'+(screwTurns>5?' loose':'')+'"><div class="behind">Property of<br>Geoffrey</div><h1 id="panelTitle">Corpse<br><em>Control</em></h1><span class="screw" style="transform:rotate('+screwTurns*-75+'deg)"></span><p>'+line.join('<i></i>')+'</p></div>'+
     '<div class="menuList">'+button(live?'<span>Continue run<small>'+(g.mode==='over'?'Wave '+g.wave+' lost':'Wave '+wave+' · '+CASH(g.cash))+(g.daily?' · Daily':'')+'</small></span>':'Start run','play','green play')+
@@ -7052,7 +7083,7 @@ async function codeAction(op){
   try{
     if(op==='code-make'){
       keepLog();codeText=await writeCode(career);codeFound=null;codeNote='This is your code. Keep it somewhere safe.';
-      try{await navigator.clipboard.writeText(codeText);codeNote='Copied. Paste it into Save codes on your other device.'}catch{}
+      try{await navigator.clipboard.writeText(codeText);codeNote='Copied. Paste it into Transfer save on your other device.'}catch{}
     }
     if(op==='code-check'){
       codeText=$('codeBox').value.trim();codeFound=null;
@@ -7073,7 +7104,7 @@ async function codeAction(op){
   if(overlay==='codes'){renderPanel();if(op==='code-make')$('codeBox')?.select()}
 }
 function codesHTML(){
-  return closeButton+'<h1 id="panelTitle">Save codes</h1><p>Move your Bits, unlocks, records and current run to another phone or computer. Nothing is sent anywhere.</p>'+
+  return closeButton+'<h1 id="panelTitle">Transfer save</h1><p>Move your Bits, unlocks, records and current run to another phone or computer. Nothing is sent anywhere.</p>'+
     (codeFound?'<div class="found"><section><small>On this device now</small><b>'+digest(career)+'</b></section><section class="new"><small>In the code</small><b>'+digest(codeFound)+'</b></section></div><p>Loading it replaces what is on this device. You can undo it.</p><div class="row">'+button('Cancel','code-cancel')+button('Load this save','code-load','green')+'</div>':
     '<textarea id="codeBox" spellcheck="false" autocomplete="off" aria-label="Save code" placeholder="Paste a code here, or make one.">'+codeText.replace(/[^\w.\-]/g,'')+'</textarea><div class="codeNote" role="status">'+codeNote+'</div><div class="row">'+button('Copy my code','code-make','gold')+button('Load a code','code-check','blue')+(hasUndo()?button('Undo last load','code-undo'):'')+'</div>')
 }
@@ -8360,7 +8391,7 @@ const icon=id=>'<svg aria-hidden="true"><use href="#'+id+'"/></svg>';
 const splash='<div class="splash">'+icon('skull')+'Corpse Control</div>';
 const closeButton='<button id="close" class="square" data-op="close" aria-label="Close">'+icon('exit')+'</button>';
 // What you are short by, under or beside a price
-const lacks=(cost,have,say=CASH)=>cost>have?'<small class="lacks">Need '+say(cost-have)+' more</small>':'';
+const lacks=(cost,have,say=CASH)=>cost>have&&have>0?'<small class="lacks">Need '+say(cost-have)+' more</small>':'';
 const button=(label,op,style='',disabled=false)=>'<button class="'+style+'" data-op="'+op+'" '+(disabled?'disabled':'')+'>'+label+'</button>';
 let trail=[],home=false,activeGun=-1,oldCombo=0,priorMode='';
 function announce(msg){
@@ -8544,7 +8575,7 @@ function tooSoon(){
 const subPanels=new Set(['shop','locker','restart','records','settings','help','daily','codes','bug']);
 function setOverlay(next,back=false){
   if(!back){if(!subPanels.has(next))trail=[];else if(next!==overlay)trail.push(overlay)}
-  if(next==='menu')home=true;else if(!subPanels.has(next))home=false;
+  if(next==='menu')home=true;else if(!subPanels.has(next)&&!(next==='coop'&&!coop))home=false;
   // The second half of a double click on a button should not fire the gun.
   if(next==='menu'){idle=0;if(overlay&&overlay!=='menu')lookAway()}
   if(overlay&&!next)armedAt=performance.now()+250;
@@ -8569,6 +8600,11 @@ function closePanel(){
 }
 function pause(){
   if(practice)return endPractice();
+  if(overlay==='coop'&&looking)return coopAction('co-looked');
+  if(overlay==='coop'&&!coop)return coopAction('co-leave');
+  if(overlay==='locker'&&storeDye){storeDye=false;dyePick='';return renderPanel()}
+  if(overlay==='shop'&&secretShelf){secretShelf=false;return renderPanel()}
+  if(overlay==='settings'&&askReset){askReset=false;return renderPanel()}
   if(coop)return coop.pause();
   if(overlay){closePanel();return}
   setOverlay(game.mode==='fight'?'pause':'menu')

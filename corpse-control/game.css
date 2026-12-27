@@ -852,6 +852,39 @@ h3{font-size:30rem;-webkit-text-stroke:4rem var(--ink)}
 .fx .categories{grid-template-rows:repeat(6,1fr);gap:9rem}
 #report article h2,#report article h3,#report article .secret,#report article .big{-webkit-text-stroke:0!important;text-shadow:none!important}#report article h2,#report article h3{color:#2b2a26!important}#report article .secret{color:#c8322e!important;display:inline-block}#report article .big{color:#1d1c19;letter-spacing:.2rem}
 
+/* 0.19.1. One frame for the whole shop, so nothing moves when you change tabs. */
+#panel.shop,#panel.shop.guns,#panel.shop.kit,#panel.shop.mods,#panel.shop.wall{width:1330rem;height:742rem;padding:18rem 28rem 22rem}
+.touch #panel.shop.shop{height:auto}
+.shop .notes{height:56rem}
+/* Companion cards: the picture fills the top, and the price has room. */
+#panel.locker .pal .samples.crowd{grid-auto-rows:132rem;gap:8rem}
+#panel.locker .pal .samples.crowd .sample{padding:0 0 7rem;justify-content:flex-end;font-size:18rem}
+#panel.locker .pal .samples.crowd .sample canvas{position:absolute;left:0;top:0;width:100%;height:84rem;object-fit:cover;-webkit-mask:linear-gradient(#000 80%,#0000);mask:linear-gradient(#000 80%,#0000)}
+/* While a panel is open, unlock pop-ups are a slim strip along the top, over the sky and nothing else. */
+#stage:has(#shade:not([hidden])) #toasts,#stage:has(#shade:not([hidden])):has(#panel.menu) #toasts{top:7rem;bottom:auto;left:50%;width:max-content;transform:translateX(-50%)}
+#stage:has(#shade:not([hidden])) .toast{padding:3rem 16rem 5rem 10rem;border-radius:13rem;border-width:3rem;gap:10rem;animation-name:toastDrop}
+#stage:has(#shade:not([hidden])) .toast svg{width:27rem;height:27rem}
+#stage:has(#shade:not([hidden])) .toast div{display:flex;align-items:center;gap:10rem}
+#stage:has(#shade:not([hidden])) .toast b{font-size:22rem;margin:0}
+#stage:has(#shade:not([hidden])) .toast small{font-size:16rem}
+#stage:has(#shade:not([hidden])) .toast em{font-size:19rem}
+@keyframes toastDrop{0%{opacity:0;transform:translateY(-40rem)}9%,88%{opacity:1;transform:none}100%{opacity:0}}
+/* Gun cards with room for the gun */
+.shop.guns .inventory:not(.secrets){grid-auto-rows:150rem;gap:10rem}
+.shop.guns .inventory:not(.secrets) .card:not(.door){padding:0;overflow:hidden;display:flex;flex-direction:column}
+.shop.guns .card:not(.door,.mystery) header{position:absolute;left:12rem;right:12rem;top:6rem;z-index:1;pointer-events:none}
+.shop.guns .card:not(.door,.mystery) h3{text-shadow:0 2rem 5rem #0a1628}.shop.guns .card:not(.door,.mystery) header span{color:#c9d8ea}
+.shop.guns .card:not(.door,.mystery) main{flex:1;height:auto;padding:28rem 12rem 2rem 6rem;background:radial-gradient(circle at 30% 68%,#5d82ab,#2b4465 55%,#1d304b)}
+.shop.guns .card.equipped main{background:radial-gradient(circle at 30% 68%,#7bb36a,#2f5a4c 55%,#1f3d3d)}
+.shop.guns .card.charged main{background:radial-gradient(circle at 30% 68%,#8d78e0,#40318a 55%,#221c4a)}
+.shop.guns .card:not(.door,.mystery) canvas{width:182rem;height:76rem;filter:drop-shadow(0 0 1.5rem #dcecff) drop-shadow(0 4rem 3rem #0007)}
+.shop.guns .card:not(.door,.mystery) .stats{padding:5rem 13rem 7rem}
+.shop.guns .card.door{height:100%}
+.shop.guns .secrets .card{min-height:262rem}
+.shop .kitGrid{grid-auto-rows:285rem}.shop .kitCard svg{width:84rem;height:84rem;margin:6rem 0 8rem}
+#panel.shop .kitCard p{font-size:19rem}
+#panel.shop .defence.split{height:610rem}
+
 /* Sits behind the game, so it is only ever seen if the game has not started */
 #loading{position:fixed;inset:0;display:grid;place-content:center;justify-items:center;gap:12px;padding:24px;font:700 18px/1.4 sans-serif;text-align:center;color:#c7d6eb}
 #loading a{color:#b5f252;padding:8px;touch-action:auto}
