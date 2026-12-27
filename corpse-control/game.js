@@ -622,7 +622,8 @@ class Run {
     if(this.sentryHeat<0){this.sentryHeat=Math.min(0,this.sentryHeat+dt/rest);return}
     const near=this.sentryMode===2?[]:this.enemies.filter(z=>z.hp>0&&!(z.fade>0)&&!(z.rise>0)&&z.dig?.s!=='mound'&&z.x<this.W-10);
     if(!near.length){this.sentryHeat=Math.max(0,this.sentryHeat-dt/rest);return}
-    const close=near.reduce((a,z)=>z.x<a.x?z:a),z=this.sentryMode===1&&close.x>this.line+70*S?near.reduce((a,z)=>z.hp+(z.armour||0)>a.hp+(a.armour||0)?z:a):close;
+    const pick=near=>{const close=near.reduce((a,z)=>z.x<a.x?z:a);return this.sentryMode===1&&close.x>this.line+70*S?near.reduce((a,z)=>z.hp+(z.armour||0)>a.hp+(a.armour||0)?z:a):close};
+    const z=this.sentryCool<=0?this.polite(near,pick,dmg):pick(near);if(!z)return;
     const [x,y]=this.middle(z);this.sentryAim=Math.atan2(y-(at.y-50*S),x-at.x);
     if(this.sentryCool<=0){this.sentryCool=1/rate;this.sentryHeat+=1/rate/burst;if(this.sentryHeat>=1)this.sentryHeat=-1;
       this.emit('tracer',{x:at.x+Math.cos(this.sentryAim)*30*S,y:at.y-50*S+Math.sin(this.sentryAim)*30*S,X:x,Y:y,sentry:true});this.hurt(z,dmg*(z.k.boss?.7:1),{by:'sentry',id:-1})}
@@ -784,7 +785,7 @@ class Run {
       const dx=d*b.dx,dy=d*b.dy;
       let closest=2,enemy,zone='',glob,bear=false,plank=null;
       for(let z of this.enemies){
-        if(z.hp<=0||z.fade>0||b.pass?.has(z)||z.x>this.W+32||Math.abs(z.x-b.x)>d+85*z.k.size)continue;
+        if(z.hp<=0||z.fade>0||b.pass?.has(z)||z.x>this.W+Math.max(32,48*z.k.size*this.scale)||Math.abs(z.x-b.x)>d+85*z.k.size)continue;
         const [t,part]=this.meet(z,b,dx,dy);
         if(t<=1&&t<closest){closest=t;enemy=z;zone=part}
       }
@@ -825,12 +826,34 @@ class Run {
       }
       if(parcel){b.result={head:false};if(b.shell)b.shell.hit=true;this.grace=Math.max(this.grace,this.time+1);this.unpack();return}
       if(!enemy){
-        if(b.x>this.W+2||b.x<0||b.y<0||b.y>this.H){b.result={head:false};this.lost(b)}
+        if(b.x>this.W+2||b.x<0||b.y<0||b.y>this.H){b.result={head:false};if(!this.arriving(b))this.lost(b)}
         return
       }
       this.strike(b,enemy,zone);
       d*=1-step;
     }
+  }
+  // A shot at a cleaver, an arm or a hat that is only just coming into view is not a miss
+  arriving(b){return b.x>=this.W&&this.enemies.some(z=>{const s=z.k.size*this.scale,y=this.foot(z.lane);return z.hp>0&&z.x>this.W-30*s&&z.x<this.W+95*s&&b.y>y-(z.k.boss?125:105)*s&&b.y<y+8*s})}
+  // "After you": a turret leaves the last hit to a player whose shot is already on its way to it.
+  // Only a shot that would really kill, for 0.8 seconds at most, and never once it is at the sandbags.
+  afterYou(z){
+    if(z.biting||z.passed||z.shield>0||z.armour>0||z.x<this.line+75*this.scale||this.time-(z.manners??this.time)>.8)return false;
+    for(const b of this.bullets){
+      if(b.result||b.dmg<=0)continue;
+      const far=b.speed*.8,[t,part]=this.meet(z,b,b.dx*far,b.dy*far);if(t>1)continue;
+      const head=part==='head'&&(!z.helmet||b.ap),n=b.shell?Math.max(1,b.shell.left*.6):1;
+      if(b.dmg*n*(head?2.5*(1+this.buff.head):part==='legs'?.8:1)<z.hp)continue;
+      if(!b.pierce&&!b.pass&&this.enemies.some(o=>o!==z&&o.hp>0&&!(o.fade>0)&&o.x<z.x&&o.x>b.x&&this.meet(o,b,b.dx*far,b.dy*far)[0]<t))continue;
+      z.manners??=this.time;return true
+    }
+    return false
+  }
+  // Pick somebody else, or hold fire for a moment
+  polite(list,pick,dmg){
+    let left=list;
+    while(left.length){const z=pick(left);if(z.hp>dmg*(z.k.boss?.7:1)||!this.afterYou(z))return z;left=left.filter(o=>o!==z)}
+    return null
   }
   chip(o,dmg,x,y,id=-1){
     o.hp-=dmg;o.flash=.1;const down=o.hp<=0;if(down)this.planks=this.planks.filter(p=>p!==o);
@@ -1143,7 +1166,7 @@ class Run {
     this.mines=this.mines.filter(m=>!m.gone);
     for(const t of this.turrets){
       t.left-=dt;t.cool-=dt;
-      const target=this.enemies.filter(z=>z.hp>0&&!(z.fade>0)&&z.x<this.W-10).sort((a,b)=>a.x-b.x)[0];
+      const seen=this.enemies.filter(z=>z.hp>0&&!(z.fade>0)&&z.x<this.W-10),pick=l=>l.reduce((a,z)=>z.x<a.x?z:a),target=!seen.length?null:t.cool<=0?this.polite(seen,pick,19*power):pick(seen);
       if(!target)continue;
       const [x,y]=this.middle(target);t.aim=Math.atan2(y-(t.y-46*S),x-t.x);
       if(t.cool<=0){t.cool=.17;this.emit('tracer',{x:t.x,y:t.y-46*S,X:x,Y:y});this.hurt(target,19*power*(target.k.boss?.7:1),{by:'item',id:-1})}
@@ -6424,7 +6447,7 @@ function recordsHTML(){
 
 // ---------- menu.js ----------
 // The main menu, the settings screen and the living title picture behind them.
-const version='0.18.5';
+const version='0.18.6';
 let askReset=false;
 function menuHTML(){
   const g=game,live=g.mode!=='ready'||g.done||g.continues,free=freeTokens(),rank=rankFor(career.lifetime);
