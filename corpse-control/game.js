@@ -793,7 +793,9 @@ class Run {
         if(t<=1&&t<closest){closest=t;glob=g;enemy=null}
       }
       if(this.bear){
-        const t=segmentEllipse(b.x,b.y,dx,dy,this.bear.x,this.bear.y,19*this.scale,21*this.scale);
+        const t=segmentEllipse(b.x,b.y,dx,dy,this.bear.x,this.bear.y,22*this.scale,24*this.scale);
+        // Having a go at a bear and only just missing is not held against you
+        if(segmentEllipse(b.x,b.y,dx,dy,this.bear.x,this.bear.y,62*this.scale,62*this.scale)<=1){b.seen=true;if(b.shell)b.shell.hit=true}
         if(t<=1&&t<closest){closest=t;bear=true;glob=enemy=null}
       }
       let parcel=false;
@@ -819,9 +821,9 @@ class Run {
         glob.gone=true;b.result={head:false};if(b.shell)b.shell.hit=true;this.emit('splash',{x:b.x,y:b.y,shot:true,id:b.id,cleaver:glob.cleaver||glob.brick,brick:glob.brick});return
       }
       if(bear){
-        b.result={head:false};if(b.shell)b.shell.hit=true;this.bears++;this.emit('bear',{x:this.bear.x,y:this.bear.y,n:this.bears});this.bear=null;return
+        b.result={head:false};if(b.shell)b.shell.hit=true;this.bears++;this.grace=Math.max(this.grace,this.time+1);this.emit('bear',{x:this.bear.x,y:this.bear.y,n:this.bears});this.bear=null;return
       }
-      if(parcel){b.result={head:false};if(b.shell)b.shell.hit=true;this.unpack();return}
+      if(parcel){b.result={head:false};if(b.shell)b.shell.hit=true;this.grace=Math.max(this.grace,this.time+1);this.unpack();return}
       if(!enemy){
         if(b.x>this.W+2||b.x<0||b.y<0||b.y>this.H){b.result={head:false};this.lost(b)}
         return
@@ -950,7 +952,14 @@ class Run {
     else if(o.armour>0){o.armour=Math.max(0,o.armour-dmg);if(!o.armour)this.emit('broken',{x:o.x,y:this.foot(o.lane)-60,z:o,what:'armour'})}
     else o.hp-=dmg;
     if(o.hp>0)return false;
+    // Taken by a turret, a mine or a car while your shot was on its way: that is not your miss.
+    if(how.by==='sentry'||how.by==='item')this.robbed(o);
     this.emit('blasted',{z:o});this.award(o,{blast:true,zone:'blast',...how});return true
+  }
+  robbed(z){
+    for(const b of this.bullets)if(!b.result&&!b.seen&&this.meet(z,b,b.dx*3000,b.dy*3000)[0]<=1){b.seen=true;if(b.shell)b.shell.hit=true}
+    // And a moment to notice, if it was the one you were aiming at
+    const [x,y]=this.middle(z);if(Math.hypot(this.aim.x-x,this.aim.y-y)<95*this.scale)this.grace=Math.max(this.grace,this.time+.3)
   }
   boom(x,y,{r,dmg,id=-1,by,skip,boss=.5}){
     let kills=0;
@@ -6415,7 +6424,7 @@ function recordsHTML(){
 
 // ---------- menu.js ----------
 // The main menu, the settings screen and the living title picture behind them.
-const version='0.18.4';
+const version='0.18.5';
 let askReset=false;
 function menuHTML(){
   const g=game,live=g.mode!=='ready'||g.done||g.continues,free=freeTokens(),rank=rankFor(career.lifetime);
