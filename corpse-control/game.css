@@ -709,6 +709,21 @@ h3{font-size:30rem;-webkit-text-stroke:4rem var(--ink)}
 #streak.first{animation:firstPulse .9s ease-out}@keyframes firstPulse{25%{transform:scale(1.7);color:#ffd257}100%{transform:none}}
 #panel.over .fine{margin-top:14rem}
 
+/* 0.16.1: Geoffrey's lesson. Always on the left. */
+#lesson{position:absolute;z-index:3;left:34rem;bottom:508rem;width:450rem;background:#fffaf0;color:#1b2436;border:4rem solid var(--ink);border-radius:20rem;box-shadow:0 6rem 0 #0b142480;padding:16rem 20rem 18rem;animation:speechIn .18s ease-out}
+#lesson[hidden]{display:none}#lesson:after{content:'';position:absolute;left:78rem;bottom:-18rem;width:26rem;height:26rem;background:#fffaf0;border:solid var(--ink);border-width:0 4rem 4rem 0;transform:rotate(45deg)}
+#lesson strong{display:block;font:italic 700 38rem/1 Barlow;text-transform:none}#lesson p{margin:8rem 0 0;font:800 23rem/1.28 Nunito}
+#lesson .idCard{position:absolute;left:4rem;top:calc(100% + 262rem);white-space:nowrap;background:#e8f1fb;border:3rem solid var(--ink);border-radius:11rem;padding:8rem 14rem 9rem;font:800 15rem/1.25 Nunito;transform:rotate(-2deg)}#lesson .idCard b{display:block;font:italic 700 24rem/1 Barlow;text-transform:uppercase}#lesson .idCard i{display:block;color:#b8322e;font-style:normal}
+#lesson .choice{display:flex;gap:11rem;margin-top:14rem;position:relative;z-index:1}#lesson button{height:56rem;font-size:25rem;padding:0 20rem 4rem;border-width:3rem;border-radius:12rem}#lesson button.green{flex:1}
+#lesson.small{pointer-events:none;width:400rem;padding:12rem 17rem 14rem}#lesson.small strong{font-size:29rem}#lesson.small p{font-size:20rem;margin-top:5rem}
+#stage:has(#shade:not([hidden])) #lesson{display:none}@keyframes speechIn{from{transform:scale(.9) translateY(12rem);opacity:0}}
+#streak.spot{z-index:3;animation:spotPulse .8s ease-in-out infinite;filter:drop-shadow(0 0 16rem #ffd257)}@keyframes spotPulse{50%{transform:scale(1.18)}}
+.modRow.gift{border-color:#8fe04a;animation:giftGlow 1s ease-in-out infinite}@keyframes giftGlow{50%{box-shadow:inset 0 2rem #364b67,0 0 22rem #8fe04a}}#panel .modRow s{opacity:.55;font-size:.7em;margin-right:4rem}
+.outro{display:flex;align-items:center;gap:14rem;margin:12rem auto 0;max-width:760rem;background:#fffaf0;color:#1b2436;border:3rem solid var(--ink);border-radius:18rem;padding:10rem 18rem 10rem 10rem;text-align:left}
+.outro canvas{width:190rem;height:130rem;flex:none;background:#9ccf72;border-radius:12rem;border:2.5rem solid var(--ink)}.outro strong{font:italic 700 28rem/1 Barlow}#panel .outro p{margin:4rem 0 0;font:800 18rem/1.25 Nunito;color:#1b2436}.outro small{display:block;margin-top:6rem;font:italic 700 16rem/1.2 Nunito;color:#7a5a34}
+.touch #lesson{left:56rem;bottom:506rem;width:500rem}.touch #lesson p{font-size:26rem}.touch #lesson.small{width:450rem}.touch #lesson.small p{font-size:23rem}.touch #lesson button{height:68rem;font-size:29rem}
+#stage:has(#lesson:not(.small):not([hidden])) #hints{visibility:hidden}.outro+.row{margin-top:18rem}
+
 /* Sits behind the game, so it is only ever seen if the game has not started */
 #loading{position:fixed;inset:0;display:grid;place-content:center;justify-items:center;gap:12px;padding:24px;font:700 18px/1.4 sans-serif;text-align:center;color:#c7d6eb}
 #loading a{color:#b5f252;padding:8px;touch-action:auto}

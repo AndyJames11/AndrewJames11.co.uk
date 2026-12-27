@@ -805,6 +805,7 @@ class Run {
   lost(b){
     if(b.past||b.seen||this.time<this.grace)return;
     if(b.shell&&(--b.shell.left>0||b.shell.hit))return;
+    if(this.guard)return this.emit('guarded',{what:'miss'});
     this.missed=1;this.dropCombo();this.emit('miss',{id:b.id})
   }
   // Would the middle of the blast have hit this one in the head?
@@ -902,7 +903,7 @@ class Run {
   // through or hit another zombie. Splash kills leave it alone.
   award(z,how){
     if(!how.blast){
-      if(how.head){this.combo++;this.headkills++;this.best=Math.max(this.combo-this.gift,this.best);this.spark(how.id);if(this.buff.mend)this.pat()}else if(!how.through&&!how.safe&&z.dig?.s!=='mound')this.dropCombo();
+      if(how.head){this.combo++;this.headkills++;this.best=Math.max(this.combo-this.gift,this.best);this.spark(how.id);if(this.buff.mend)this.pat()}else if(!how.through&&!how.safe&&z.dig?.s!=='mound'){if(this.guard)this.emit('guarded',{what:'body'});else this.dropCombo()}
     }
     this.kills++;this.waveKills++;if(how.id>=0)this.tally[how.id]++;if(how.by&&how.by!=='punch')this.boomkills++;if(this.outfit?.body==='duck')this.duckkills++;if(z.k.boss)this.bosses++;
     const pay=how.by==='item'?.6:(guns[how.id]?.pay||1)*(guns[how.id]?.money&&!how.head?.14:1);
@@ -1087,6 +1088,8 @@ class Run {
     const grit=perkAt(this.permanent,'stubborn');
     if(this.stub?.lane===i){this.dent[i]=.19;this.emit('wall',{i,broken:false,dmg:0});return}
     if(grit&&!this.stubUsed&&this.wall[i]>0&&this.wall[i]<=Math.floor(dmg)){this.stubUsed=true;this.stub={lane:i,left:grit};this.wall[i]=1;this.dent[i]=.19;this.emit('stubborn',{i});return}
+    // Nothing gets through while somebody is still being shown the ropes.
+    if(this.guard)dmg=Math.min(dmg,Math.max(0,this.wall[i]-this.wallMax*.6));
     this.scuffed=true;const stood=this.wall[i]>0;
     this.wall[i]=Math.max(0,this.wall[i]-Math.floor(dmg));
     if(stood&&!this.wall[i]&&this.boons.cover){delete this.boons.cover;this.wall[i]=Math.round(this.wallMax/2);this.dent[i]=.19;this.emit('claim',{i});return}
@@ -1137,7 +1140,8 @@ class Run {
     }else if(input.fire&&this.mending<0&&!this.cool&&!this.reload){
       this.fire();if(this.cool)this.cool+=remainder
     }
-    if(this.pending.length&&(this.queueTime-=dt)<=0){
+    if(this.pending.length&&this.hold!==2&&(this.queueTime-=dt)<=0){
+      if(this.hold===1)this.hold=2;
       let next=this.pending.shift();
       const z=this.makeZombie(next.lane,next.type,0),scale=z.k.size*this.scale;
       if(next.gold){z.gold=true;z.speed*=1.45}
@@ -3397,6 +3401,154 @@ function drawStall(){
   c=p0
 }
 
+// ---------- lesson.js ----------
+// Geoffrey, of the Department of Zombie Preparedness, helps new players through their first few zombies.
+// It runs by itself once, for somebody who has never cleared a wave. After that it is practice, from How to Play.
+let lesson=null,practice=null;
+const lessonOn=()=>!!lesson&&lesson.g===game&&!lesson.over;
+const lessonPaused=()=>lessonOn()&&lesson.paused;
+const firstTimer=()=>!stat('lesson')&&!career.lifetime&&!stat('max.wave')&&stat('kills')<8;
+const secretNotes=['You would be surprised how many things around here are breakable.','Management insists there is absolutely nothing beyond the left edge.','You are under no legal obligation to accept a delivery.','Please stop touching things on the main menu. Especially the things that move.'];
+function beginLesson(){
+  lesson={g:game,step:'arrive',at:performance.now(),born:performance.now(),paused:false,guided:[],said:new Set(),body:0,extra:0,x:-90,over:false,given:false,line:null,left:0};
+  game.guard=true;game.hold=1;drawLesson()
+}
+function practiceLesson(){
+  if(practice)return;
+  practice=game;const {W,H}=game;audioInit();
+  game=new Run(eventFX);game.applyProfile(career,buffOf(career));game.outfit={...game.outfit,pal:'none'};game.stash={};game.size(W,H);
+  setOverlay('');clearLitter();game.start();beginLesson();hud()
+}
+function clearLitter(){particles.length=words.length=fallen.length=flares.length=rings.length=bolts.length=0;shake=hitmark=0}
+function endPractice(){
+  if(!practice)return;
+  game=practice;practice=null;lesson=null;drawLesson();clearLitter();oldCombo=game.combo;activeGun=-1;resize();setOverlay('menu')
+}
+const secs=()=>(performance.now()-lesson.at)/1000;
+function step(name){lesson.step=name;lesson.at=performance.now()}
+// quack, what it means, and whether everything waits for it
+function speak(quacks,words,{wait=false,go='',small=false,aim=false}={}){
+  lesson.line={quacks,words,go,small,aim,wait};lesson.paused=wait;lesson.lineAt=performance.now();
+  if(wait){fireHeld=queued=false;rightPointer=null}
+  const n=quacks.split(' ').length;for(let i=0;i<n;i++)quack(i*.17,quacks===quacks.toUpperCase()?1.25:.95+i*.08);drawLesson()
+}
+function sayOnce(key,quacks,words){if(lesson.said.has(key))return;lesson.said.add(key);speak(quacks,words,{small:true})}
+function hush2(){lesson.line=null;lesson.paused=false;drawLesson()}
+function lessonEvent(kind,d){
+  if(!lesson||lesson.g!==game)return;const L=lesson;
+  if(L.over||!L.guided.length)return;
+  if(kind==='impact'&&!d.kill&&L.step==='first'){if(d.head)L.body=0;else if(++L.body>=3)sayOnce('higher','Quack. Quack.','Higher. The bit with the teeth.')}
+  if(kind==='guarded')d.what==='miss'?L.step==='pair'&&sayOnce('miss','QUACK!','A complete miss normally resets your combo. Fortunately, I know people.'):L.step==='pair'&&sayOnce('body','Quack...','That was not a headshot. It normally resets your combo. Aim for the head to keep it going.');
+  if(kind==='kill'&&L.guided.includes(d.z)){L.extra+=d.cash-d.cash/comboBonus(game.combo);L.left--;if(L.step==='first'){L.head=d.head;step('nod')}else if(!L.left&&L.step==='pair')step('count')}
+}
+// Moves the lesson along. Called every frame that nothing else is open.
+function lessonTick(dt){
+  if(!lesson)return;
+  if(lesson.g!==game||game.mode==='over'){if(!practice)lesson=null;drawLesson();return}
+  const L=lesson,g=game,t=secs(),home=g.W*.085;
+  if(L.over){L.x-=dt*(L.turned===1?0:130)*g.scale;if(L.turned===undefined&&L.x<home*.45){L.turned=1;setTimeout(()=>{if(lesson===L)L.turned=2},1300)}if(L.line&&performance.now()-L.lineAt>4200)hush2();return}
+  if(L.x<home)L.x=Math.min(home,L.x+dt*170*g.scale);
+  const fresh=g.enemies.filter(z=>!L.guided.includes(z));
+  for(const z of fresh){L.guided.push(z);L.left++;z.speed=95;if(L.guided.length>=3)g.hold=0}
+  if(g.hold>0&&L.guided.length>=(L.step==='arrive'||L.step==='first'||L.step==='nod'?1:3))g.hold=2;
+  if(L.line?.small&&performance.now()-L.lineAt>4300)hush2();
+  const here=z=>z.hp>0&&z.x<g.W*.8;
+  if(L.step==='arrive'&&L.guided[0]&&here(L.guided[0])&&L.x>=home){L.guided[0].speed=30;step('first');speak('Quack.','That is a zombie. Shoot it in the head. Headshots deal 2.5× damage.',{wait:true,aim:true,go:touch?'Tap its head':'Click its head'})}
+  else if(L.step==='nod'&&t>.75){
+    step('combo');L.spot=L.head;
+    if(L.head)speak('Quaaack!','Excellent. Every headshot kill in a row adds 5% more cash. There is no limit.',{wait:true,go:'Carry on'});
+    else speak('Quack.','That works too. A headshot kill would have started a combo, which pays more. Try the next two.',{wait:true,go:'Carry on'})
+  }else if(L.step==='combo'&&!L.paused){L.spot=false;step('send');g.hold=0;g.queueTime=.1;for(const p of g.pending.slice(0,2))p.delay=.35}
+  else if(L.step==='send'){
+    if(L.guided.length>=3){g.hold=2;const two=L.guided.slice(1);if(two.every(z=>z.hp<=0))step('count');else if(two.every(z=>z.hp<=0||here(z))){two.forEach(z=>z.speed=34);step('pair');speak('Quack quack.','Two more. Keep landing headshots. I will protect your combo while you practise.',{wait:true,aim:true,go:touch?'Tap a head':'Click a head'})}}
+  }else if(L.step==='count'&&t>.8){
+    step('gift');L.spot=true;const cash=Math.max(1,Math.round(L.extra));
+    speak('Quack!',g.combo?'Combo ×'+g.combo+'. That earned you an extra '+CASH(cash)+'. Do not laugh. At ×20, every kill pays double.':'We will work on that. Get a combo to ×20 and every kill pays double.',{wait:true,go:'Carry on'})
+  }else if(L.step==='gift'&&!L.paused){L.spot=false;step('shop');speak('Quack.','Upgrades make your gun better. Have a free laser sight. Do not ask where I got it.',{wait:true,go:'Open the shop'})}
+  else if(L.step==='shop'&&!L.paused){
+    if(!L.opened){L.opened=true;tab='mods';setOverlay('shop');return}
+    if(!L.given)fitLaser();
+    if(practice){step('done');speak('Quack.','That is everything I am allowed to tell you.',{wait:true,go:'Back to the menu'});return}
+    finishLesson('Quack quack!','You are on your own now. Do not let them reach the left edge. Look after those sandbags.')
+  }else if(L.step==='done'&&!L.paused)endPractice()
+}
+function fitLaser(){
+  const g=game,gun=g.arsenal[0];if(lesson)lesson.given=true;if(gun.mods.includes('laser'))return;
+  g.arsenal[0]=g.configure(0,[...gun.mods,'laser']);if(g.gun.id===0)g.gun=g.arsenal[0];fx(520,1040,.09,.25,'triangle')
+}
+const giftOn=()=>overlay==='shop'&&lessonOn()&&lesson.step==='shop'&&!lesson.given;
+function takeGift(){fitLaser();const L=lesson;renderPanel();hud();setTimeout(()=>{if(overlay==='shop'&&lesson===L)closePanel()},1100)}
+function finishLesson(quacks,words){
+  const L=lesson,g=game;L.over=true;L.paused=false;L.spot=false;g.guard=false;g.hold=0;g.queueTime=Math.min(g.queueTime,.8);tracker.add('lesson');
+  if(quacks)speak(quacks,words,{small:true});else{lesson=null;drawLesson()}
+}
+function skipLesson(){
+  if(!lessonOn())return;
+  if(practice)return endPractice();
+  for(const z of game.enemies)z.speed=Math.max(z.speed,54);fitLaser();finishLesson();toast('Free laser sight','Fitted to your Pistol','Courtesy of a duck')
+}
+// A click while everything is waiting. True when it should do nothing else.
+function lessonTap(){
+  if(!lessonPaused())return false;
+  if(performance.now()-lesson.lineAt<700)return true;
+  const aim=lesson.line?.aim;hush2();if(!aim)armedAt=performance.now()+250;return !aim
+}
+// ---------- The bubble ----------
+function drawLesson(){
+  const el=$('lesson'),L=lesson,s=L&&L.g===game&&L.line;el.hidden=!s;$('streak').classList.toggle('spot',!!(L&&L.spot));if(!s)return;
+  el.className=s.small?'small':'';
+  el.innerHTML=(L.step==='first'&&!s.small?'<div class="idCard"><b>Geoffrey</b>Department of Zombie Preparedness<i>Qualifications unverified</i></div>':'')+'<strong>"'+s.quacks+'"</strong><p>('+s.words+')</p>'+
+    (s.wait?'<div class="choice"><button class="green" data-go="on">'+s.go+'</button>'+(L.over||L.step==='done'?'':'<button data-go="skip">Skip</button>')+'</div>':'')
+}
+document.getElementById('lesson').addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b||!lesson)return;
+  if(b.dataset.go==='skip')skipLesson();else if(performance.now()-lesson.lineAt>250&&!lesson.line?.aim){hush2();armedAt=performance.now()+250}else if(lesson.line?.aim)hush2()
+});
+// ---------- Drawing him ----------
+function professor(x,y,s,t,o={}){
+  oval(x,y,28*s,7*s,'#0d2d3080');
+  local(x,y,s,0,()=>{
+    c.scale(o.face||1,1);const nod=o.talk?Math.sin(t*16)*1.4:0;c.translate(0,nod*.5);palArt.duck(t,o.step||0);
+    // Reading glasses, which he does not need
+    dot(24,-44,6.4,'#dff6ff50',INK,2.2);line('M18 -45L12 -47',INK,2);
+    if(o.pointer!==false){
+      // Now and then it slips, and for a moment you see the back.
+      const k=o.slip>0&&o.slip<1?o.slip:0,back=k>.25&&k<.8,a=-.75+(k?Math.sin(k*PI)*1.15:Math.sin(t*2)*.05);
+      local(-2,-16,1,a,()=>{line('M0 0L58 0',INK,6);line('M0 0L58 0','#c98a4b',2.8);if(back){rect(20,-14,74,24,'#e8c48e',INK,2.2,3);label('PROPERTY OF',57,-7,8.5,'#5a3522',null);label('THE LABORATORY',57,3,8.5,'#5a3522',null)}else rect(50,-6,13,12,'#ff5a5a',INK,2.2,3)});
+      path('M-16 -19Q-6 -26 7 -18Q3 -10 -6 -11Q-14 -13 -16 -19Z','#dfe5ec',INK,2.4)
+    }
+    if(o.thumb)local(-12,-24,1,-.5,()=>{path('M-9 5Q-10 -12 2 -13Q10 -12 9 4Z','#dfe5ec',INK,2.6);path('M-3 -11Q-5 -24 1 -25Q6 -23 4 -11Z','#dfe5ec',INK,2.6)})
+  })
+}
+function lessonArt(g){
+  const L=lesson;if(!L||L.g!==g||g.mode!=='fight')return;
+  const S=g.scale,now=performance.now()/1000,t=now-L.born/1000,W=g.W,H=g.H;
+  if(L.paused){
+    // Everything dims except what he is pointing at.
+    const heads=L.line?.aim?g.enemies.filter(z=>z.hp>0&&L.guided.includes(z)):[];
+    c.save();c.beginPath();c.rect(-20,-20,W+40,H+40);
+    for(const z of heads){const {hx,hy,s}=g.pose(z);c.moveTo(hx+52*s,hy);c.arc(hx,hy,52*s,0,TAU,true)}
+    c.fillStyle='rgba(6,12,28,.58)';c.fill('evenodd');c.restore();
+    for(const z of heads){
+      const {hx,hy,s}=g.pose(z),k=1+Math.sin(now*6)*.07;c.beginPath();c.arc(hx,hy,52*s*k,0,TAU);paint(null,INK,9);c.beginPath();c.arc(hx,hy,52*s*k,0,TAU);paint(null,'#ffd257',4.6);
+      const y=hy-(76+Math.abs(Math.sin(now*4))*9)*s;path('M'+(hx-13*s)+' '+(y-12*s)+'H'+(hx+13*s)+'L'+hx+' '+(y+5*s)+'Z','#ffd257',INK,3.4);label('2.5×',hx,y-31*s,27*s,'#ffd257',INK,6)
+    }
+  }
+  if(L.x<-80)return;
+  const walking=!L.paused&&(L.over?L.turned!==1:L.x<W*.085-1),y=g.foot(2)+46*S,slip=L.step==='pair'||L.step==='send'?(now-L.at/1000-.9)/1.5:0;
+  professor(L.x,y,S*1.75,now,{face:L.over&&L.turned!==1?-1:1,step:walking?now*12:0,talk:!!L.line&&performance.now()-L.lineAt<900,pointer:!L.over,slip:slip>0&&slip<1?slip:0,thumb:L.over&&L.turned===1})
+}
+// ---------- One last word, once wave 1 is done ----------
+const lessonOutro=()=>lesson&&lesson.g===game&&lesson.over&&game.done===1&&game.mode==='clear'?'<div class="outro"><canvas id="goodbye"></canvas><div><strong>"Quaaaaack."</strong><p>(Every wave is harder, and every fifth one is a boss. Find a gun you like and upgrade it, or ignore me completely. Many have.)</p><small>'+(lesson.note||=secretNotes[Math.floor(Math.random()*secretNotes.length)])+'</small></div></div>':'';
+function drawGoodbye(){
+  const el=$('goodbye');if(!el||!lesson)return;lesson.bye||=performance.now();
+  const t=(performance.now()-lesson.bye)/1000,p0=c;c=setup(el,190,130,2);
+  // He leaves, drops something, and comes back for it rather quickly.
+  const leave=clamp((t-4)/1.1,0,1),back=clamp((t-6)/.35,0,1),gone=clamp((t-6.7)/.5,0,1),x=70+leave*150-back*118+gone*140;
+  if(t>4.3&&t<6.55)local(98,112,1,-.12,()=>{rect(-30,-22,60,40,'#fffaf0',INK,2.6,2);label('INCIDENT',0,-11,11,'#c8322e',null);label('REPORT',0,2,11,'#c8322e',null);line('M-20 11H20','#9aa7b8',2)});
+  professor(x,116,1.5,t,{pointer:false,face:back&&!gone?-1:1,step:leave>0&&leave<1||back>0&&back<1||gone>0&&gone<1?t*16:0,talk:t<.9});c=p0
+}
+
 // ---------- render.js ----------
 function bag(x,y,a,s,variant,hurt){
   const kind=lookOf('bags');if(bagSkins[kind])return skinBag(x,y,a,s,variant,hurt,kind);
@@ -3662,7 +3814,7 @@ function drawScene(g,dt){
     oval(b.x,g.foot(b.lane),15*S,4*S,'#0d2d3066');glow(b.x,b.y,34*S,'#c9ff4a88');
     dot(b.x+12*S,b.y-4*S,5*S,'#8fd42a',INK,2);dot(b.x,b.y,11*S2,'#b9ef36',INK,3);dot(b.x-3*S,b.y-4*S,3.4*S,'#f5ffb8')
   }
-  eventAbove(g,dt);flyingKit(g);effects(dt);
+  eventAbove(g,dt);lessonArt(g);flyingKit(g);effects(dt);
   c.drawImage(foreground,0,H-205,W,205);
   sceneTint(g);skyEffects(g,dt);bossBar(g);
   c.restore();
@@ -4975,6 +5127,7 @@ function commitLog(){mergeStats(career.stats,tracker.log);tracker.log={}}
 // Leaving in the middle of a wave gives up its cash, but what you did still counts.
 function keepLog(){if(Object.keys(tracker.log).length){syncCareer();commitLog();persist()}}
 function saveRun(change){
+  if(practice)return false;
   const cp=game.checkpoint();
   if(!cp)return false;
   syncCareer();
@@ -5312,6 +5465,7 @@ function pickKit(step){
 }
 // Aimed at the crosshair with a mouse. A tap has no crosshair, so it goes for the thick of the crowd.
 function useKit(k,atCrosshair=false){
+  if(practice||lessonOn())return;
   if(overlay||game.mode!=='fight'||!kitCount(k))return;
   if(atCrosshair&&kitItem(k).aimed?game.use(k,game.aim.x,game.aim.y):game.use(k)){changeKit(k,-1);renderKit()}
 }
@@ -5579,7 +5733,7 @@ function toast(kind,title,note){
   toastQueue.push([kind,title,note]);if(!toastBusy)nextToast()
 }
 // Anything past the sandbags matters more than a pop-up.
-const danger=()=>!overlay&&game.mode==='fight'&&game.enemies.some(z=>z.hp>0&&z.x<game.line-30*game.scale);
+const danger=()=>lessonOn()||!overlay&&game.mode==='fight'&&game.enemies.some(z=>z.hp>0&&z.x<game.line-30*game.scale);
 function nextToast(){
   if(toastQueue.length&&danger()){toastBusy=true;setTimeout(nextToast,300);return}
   const item=toastQueue.shift();toastBusy=!!item;if(!item)return;
@@ -5673,7 +5827,7 @@ function recordsHTML(){
 
 // ---------- menu.js ----------
 // The main menu, the settings screen and the living title picture behind them.
-const version='0.16.0';
+const version='0.16.1';
 let askReset=false;
 function menuHTML(){
   const g=game,live=g.mode!=='ready'||g.done||g.continues,free=freeTokens(),rank=rankFor(career.lifetime);
@@ -6170,7 +6324,8 @@ function shotSound(id,done){
   }
 }
 function eventFX(kind,d){
-  tracker.on(kind,d,game);
+  if(!practice)tracker.on(kind,d,game);
+  lessonEvent(kind,d);
   eventNews(kind,d);
   switch(kind){
     case 'shot':
@@ -6430,11 +6585,11 @@ function upgradeHTML(gun){
   const mods=optionsFor(gun.id),pick=bestValue(gun);
   const art='<div class="gunSummary'+(gun.charged?' charged':'')+'"><span class="fitted">'+(gun.charged?'Grave charged · '+gunNames[gun.id]:'Equipped')+'</span><h2>'+gun.name+'</h2><div class="blueprint"><canvas data-gun="'+gun.id+'"></canvas></div>';
   const values=rows.map(([title,read])=>'<div><span>'+title+'</span><b class="'+(read(base)!==read(gun)?'better':'')+'">'+read(gun)+'</b></div>').join('');
-  const items=mods.map(({key,name,description,cost:list},i)=>{
-    const cost=game.price(list),owned=gun.mods.includes(key),change=owned?'':upgradeEffect(gun,key);
-    return '<div class="modRow '+(owned?'installed':i===5?'special':'')+'">'+modIcon(key)+'<div><h3>'+name+(key===pick?'<small>Best value</small>':'')+'</h3><span>'+description+'</span>'+(change?'<span class="change">'+change+'</span>':'')+'</div>'+button(owned?'Fitted':CASH(cost),'mod-'+key,'act gold',owned||game.cash<cost)+'</div>'
+  const free=giftOn(),items=mods.map(({key,name,description,cost:list},i)=>{
+    const cost=game.price(list),gift=free&&key==='laser',owned=gun.mods.includes(key),change=owned?'':upgradeEffect(gun,key);
+    return '<div class="modRow '+(gift?'gift ':'')+(owned?'installed':i===5?'special':'')+'">'+modIcon(key)+'<div><h3>'+name+(key===pick?'<small>Best value</small>':'')+'</h3><span>'+description+'</span>'+(change?'<span class="change">'+change+'</span>':'')+'</div>'+button(owned?'Fitted':gift?'<s>'+CASH(cost)+'</s> Free':CASH(cost),'mod-'+key,'act '+(gift?'green':'gold'),owned||!gift&&(free||game.cash<cost))+'</div>'
   }).join('');
-  return '<div class="workshop">'+art+'<div class="modStats">'+values+'</div><div class="modNote">'+(gun.charged?'Double damage and half as many rounds again, until the run ends.':gun.mods.length<6&&stat('tip.mods')<4?'A fully upgraded gun can beat one that costs far more. Try improving a favourite.':gunNotes[gun.id]||'Upgrades stay with this weapon for the run.')+'</div></div><div class="choices">'+items+'</div></div>'
+  return '<div class="workshop">'+art+'<div class="modStats">'+values+'</div><div class="modNote">'+(free||lessonOn()?'Courtesy of Geoffrey. Don\'t ask where he got it.':gun.charged?'Double damage and half as many rounds again, until the run ends.':gun.mods.length<6&&stat('tip.mods')<4?'A fully upgraded gun can beat one that costs far more. Try improving a favourite.':gunNotes[gun.id]||'Upgrades stay with this weapon for the run.')+'</div></div><div class="choices">'+items+'</div></div>'
 }
 function shopHTML(){
   let g=game;
@@ -6459,9 +6614,9 @@ function renderPanel(){
   if(overlay==='pause')html=closeButton+splash+'<h1 id="panelTitle">Paused</h1><p>Wave '+g.wave+' · '+CASH(g.cash)+' · Combo ×'+g.combo+'</p><div class="stack">'+button('Resume','close','green')+'<div class="two">'+button(icon('trophy')+' Records','records','blue')+button('Settings','settings')+'</div><div class="two">'+button('How to play','help')+button('Main menu','home')+'</div>'+button('End run','restart','padOption')+'</div>';
   if(overlay==='help')html=closeButton+splash+'<h1 id="panelTitle">How to play</h1><div class="helptext"><p><b>Hold the line.</b> Stop every zombie before it reaches the left edge. Buy repairs, guns and upgrades in the shop, or stand behind a damaged section and '+(touch?'hold the repair button':'hold F')+' to patch it up yourself for half the price.</p><p><b>Aim high.</b> Headshots do 2.5× damage. Each headshot kill adds 1 to your combo and 5% to your cash, with no limit. A shot that misses completely, or a kill that isn\'t a headshot, resets it.</p><p><b>Pick your gun.</b> Pistols pay the most per kill, big guns the least. Stand still for a moment and the Pistol\'s next shot is dead straight. Upgrading a gun often beats buying the next one.</p><p><b>Know your enemy.</b> Leg shots slow them down. Shoot Bloaters near a crowd. Every fifth wave is a boss. Beat it and pick one of three rewards.</p><p><b>Save something for later.</b> Power-ups from the shop stay with you between runs.</p><p><b>Fire in bursts.</b> Moving and rapid fire widen your aim. Pause between shots to steady it.</p>'+(touch?
       '<p><b>Left thumb moves.</b> Touch anywhere on the left half and slide. <b>Right thumb shoots.</b> Tap, hold or drag over your targets. Tap your weapon to reload, or a power-up to use it.</p>':
-      '<div class="keys"><span><kbd>Arrows / WASD</kbd>Move</span><span><kbd>Mouse</kbd>Aim &amp; fire</span><span><kbd>R</kbd>Reload</span><span><kbd>B</kbd>Shop</span><span><kbd>Wheel / 1–9</kbd>Switch gun</span><span><kbd>F</kbd>Repair</span><span><kbd>E</kbd>Use power-up</span><span><kbd>Q</kbd>Next power-up</span><span><kbd>Esc</kbd>Pause</span></div>')+'</div><div class="row">'+button('Got it','close','green')+'</div>';
+      '<div class="keys"><span><kbd>Arrows / WASD</kbd>Move</span><span><kbd>Mouse</kbd>Aim &amp; fire</span><span><kbd>R</kbd>Reload</span><span><kbd>B</kbd>Shop</span><span><kbd>Wheel / 1–9</kbd>Switch gun</span><span><kbd>F</kbd>Repair</span><span><kbd>E</kbd>Use power-up</span><span><kbd>Q</kbd>Next power-up</span><span><kbd>Esc</kbd>Pause</span></div>')+'</div><div class="row">'+(game.mode==='fight'?'':button('Ask Geoffrey','lesson','gold'))+button('Got it','close','green')+'</div>';
   if(overlay==='restart')html=splash+'<h1 id="panelTitle">End this run?</h1><p>Collect '+bits(payout(g).total)+' Brain Bits now. Your cash, weapons and barricade will reset. All Customisation purchases stay.</p><div class="row">'+button('Cancel','close')+button('End &amp; bank','bank','pink')+'</div>';
-  if(overlay==='clear')html=splash+'<h1 id="panelTitle">Wave '+g.wave+' <em>cleared!</em></h1>'+stats([['Kills',g.waveKills],['Earned',CASH(g.waveMoney)],['Combo','×'+g.combo],['Score',fmt(g.score)]])+'<p>'+(g.damage?g.wall.filter(n=>n<g.wallMax).length+' of 7 sections damaged.':'All seven sections are intact.')+(g.bonus?' Early wave bonus: <b>+'+CASH(g.bonus)+'</b>.':'')+(g.interest?' Your piggy bank added <b>'+CASH(g.interest)+'</b>.':'')+' You have <b>'+CASH(g.cash)+'</b>.</p>'+reportLine()+aheadLine()+'<div class="row">'+button('$ Shop','shop','gold')+button('Main menu','home')+button('Start wave '+(g.wave+1),'start','green')+'</div><button class="padOption bank" data-op="restart">End run &amp; bank '+bits(payout(g).total)+'</button>';
+  if(overlay==='clear')html=splash+'<h1 id="panelTitle">Wave '+g.wave+' <em>cleared!</em></h1>'+stats([['Kills',g.waveKills],['Earned',CASH(g.waveMoney)],['Combo','×'+g.combo],['Score',fmt(g.score)]])+'<p>'+(g.damage?g.wall.filter(n=>n<g.wallMax).length+' of 7 sections damaged.':'All seven sections are intact.')+(g.bonus?' Early wave bonus: <b>+'+CASH(g.bonus)+'</b>.':'')+(g.interest?' Your piggy bank added <b>'+CASH(g.interest)+'</b>.':'')+' You have <b>'+CASH(g.cash)+'</b>.</p>'+reportLine()+aheadLine()+lessonOutro()+'<div class="row">'+button('$ Shop','shop','gold')+button('Main menu','home')+button('Start wave '+(g.wave+1),'start','green')+'</div><button class="padOption bank" data-op="restart">End run &amp; bank '+bits(payout(g).total)+'</button>';
   if(overlay==='over')html=overHTML(g);
   if(overlay==='summary')html=summaryHTML(g);
   if(overlay==='records')html=recordsHTML();
@@ -6472,6 +6627,7 @@ function renderPanel(){
   panel.innerHTML=html;
   if(overlay==='locker')paintPreviews();
   if(overlay==='stall'){paintDeals();drawStall()}
+  if(overlay==='clear')drawGoodbye();
   for(const canvas of panel.querySelectorAll('canvas[data-gun]'))gunArt(canvas,g.arsenal[+canvas.dataset.gun]);
 }
 function release(){fireHeld=queued=mendHeld=false;rightPointer=null;liftStick()}
@@ -6500,10 +6656,10 @@ function start(){
   if(game.mode!=='ready'&&game.mode!=='clear')return;
   if(game.offer)return setOverlay('reward');
   if(game.stall&&overlay!=='clear')return openStall();
-  audioInit();setOverlay('');game.start();hud()
+  audioInit();setOverlay('');game.start();if(game.wave===1&&!game.continues&&!game.daily&&firstTimer())beginLesson();else lesson=null;drawLesson();hud()
 }
 function reset(fight=false,day=''){
-  syncCareer();runNumber=career.runs;retired=false;receipt=null;priorMode='';newRun(day);openDay();tracker.newWave();tracker.streak=0;oldCombo=-1;particles.length=words.length=fallen.length=flares.length=rings.length=bolts.length=0;shake=hitmark=nukeLight=0;
+  syncCareer();runNumber=career.runs;lesson=null;drawLesson();retired=false;receipt=null;priorMode='';newRun(day);openDay();tracker.newWave();tracker.streak=0;oldCombo=-1;particles.length=words.length=fallen.length=flares.length=rings.length=bolts.length=0;shake=hitmark=nukeLight=0;
   $('announcement').classList.remove('show');tab='guns';setOverlay('');if(fight)start()
 }
 function closePanel(){
@@ -6511,6 +6667,7 @@ function closePanel(){
   else if(overlay==='pause')setOverlay('');
 }
 function pause(){
+  if(practice)return endPractice();
   if(overlay){closePanel();return}
   setOverlay(game.mode==='fight'?'pause':'menu')
 }
@@ -6529,6 +6686,7 @@ function goHome(){
   setOverlay('menu')
 }
 function shop(){
+  if(lessonOn()&&!lesson.opened)return;
   if(overlay==='shop')closePanel();else if(!overlay||overlay==='clear')setOverlay('shop');
 }
 panel.addEventListener('click',e=>{
@@ -6557,6 +6715,8 @@ panel.addEventListener('click',e=>{
   }
   if(op==='again')return reset(true);
   if(op==='mods'&&stat('tip.mods')<4)tracker.add('tip.mods');
+  if(op==='lesson')return practiceLesson();
+  if(op==='mod-laser'&&giftOn())return takeGift();
   if(['restart','pause','shop'].includes(op))return setOverlay(op);
   if(op==='guns'||op==='wall'||op==='mods'||op==='kit')tab=op;
   else if(op==='shelf')secretShelf=!secretShelf;
@@ -6632,6 +6792,7 @@ window.addEventListener('pointerdown',e=>{
   if(e.pointerType==='touch'&&!touch&&settings.touch==='auto'){touch=true;resize()}
   if(e.button===2)return aimedKit(e);
   if(overlay||e.button!==0||e.target!==field)return;
+  if(lessonTap())return e.preventDefault();
   const pt=point(e);
   // A second finger on the left half aims, so nothing near the sandbags is out of reach.
   if(touch&&e.pointerType!=='mouse'&&game.mode==='fight'&&leftPointer===null&&pt.x<game.W/2){
@@ -6671,6 +6832,7 @@ window.addEventListener('keydown',e=>{
   if(e.repeat)return;
   audioInit();keys.add(k);
   if(overlay==='menu'&&duckCode(k))return;
+  if(!overlay&&lessonPaused()){if(k==='Space'||k==='Enter')lessonTap();else if(k==='Escape'||k==='KeyP')pause();return}
   if(k==='KeyB')shop();
   else if(k==='KeyL'){if(overlay==='locker')closePanel();else if(overlay==='menu')openLocker()}
   else if(k==='KeyC'){if(overlay==='records')closePanel();else if(['menu','pause'].includes(overlay))openRecords()}
@@ -6729,11 +6891,13 @@ function frame(t){
     const x=move.x+held('KeyD','ArrowRight')-held('KeyA','ArrowLeft');
     const y=move.y+held('KeyS','ArrowDown')-held('KeyW','ArrowUp');
     bank+=dt;
-    while(bank>=TICK&&!overlay){game.tick(TICK,{x,y,fire:(fireHeld||queued)&&performance.now()>=armedAt,mend:mendHeld||keys.has('KeyF')});queued=false;bank-=TICK}
-    if(game.mode==='fight')tracker.log.time=(tracker.log.time||0)+dt;
+    lessonTick(dt);if(lessonPaused())bank=0;
+    while(bank>=TICK&&!overlay&&!lessonPaused()){game.tick(TICK,{x,y,fire:(fireHeld||queued)&&performance.now()>=armedAt,mend:mendHeld||keys.has('KeyF')});queued=false;bank-=TICK}
+    if(game.mode==='fight'&&!practice)tracker.log.time=(tracker.log.time||0)+dt;
     hud();
   }else{if(overlay!=='menu')dt=0;bank=0}
   if(overlay==='stall'&&once('stall',33))drawStall();
+  if(overlay==='clear'&&lesson?.over&&once('bye',33))drawGoodbye();
   checkRecords();placeNotice();music.tick();
   // Charged guns keep shimmering in the shop.
   if(overlay==='shop'&&once('shine',50))for(const el of panel.querySelectorAll('canvas[data-gun]'))if(game.arsenal[+el.dataset.gun].charged)gunArt(el,game.arsenal[+el.dataset.gun]);
