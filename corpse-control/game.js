@@ -120,8 +120,8 @@ function optionsFor(id){
 const noBuff={dmg:0,head:0,rate:0,reload:0,mag:0,spread:0,bloom:0,cash:0,wall:0,repair:0,move:0,boss:0,
   shop:0,slow:0,steady:0,guard:0,bounty:0,mend:0,nine:0};
 // Perks bought with Bits. Three levels each, and these are totals, not extras.
-const perkSteps={sneakers:[.05,.08,.10],patch:[.15,.22,.30],gloves:[.10,.15,.20],rounds:[.10,.18,.25],steady:[.15,.22,.30],monocle:[.15,.25,.35],focus:[.12,.18,.25],
-  belt:[.20,.35,.50],hands:[12,9,6],stubborn:[1,2,3],piggy:[.02,.03,.04],pocket:[.03,.05,.07],second:[1,2,3]};
+const perkSteps={patch:[.15,.22,.30],gloves:[.10,.15,.20],rounds:[.15,.25,.35],opener:[.25,.50,.75],danger:[.05,.10,.15],game:[.10,.20,.30],tricky:[.05,.10,.15],monocle:[.15,.25,.35],focus:[.12,.18,.25],
+  belt:[.20,.35,.50],insure:[1,2,3],panic:[1,2,3],stubborn:[1,2,3],piggy:[.02,.03,.04],pocket:[.04,.07,.10],second:[1,2,3]};
 const perkLevel=(owned,key)=>!owned.includes('perk.'+key)?0:owned.includes('perk.'+key+'3')?3:owned.includes('perk.'+key+'2')?2:1;
 const perkAt=(owned,key,from=key)=>perkSteps[key][perkLevel(owned,from)-1]||0;
 function buildGun(id,mods=[],permanent=[],paint="stock",buff=noBuff){
@@ -137,7 +137,7 @@ function buildGun(id,mods=[],permanent=[],paint="stock",buff=noBuff){
     rate:base.rate*(pair?id===0?1.9:1.75:has('bolt')?id===16?1.5:1.35:has('trigger')?1.25:has('stock')?1.3:1)*(1+buff.rate),
     guide:Math.round(length*(1+perk('monocle'))*(has('scope')?1.75:1)),
     rest:rest*accuracy,peak:peak*accuracy*(has('cooling')?.60:1),
-    kick:kick*accuracy*(has('brake')?.55:1)*(pair&&id===0?.5:1),decay:decay*accuracy*(1+perk('steady'))*(1+buff.bloom),
+    kick:kick*accuracy*(has('brake')?.55:1)*(pair&&id===0?.5:1),decay:decay*accuracy*(1+buff.bloom),
     moving:has('stock')||buff.steady?0:moving*accuracy,braced:has('bipod'),
     cone:(base.cone||0)*(has('choke')?id===9?.45:.55:1),splash:(base.splash||(has('tips')?105:0))*(has('charge')?1.4:has('bread')?1.35:1),
     splashDmg:base.splashDmg||(has('tips')?.6:0),jumps:(base.jumps||0)+(has('coil')?3:0),
@@ -160,6 +160,8 @@ const kinds=[
   ['Delinquent',120,62,11,15,.98],['Builder',180,50,15,21,1.04],['Burrower',115,64,12,23,.95]
 ].map(([name,hp,speed,dmg,cash,size],id)=>({id,name,hp,speed,dmg,cash,size,boss:id>10&&id<15}));
 const WALKER=0,SPRINTER=1,TANK=5,CRAWLER=6,SPITTER=7,BLOATER=8,RIOT=9,SCREAMER=10,CHEF=11,MOTHER=12,IRON=13,KEEPER=14,THUG=15,BUILDER=16,MOLE=17;
+// Zombies with a trick of their own
+const tricky=new Set([SPITTER,BLOATER,RIOT,SCREAMER,THUG,BUILDER,MOLE]);
 // These can be shot down to a crawl.
 const legged=new Set([0,1,2,4,7,9,10,15,16,17]);
 const tiers=[125,210,330,500,725,1050], tierPrice=[900,2800,7500,18000,42000];
@@ -347,7 +349,7 @@ class Run {
     this.emit=emit;this.mode='ready';this.wave=1;this.time=0;this.tier=0;this.buff=noBuff;this.wall=Array(LANES).fill(tiers[0]);
     this.dent=Array(LANES).fill(0);this.combo=0;this.best=0;this.kills=0;this.cash=0;this.earnings=0;this.shots=0;this.headshots=0;
     this.score=0;this.spent=0;this.continues=0;this.bosses=0;this.headkills=0;this.topKill=0;this.topGun=0;this.fired=0;this.revived=0;this.legacy=0;this.touched=0;this.missed=0;this.fixed=0;this.fitted=0;this.globs=[];
-    this.fate=Math.floor(Math.random()*2147483647);this.planned=null;this.boons={};this.stall=null;this.event='';this.report=null;this.active={};this.gift=0;this.offer=null;this.rules={};this.daily='';this.bears=0;this.charged=[];this.chargeStep=0;this.chargeReady=0;this.seen=0;this.spared=0;this.sight=[];this.mending=-1;this.mendTime=0;this.grace=0;this.rerolls=0;this.nana=0;this.landed=0;this.mends=0;this.boomkills=0;this.duckkills=0;this.trek=0;this.clock=0;this.still=0;this.tally=Array(guns.length).fill(0);this.heat=0;this.peelCount=0;this.away={};this.interest=0;this.coins=[];this.clearField();
+    this.fate=Math.floor(Math.random()*2147483647);this.planned=null;this.boons={};this.stall=null;this.event='';this.report=null;this.active={};this.gift=this.held=0;this.offer=null;this.rules={};this.daily='';this.bears=0;this.charged=[];this.chargeStep=0;this.chargeReady=0;this.seen=0;this.spared=0;this.sight=[];this.mending=-1;this.mendTime=0;this.grace=0;this.rerolls=0;this.nana=0;this.landed=0;this.mends=0;this.boomkills=0;this.duckkills=0;this.trek=0;this.clock=0;this.still=0;this.tally=Array(guns.length).fill(0);this.heat=0;this.peelCount=0;this.away={};this.interest=0;this.coins=[];this.clearField();
     this.spins=[];this.spunUntil=-1;this.heading=0;
     this.bullets=[];this.enemies=[];this.pending=[];this.queueTime=0;
     this.sentry=0;this.sentryMode=0;this.perkCash=0;this.done=0;this.total=waveCount(1);this.waveMoney=0;this.waveKills=0;
@@ -358,7 +360,7 @@ class Run {
   }
   get room(){return roomFor(this.wave)}
   // Everything thrown, placed or parked. None of it outlives the wave.
-  clearField(){this.nuked=false;this.lostCash=0;this.sentryHeat=0;this.sentryCool=0;this.sentryAim=0;this.ducks=[];this.crate=null;this.dropped=false;this.condemned=false;this.scuffed=false;this.workFor=0;this.workTick=0;this.marks=[];this.planks=[];this.daze=0;this.safeAt=0;this.brickAt=0;this.digAt=0;this.edge=0;this.trod=0;this.laneAt=-1;this.laneFor=0;this.laneMost=0;this.razed=false;this.peels=[];this.coins=[];this.stub=null;this.stubUsed=false;this.heat=0;this.bombs=[];this.fires=[];this.mines=[];this.turrets=[];this.cars=[];this.bear=null;this.bearAt=0;this.lonely=0;this.useCool=0;this.mending=-1;this.mendTime=0;this.sight=[]}
+  clearField(){this.saved=0;this.panicked=false;this.prime=-1;this.dry=false;this.nuked=false;this.lostCash=0;this.sentryHeat=0;this.sentryCool=0;this.sentryAim=0;this.ducks=[];this.crate=null;this.dropped=false;this.condemned=false;this.scuffed=false;this.workFor=0;this.workTick=0;this.marks=[];this.planks=[];this.daze=0;this.safeAt=0;this.brickAt=0;this.digAt=0;this.edge=0;this.trod=0;this.laneAt=-1;this.laneFor=0;this.laneMost=0;this.razed=false;this.peels=[];this.coins=[];this.stub=null;this.stubUsed=false;this.heat=0;this.bombs=[];this.fires=[];this.mines=[];this.turrets=[];this.cars=[];this.bear=null;this.bearAt=0;this.lonely=0;this.useCool=0;this.mending=-1;this.mendTime=0;this.sight=[]}
   // A daily run has its own dice and its own twist.
   setDaily(day,rules){this.daily=day;this.planned=null;this.fate=Math.abs([...day].reduce((a,c)=>Math.imul(a,31)+c.charCodeAt(0)|0,23));this.rules=rules||{};this.arsenal=this.arsenal.map(g=>this.configure(g.id,g.mods));this.gun=this.arsenal[this.gun.id];for(const g of this.arsenal)if(this.ammo[g.id]!==undefined)this.ammo[g.id]=g.mag;this.wall.fill(this.wallMax);this.total=this.count(this.wave)}
   get plan(){return this.planned||=makePlan(this.fate,w=>this.bossWave(w))}
@@ -383,7 +385,7 @@ class Run {
     if(this.wallMax!==strength)this.wall=this.wall.map(h=>Math.round(h*this.wallMax/strength));
     this.permanent=profile.unlocks.slice();
     this.outfit={...profile.outfit};this.paint=profile.paint.slice();
-    this.speed=320*(1+perkAt(this.permanent,'sneakers'))*(1+buff.move);
+    this.speed=320*(1+buff.move);
     this.repairFactor=(1-perkAt(this.permanent,'patch'))*(1-buff.repair);
     const prev=this.gun;
     this.arsenal=this.arsenal.map(g=>this.configure(g.id,g.mods));
@@ -439,15 +441,15 @@ class Run {
     // A snapshot is only made between waves, or when a wave has just been lost.
     const failed=this.mode==='over';
     if(!failed&&this.mode!=='clear'&&!(this.mode==='ready'&&(this.done>0||this.continues>0)))return null;
-    const {done,wall,tier,cash,kills,earnings,shots,headshots,best,combo,gun,ammo,score,spent,continues,bosses,headkills,topKill,topGun,fired,revived,legacy,touched,missed,fixed,fitted,gift,bears,chargeStep,chargeReady,seen,spared,rerolls,nana,landed,mends,boomkills,duckkills,still,daily,sentry,sentryMode,perkCash}=this;
-    return {v:2,failed,done,wall:[...wall],tier,cash,kills,earnings,shots,headshots,best,combo,score,spent,continues,bosses,headkills,topKill,topGun,fired,revived,legacy,touched,missed,fixed,fitted,gift,bears,chargeStep,chargeReady,seen,spared,rerolls,nana,landed,mends,boomkills,duckkills,still,daily,sentry,sentryMode,perkCash,trek:Math.round(this.trek),clock:Math.round(this.clock),fate:this.fate,boons:{...this.boons},stall:this.stall?[...this.stall]:null,tally:[...this.tally],charged:[...this.charged],
+    const {done,wall,tier,cash,kills,earnings,shots,headshots,best,combo,gun,ammo,score,spent,continues,bosses,headkills,topKill,topGun,fired,revived,legacy,touched,missed,fixed,fitted,gift,held,bears,chargeStep,chargeReady,seen,spared,rerolls,nana,landed,mends,boomkills,duckkills,still,daily,sentry,sentryMode,perkCash}=this;
+    return {v:2,failed,done,wall:[...wall],tier,cash,kills,earnings,shots,headshots,best,combo,score,spent,continues,bosses,headkills,topKill,topGun,fired,revived,legacy,touched,missed,fixed,fitted,gift,held,bears,chargeStep,chargeReady,seen,spared,rerolls,nana,landed,mends,boomkills,duckkills,still,daily,sentry,sentryMode,perkCash,trek:Math.round(this.trek),clock:Math.round(this.clock),fate:this.fate,boons:{...this.boons},stall:this.stall?[...this.stall]:null,tally:[...this.tally],charged:[...this.charged],
       offer:this.offer?[...this.offer]:null,active:Object.fromEntries(Object.entries(this.active).map(([k,v])=>[k,Math.max(.1,Math.round(v*10)/10)])),
       gun:gun.id,mods:this.arsenal.map(g=>[...g.mods]),owned:guns.filter(g=>ammo[g.id]!==undefined).map(g=>g.id)};
   }
   resume(data){
     if(!data||this.mode!=='ready'||tiers[data.tier]===undefined)return false;
     // Older checkpoints have no score, continues or records.
-    const extra=['score','spent','continues','bosses','headkills','topKill','topGun','fired','revived','legacy','touched','missed','fixed','fitted','gift','bears','chargeStep','chargeReady','seen','spared','rerolls','nana','landed','mends','boomkills','duckkills','still','trek','clock','sentry','sentryMode','perkCash'];
+    const extra=['score','spent','continues','bosses','headkills','topKill','topGun','fired','revived','legacy','touched','missed','fixed','fitted','gift','held','bears','chargeStep','chargeReady','seen','spared','rerolls','nana','landed','mends','boomkills','duckkills','still','trek','clock','sentry','sentryMode','perkCash'];
     data={...data};if(data.v===undefined)data.legacy=1;
     // Up to 0.7 the gun in hand was called active. That name now holds the timed effects.
     if(typeof data.active==='number'){data.gun=data.active;data.active={}}
@@ -455,7 +457,7 @@ class Run {
     if(Array.isArray(data.mods)&&data.mods.length<guns.length)data.mods=[...data.mods,...Array.from({length:guns.length-data.mods.length},()=>[])];
     // An earlier version could store -1 here after a Bloater set itself off.
     if(data.topGun<0)data.topGun=0;// A run saved before these were tracked cannot prove a clean record.
-    for(const k of ['touched','missed','fixed','fitted'])if(data[k]===undefined)data[k]=1;
+    for(const k of ['touched','missed','fixed','fitted'])if(data[k]===undefined)data[k]=1;if(data.held===undefined)data.held=0;
     // The combo used to count exactly this, so it stands in for saves from then.
     if(data.headkills===undefined)data.headkills=data.combo;
     for(const k of extra)if(data[k]===undefined)data[k]=0;
@@ -579,7 +581,23 @@ class Run {
     else b[key]=boonMax[key];
     this.stall=null;this.pay(cost,'deal',key);this.emit('deal',out);return out
   }
-  dropCombo(){this.combo=this.gift=this.chargeStep=0}
+  dropCombo(){this.combo=this.gift=this.held=this.chargeStep=0}
+  // Clumsy Insurance: a combo of five or more can shrug off so many breaks a wave.
+  // The cash keeps coming, but records and feats only count what comes after.
+  get insured(){return Math.max(0,perkAt(this.permanent,'insure')-(this.saved||0))}
+  breakCombo(){
+    if(this.combo<5||!this.insured)return this.dropCombo();
+    this.saved=(this.saved||0)+1;this.gift=this.held=this.combo;this.chargeStep=0;this.emit('insured',{left:this.insured,n:this.combo})
+  }
+  // Panic Stations: the first zombie through each wave, and those around it, freeze for a moment.
+  get nerve(){return perkAt(this.permanent,'panic')}
+  panic(z){
+    const n=this.nerve;if(!n||this.panicked)return;this.panicked=true;
+    for(const o of this.enemies)if(o.hp>0&&Math.abs(o.lane-z.lane)<=2&&Math.abs(o.x-z.x)<300*this.scale)o.frozen=Math.max(o.frozen||0,o.k.boss?n/2:n);
+    this.emit('panic',{x:z.x,y:this.foot(z.lane),n})
+  }
+  // A fresh magazine. Hot Powder makes the first shot count if the last one was used up.
+  filled(){this.ammo[this.gun.id]=this.gun.mag;if(this.dry&&perkAt(this.permanent,'opener','rounds'))this.prime=this.gun.id;this.dry=false}
   get damage(){return this.wall.some(hp=>hp<this.wallMax)}
   pay(cost,what,key){this.cash-=cost;this.spent+=cost;this.waveSpent=(this.waveSpent||0)+cost;
     if(what==='repair'||what==='wall')this.fixed=1;if(what==='mod')this.fitted=1;this.emit('buy',{what,key,cost})}
@@ -621,7 +639,7 @@ class Run {
   mend(dt){
     const lane=this.mendable();this.mending=lane;
     if(lane<0){this.mendTime=0;return}
-    const pace=.3/(1+perkAt(this.permanent,'belt'));
+    const pace=.3/(1+perkAt(this.permanent,'belt','patch'));
     if((this.mendTime+=dt)<pace)return;
     this.mendTime-=pace;
     const add=Math.min(this.wallMax-this.wall[lane],Math.round(10+this.wallMax*.03)),cost=Math.max(1,Math.round(add*(.42+this.tier*.05)*.5*this.repairFactor*(1-this.buff.shop)));
@@ -690,7 +708,7 @@ class Run {
   }
   load(){
     if(this.mode==='fight'&&!this.reload&&!this.active.ammo&&this.ammo[this.gun.id]<this.gun.mag){
-      this.reload=this.gun.reload*(this.boons.rounds?.8:1);this.emit('loading',{left:this.ammo[this.gun.id]});
+      this.dry=!this.ammo[this.gun.id];this.reload=this.gun.reload*(this.boons.rounds?.8:1);this.emit('loading',{left:this.ammo[this.gun.id]});
     }
   }
   pivot(){return {x:this.player.x,y:this.player.y-53*this.scale}}
@@ -707,6 +725,8 @@ class Run {
     const done=this.heat<.5?0:this.heat<=.9?1:2;this.heat=0;
     if(!this.ammo[g.id]){this.load();return}
     if(!this.active.ammo&&!g.money)this.ammo[g.id]--;
+    // Full strength from six rounds up, less for a gun that is always on its first shot
+    const opener=this.prime===g.id&&!g.money?perkAt(this.permanent,'opener','rounds')*Math.min(1,g.mag/6):0;if(opener)this.prime=-1;
     this.shots++;this.fired|=1<<g.id;this.kick=.115;this.cool=1/(g.rate*(this.active.rate?1.5:1)*(this.boons.oil?1.3:this.boons.jam?.9:1)*(g.hot?1+g.hot*Math.min(10,this.combo):1));
     const barrel=this.barrel(this.hand),a=barrel.angle;
     const direction=this.forced??a+(Math.random()*2-1)*this.spread();
@@ -714,11 +734,11 @@ class Run {
     this.bloom=Math.min(g.peak-g.rest,this.bloom+g.kick);this.settleDelay=.14;
     // Pellets share a shell, so a blast is one shot: one hit, one miss, one say in the combo.
     const n=g.pellets||1,shell=n>1?{left:n,hit:false,head:false,kills:0,heads:new Set(),x:barrel.x,y:barrel.y,dx:Math.cos(direction),dy:Math.sin(direction)}:null;
-    const peel=!!g.peel&&++this.peelCount%g.peel===0,dmg=g.dmg*(g.money?hpScale(this.wave)**.8:1)*(g.toast&&done===1?g.golden:1);
-    this.emit('shot',{x:barrel.mx,y:barrel.my,a:direction,g,hand:this.lastHand,done:g.toast?done:0});
+    const peel=!!g.peel&&++this.peelCount%g.peel===0,dmg=g.dmg*(g.money?hpScale(this.wave)**.8:1)*(g.toast&&done===1?g.golden:1)*(1+opener);
+    this.emit('shot',{x:barrel.mx,y:barrel.my,a:direction,g,hand:this.lastHand,done:g.toast?done:0,hot:opener>0});
     for(let i=0;i<n;i++){
       const way=direction+(shell?((i+.5)/n*2-1)*g.cone*Math.PI/180*(.8+Math.random()*.4):0);
-      const b={x:barrel.x,y:barrel.y,dx:Math.cos(a),dy:Math.sin(a),speed:g.speed,dmg,life:0,color:g.color,id:g.id,result:null,shell,
+      const b={x:barrel.x,y:barrel.y,dx:Math.cos(a),dy:Math.sin(a),speed:g.speed,dmg,life:0,color:opener?'#ff7a2b':g.color,id:g.id,result:null,shell,hot:opener>0,
         last:!this.ammo[g.id]&&g.mag>1,pierce:g.pierce,ap:g.ap,pass:g.pass||g.toast&&done===1?new Set():null,through:0,past:0,charged:g.charged,splash:g.toast&&done===2?125:g.splash,splashDmg:g.toast&&done===2?.8:g.splashDmg,jumps:g.jumps,done,peel,punch:g.punch,limp:g.limp,
         spun:this.time<this.spunUntil&&(g.id===3||g.id===6)&&!g.mods.includes('scope')};
       this.bullets.push(b);
@@ -850,14 +870,14 @@ class Run {
     if(b.past||b.seen||this.time<this.grace)return;
     if(b.shell&&(--b.shell.left>0||b.shell.hit))return;
     if(this.guard)return this.emit('guarded',{what:'miss'});
-    this.missed=1;this.dropCombo();this.emit('miss',{id:b.id})
+    this.missed=1;this.breakCombo();this.emit('miss',{id:b.id})
   }
   // Would the middle of the blast have hit this one in the head?
   centred(shell,z){return this.meet(z,shell,shell.dx*3000,shell.dy*3000)[1]==='head'}
   strike(b,z,zone){
     const shell=b.shell,head=zone==='head',helmet=head&&z.helmet,plate=z.armour>0,shield=zone==='shield';
     if(helmet)z.helmet=false;
-    let dmg=b.dmg*(z.k.boss?1+this.buff.boss:1);
+    let dmg=b.dmg*(z.k.boss?1+this.buff.boss+perkAt(this.permanent,'game'):tricky.has(z.type)?1+perkAt(this.permanent,'tricky','game'):1);
     if(head&&(!helmet||b.ap)&&!plate)dmg*=2.5*(1+this.buff.head)*(this.active.head?2:1);
     if(zone==='legs')dmg*=.8;
     if(b.limp&&!head)dmg*=b.limp;
@@ -947,13 +967,13 @@ class Run {
   // through or hit another zombie. Splash kills leave it alone.
   award(z,how){
     if(!how.blast){
-      if(how.head){this.combo++;this.headkills++;this.best=Math.max(this.combo-this.gift,this.best);this.spark(how.id);if(this.buff.mend)this.pat()}else if(!how.through&&!how.safe&&z.dig?.s!=='mound'){if(this.guard)this.emit('guarded',{what:'body'});else this.dropCombo()}
+      if(how.head){this.combo++;this.headkills++;this.best=Math.max(this.combo-this.gift,this.best);this.spark(how.id);if(this.buff.mend)this.pat()}else if(!how.through&&!how.safe&&z.dig?.s!=='mound'){if(this.guard)this.emit('guarded',{what:'body'});else this.breakCombo()}
     }
     this.kills++;this.waveKills++;if(how.id>=0)this.tally[how.id]++;if(how.by&&how.by!=='punch'&&how.by!=='sentry')this.boomkills++;if(this.outfit?.body==='duck')this.duckkills++;if(z.k.boss)this.bosses++;
     const help=how.by==='sentry',pay=help?(z.mine>=z.hpMax*.25?1:.6):how.by==='item'?.6:(guns[how.id]?.pay||1)*(guns[how.id]?.money&&!how.head?.14:1);
-    const bonus=help?1:comboBonus(this.combo)+(how.head&&!z.k.boss?headPay:0),n=Math.max(1,Math.round(z.k.cash*lateCash(this.wave)*(1+.06*(this.wave-1))*bonus*pay*(1+this.buff.cash)*(this.active.cash?2:1)*(this.rules.cash||1)*(z.gold?12:1)*(z.k.boss?1+this.buff.bounty:1)));
+    const more=this.buff.cash+perkAt(this.permanent,'danger'),bonus=help?1:comboBonus(this.combo)+(how.head&&!z.k.boss?headPay:0),n=Math.max(1,Math.round(z.k.cash*lateCash(this.wave)*(1+.06*(this.wave-1))*bonus*pay*(1+more)*(this.active.cash?2:1)*(this.rules.cash||1)*(z.gold?12:1)*(z.k.boss?1+this.buff.bounty:1)));
     if(this.event==='overtime'&&!z.k.boss)this.grant(Math.max(1,Math.round(z.k.cash*lateCash(this.wave)*(1+.06*(this.wave-1))*pay*.25)));
-    if(this.buff.cash)this.perkCash+=Math.round(n*this.buff.cash/(1+this.buff.cash));
+    if(more)this.perkCash+=Math.round(n*more/(1+more));
     this.cash+=n;this.waveMoney+=n;this.earnings+=n;this.score+=Math.round(z.k.cash*10*bonus);
     if(n>this.topKill){this.topKill=n;this.topGun=Math.max(0,how.id)}
     this.emit('cash',{x:z.x,y:this.foot(z.lane)-88*this.scale,n,head:how.head});
@@ -965,7 +985,8 @@ class Run {
   }
   // Every 115 on the combo charges the gun that got it there. If that one is done, the charge waits for the next.
   spark(id){
-    const step=Math.floor(this.combo/chargeEvery);
+    // Only an unbroken run wakes it: what the insurance saved doesn't count
+    const step=Math.floor((this.combo-(this.held||0))/chargeEvery);
     if(step>this.chargeStep){this.chargeReady+=step-this.chargeStep;this.chargeStep=step}
     if(this.chargeReady&&id===this.gun.id&&!this.charged.includes(id)){this.chargeReady--;this.charge(id)}
   }
@@ -1067,12 +1088,6 @@ class Run {
       if(o.t>=1&&Math.abs(o.x-this.player.x)<48*S&&Math.abs(o.y-this.player.y)<40*S){o.left=0;this.cash+=o.n;if(o.mine)this.lostCash=Math.max(0,this.lostCash-o.n);else{this.earnings+=o.n;this.waveMoney+=o.n;this.perkCash+=o.n}this.emit('coin',o)}
     }
     this.coins=this.coins.filter(o=>o.left>0);
-    // Spare Hands: a gun that stays put away long enough fills itself up.
-    const quiet=perkAt(this.permanent,'hands');
-    if(quiet)for(const g of this.arsenal){
-      if(g===this.gun||this.ammo[g.id]===undefined||this.ammo[g.id]>=g.mag){this.away[g.id]=0;continue}
-      if((this.away[g.id]=(this.away[g.id]||0)+dt)>=quiet){this.ammo[g.id]=g.mag;this.away[g.id]=0;this.emit('stocked',{g})}
-    }
     if(this.stub&&(this.stub.left-=dt)<=0)this.stub=null;
     this.gear(dt,S,power);this.runSentry(dt);
     // The hidden bears
@@ -1180,7 +1195,7 @@ class Run {
     this.cool=this.cool-dt<1e-9?0:this.cool-dt;this.kick=Math.max(0,this.kick-dt);
     if(this.reload){
       this.reload=Math.max(0,this.reload-dt);
-      if(!this.reload){this.ammo[this.gun.id]=this.gun.mag;this.emit('loaded')}
+      if(!this.reload){this.filled();this.emit('loaded')}
     }
     input.mend?this.mend(dt):(this.mending=-1,this.mendTime=0);
     if(dazed);else if(this.gun.toast){
@@ -1251,6 +1266,7 @@ class Run {
         const v=z.speed*legs*(z.rally?1.45:1)*(z.charge>0?3.6:1)*(z.type===IRON&&!z.armour?1.7:1)*(this.active.slow?.65:1)*(this.boons.time?z.k.boss?.95:.85:1)*(1-this.buff.slow);
         z.x=Math.max(stop,z.x-v*dt);z.phase+=dt*Math.min(150,v)*.103;
       }
+      if(!z.over&&z.x<this.line-8){z.over=true;this.panic(z)}
       if(z.x<=0&&this.buff.nine&&!this.spared){this.spared=1;z.x=this.W-40;z.passed=false;z.limp=0;this.emit('spared',{z});continue}
       if(z.x<=0){this.mode='over';this.bullets=[];this.emit('over');return}
     }
@@ -4385,7 +4401,7 @@ const feats=[
   ['bears','Teddy Bears\' Picnic','Shoot all three hidden teddy bears in one run. They peek out from wave 4, wave 9 and wave 14.',30,'Three old friends are out there in the dark. They only come out to watch.'],
   ['lastone','Save One for Later','From wave 10, let the last crippled zombie chew your barricade for a full minute without getting through',30,'The old hands never killed the last one straight away. They fed it.'],
   ['maxed','Everything Must Go','Own all fifteen regular guns with all six upgrades on every one, in a single run',75,'Every gun in the shop. Every last upgrade. One night.'],
-  ['charged','Something in the Ground','Reach a 115 combo and let whatever is down there have a go at your gun',30,'A very old number, one head at a time.'],
+  ['charged','Something in the Ground','Reach an unbroken 115 combo and let whatever is down there have a go at your gun',30,'A very old number, one head at a time.'],
   ['storm','Lightning Does Strike Twice','Have three charged guns in one run',50,'They say it never happens in the same place.'],
   ['moon','Five More Minutes','Wake what is sleeping in the main menu sky',10,'Not everything on the main menu is a button.'],
   ['overtime','Overtime','Shoot 25 zombies on the main menu',10,'You are never really off duty.'],
@@ -4807,23 +4823,28 @@ function scoresHTML(board,names,me){
 // One price per unlock. Perks and paint are independent of the clothes you wear.
 const perks=[
   // How you shoot, then how you hold the line. The text takes each level's number from perkSteps.
-  ['sneakers','Fancy Sneakers',4000,'Move # faster.'],
-  ['gloves','Tactical Gloves',7500,'Reload every gun # faster.'],
-  ['rounds','Hot Powder',9000,'Bullets travel # faster.'],
-  ['steady','Steady Hands',11000,'Aim settles # faster after a shot.'],
-  ['monocle','Terminator Monocle',14000,'# longer aim line, and less spread.'],
-  ['hands','Spare Hands',15000,'Guns you put away reload themselves in #.'],
-  ['patch','Field Repair Kit',5500,'Repairs cost # less.'],
-  ['belt','Tool Belt',6000,'Repair by hand # faster.'],
-  ['pocket','Loose Change',9000,'# of kills throw cash onto your side to collect.'],
-  ['piggy','Piggy Bank',12000,'Earn # on unspent cash after each wave.'],
-  ['stubborn','Stubborn Sandbags',18000,'Once a wave, a breaking section holds for #.'],
-  ['second','Second Opinion',20000,'Swap your three boss rewards # a run.']
-].map(([key,name,cost,text])=>({key,name,cost,text}));
+  // A second number, where there is one, goes in place of @ and comes from perkAlso.
+  // Shooting
+  ['gloves','Tactical Gloves',10000,'Reload every gun # faster.',0],
+  ['rounds','Hot Powder',11000,'Bullets fly # faster. First shot after a full reload: +@ damage.',0],
+  ['monocle','Terminator Monocle',14000,'# longer aim line, and @ less spread.',0],
+  ['game','Big Game Licence',16000,'+# damage to bosses, and +@ to zombies with a trick of their own.',0],
+  // Money
+  ['pocket','Loose Change',9000,'# of kills throw cash onto your side to collect.',1],
+  ['piggy','Piggy Bank',12000,'Earn # on unspent cash after each wave.',1],
+  ['insure','Clumsy Insurance',18000,'Shrugs off # a wave when your combo is 5 or more.',1],
+  ['danger','Danger Money',30000,'Every kill pays you # more cash.',1],
+  // Survival
+  ['patch','Field Repair Kit',6000,'Repairs cost # less, and by hand they go @ faster.',2],
+  ['panic','Panic Stations',15000,'The first zombie through each wave, and any near it, freeze for #.',2],
+  ['stubborn','Stubborn Sandbags',18000,'Once a wave, a breaking section holds for #.',2],
+  ['second','Second Opinion',20000,'Swap your three boss rewards # a run.',2]
+].map(([key,name,cost,text,page])=>({key,name,cost,text,page}));
 // Level 2 costs twice as much as level 1, and level 3 four times as much.
 const perkCost=(perk,level)=>perk.cost*[1,2,4][level-1];
-const perkPercent=new Set(['sneakers','gloves','rounds','steady','monocle','patch','belt','pocket','piggy']);
-const perkValue=(key,level)=>{const n=perkSteps[key][level-1];return perkPercent.has(key)?Math.round(n*100)+'%':key==='stubborn'?n+(n>1?' seconds':' second'):key==='second'?['once','twice','three times'][n-1]:n+' seconds'};
+const perkPercent=new Set(['gloves','rounds','danger','game','monocle','patch','pocket','piggy']),perkAlso={rounds:'opener',game:'tricky',monocle:'focus',patch:'belt'};
+const perkSay=(perk,level)=>perk.text.replace('#',perkValue(perk.key,level)).replace('@',perkAlso[perk.key]?Math.round(perkSteps[perkAlso[perk.key]][level-1]*100)+'%':'');
+const perkValue=(key,level)=>{const n=perkSteps[key][level-1];return perkPercent.has(key)?Math.round(n*100)+'%':key==='insure'?['one combo break','two combo breaks','three combo breaks'][n-1]:key==='stubborn'||key==='panic'?n+(n>1?' seconds':' second'):key==='second'?['once','twice','three times'][n-1]:n+' seconds'};
 // Rarity sets the price: the stranger the item, the longer you save.
 const rarities={
   common:['Common',1200],uncommon:['Uncommon',2500],rare:['Rare',5000],epic:['Epic',10000],legendary:['Legendary',20000],mythic:['Mythic',50000],challenge:['Challenge',0],secret:['Secret',0]
@@ -4984,8 +5005,10 @@ function readProfile(data={}){
   }
   if(Array.isArray(data.unlocks))for(const i of dyePatterns)if(data.unlocks.includes('dye.'+i.key))p.unlocks.push('dye.'+i.key);
   // 0.16.2 made these free. Whoever paid gets the Bits back, once.
-  p.fair=2;p.back=0;const since=data.fair===true||data.fair===1?1:data.fair===2?2:0;
+  p.fair=3;p.back=0;const since=data.fair===true||data.fair===1?1:data.fair===2||data.fair===3?data.fair:0;
   if(Array.isArray(data.unlocks)){p.back=1200*new Set(paid.filter(k=>since<1&&madeFree.includes(k)||since<2&&madeFree2.includes(k))).size;p.bits+=p.back}
+  // 0.18.3 retired four perks. Every level paid for comes back, once.
+  p.perkBack=0;if(since<3)for(const [key,each] of [['hands',15000],['belt',6000],['steady',11000],['sneakers',4000]])p.perkBack+=each*[0,1,3,7][perkLevel(paid,key)];p.bits+=p.perkBack;
   p.duos=(Array.isArray(data.duos)?data.duos:[]).filter(d=>d&&typeof d.id==='string'&&d.id.length<20&&[d.wave,d.kills,d.again,d.at].every(n=>Number.isSafeInteger(n)&&n>=0)&&d.wave>0).slice(0,5).map(d=>({id:d.id,wave:d.wave,kills:d.kills,mate:tagName(d.mate),again:d.again,at:d.at}));
   p.name=tagName(data.name);p.picked=data.picked===true;
   if(data.co&&typeof data.co.id==='string'&&data.co.id.length<20&&[data.co.paid,data.co.done].every(n=>Number.isSafeInteger(n)&&n>=0))p.co={id:data.co.id,paid:data.co.paid,done:data.co.done};
@@ -5801,26 +5824,26 @@ function storeAction(op){
 }
 function perkBadge(key){
   const art={
+    danger:'<path fill="#5fae4c" d="M4 21L46 12L54 40L12 49Z"/><path fill="#8fdd6b" d="M10 25L43 18L48 37L15 44Z"/><path fill="#fff4d6" d="M29 17Q40 18 39 28Q38 32 35 33V39H23V33Q19 32 19 28Q19 18 29 17Z"/><circle cx="25" cy="27" r="2.6" fill="#0b1424"/><circle cx="34" cy="27" r="2.6" fill="#0b1424"/><path d="M27 35V39M31 35V39"/>',
+    game:'<path fill="#b9783f" d="M29 3L50 12V30Q49 46 29 55Q9 46 8 30V12Z"/><path fill="#e2b06f" d="M29 9L44 16V29Q43 41 29 48Q15 41 14 29V16Z"/><path fill="#8fcf62" d="M20 22Q21 15 29 15Q37 15 38 22V30Q37 38 29 39Q21 38 20 30Z"/><circle cx="25" cy="26" r="2.8" fill="#fff"/><circle cx="33" cy="26" r="2.8" fill="#fff"/><path d="M25 33H33M22 16L16 11M36 16L42 11"/>',
+    insure:'<path fill="#6fc0ff" d="M29 3L52 11V27Q51 46 29 55Q7 46 6 27V11Z"/><path fill="#fff4d6" d="M17 15H41V41H17Z"/><path d="M22 22H36M22 28H36M22 34H29" stroke="#7b8ea8"/><path fill="#ff8a3d" d="M33 33L36 38L42 38L38 42L40 48L34 45L28 48L30 42L26 38L32 38Z" stroke-width="2.4"/>',
+    panic:'<path d="M7 20L2 17M51 20L56 17M11 9L7 5M47 9L51 5" stroke="#ffd257" stroke-width="4"/><path fill="#ff4d4a" d="M13 40V25Q14 9 29 9Q44 9 45 25V40Z"/><path d="M21 34V25Q22 18 28 17" stroke="#ffc4b8" stroke-width="4"/><path fill="#8494ad" d="M7 40H51V52H7Z"/><path d="M15 46H43" stroke="#33415c"/>',
     monocle:'<path d="M5 20L54 11V24L5 34Z" fill="#6e7896"/><circle cx="30" cy="30" r="22" fill="#a0b0c5"/><circle cx="30" cy="30" r="16" fill="#69374d"/><circle cx="30" cy="30" r="11" fill="#fb4847"/><path stroke="#ffe990" d="M30 25V35M25 30H35"/><path d="M15 26Q17 16 28 15" stroke="#fff"/>',
     gloves:'<g transform="rotate(16 29 29)"><path fill="#718750" d="M14 41L6 28Q0 15 12 19L17 24V10Q19 3 25 9V6Q30 0 34 6V10Q40 5 43 12V16Q51 10 52 20L50 31L41 43Z"/><path d="M25 9V20M34 9V20M43 13V21"/><rect x="14" y="40" width="29" height="12" rx="3" fill="#4c573d"/><rect x="20" y="24" width="24" height="12" rx="4" fill="#363f38"/><path d="M25 29H39M32 46H38" stroke="#d7e689"/></g>',
-    sneakers:'<g transform="rotate(-14 28 29)"><path fill="#fb5542" d="M6 39L9 13L27 13L32 23L47 32Q55 33 54 43H9Z"/><path d="M5 38L54 40V48H5Z" fill="#e0eff8"/><path d="M29 18L22 21M34 23L27 26M39 28L32 31" stroke="#fff2c9"/><path d="M10 26L18 30L25 34L9 34Z" fill="#ffcb38"/></g>',
     patch:'<path fill="#c6d6dc" d="M7 43L29 21Q26 3 44 5L36 14L44 21L53 13Q57 31 39 31L18 53Q3 57 7 43Z"/><circle cx="14" cy="46" r="2"/><path d="M7 7L20 12L24 20L48 43L43 48L18 24L12 21Z" fill="#8bb4b8"/><path d="M28 36L36 28L53 44Q57 58 45 54Z" fill="#ffba3f"/>',
     rounds:'<path fill="#ff7a32" d="M7 53L12 23L16 31L24 15L32 35Z"/><path d="M13 46L22 30L25 37Z" fill="#ffec5e" stroke="none"/><g transform="rotate(40 32 28)"><path fill="#f9bb37" d="M22 20H42V43H22Z"/><path fill="#ff6144" d="M23 19Q22 8 32 2Q43 10 41 19Z"/><path stroke="#fff8a6" d="M27 25V36"/><path d="M21 39H43"/></g>',
-    hands:'<path fill="#ffc797" d="M8 54V32L4 20L10 18L15 28V10H21V27H24V6H30V27H33V10H39V30L44 22L51 26L42 44V54Z"/><path fill="#4fb4f2" d="M6 46H46V55H6Z"/><path d="M40 6A12 12 0 1 1 34 4" stroke="#ffe27a"/>',
-    belt:'<path fill="#8a5a32" d="M2 22H56V38H2Z"/><path fill="#ffc33f" d="M22 18H37V42H22Z"/><path fill="#8a5a32" d="M27 24H32V36H27Z"/><path fill="#b8c1cc" d="M7 6H13V22H17V28H3V22H7Z"/><path fill="#d9433a" d="M44 30H52V52Q48 57 44 52Z"/>',
     pocket:'<path fill="#8ee06a" d="M8 6L36 2L40 20L12 25Z"/><path fill="#c6f5a9" d="M17 12L31 10L33 16L19 18Z" stroke-width="2"/><path fill="#485e81" d="M6 22Q29 30 52 22L49 50Q29 60 9 50Z"/><path d="M12 30Q29 37 46 30" stroke="#ffd257" stroke-dasharray="4 5"/>',
     piggy:'<path fill="#ff9dbf" d="M8 30Q8 14 28 14Q38 13 43 18L51 14V24L55 28V37L48 40L44 51H36V46H22V51H14L12 42Q8 38 8 30Z"/><path d="M22 14H34" stroke="#101926"/><circle cx="42" cy="27" r="2.4" fill="#101926"/><path fill="#ffd257" d="M23 2H35V11H23Z"/><path d="M8 28Q2 26 4 20"/>',
     stubborn:'<path fill="#e0b06a" d="M4 38H27V52H4ZM31 38H54V52H31ZM17 23H42V37H17Z"/><path fill="#ffd257" d="M29 1L48 7V14Q46 21 29 25Q12 21 10 14V7Z"/><path d="M20 12L27 18L38 7" stroke="#8a5a1c" stroke-width="4"/>',
     second:'<path fill="#b78cff" d="M5 10H27V40H5Z"/><path fill="#ffd257" d="M31 18H53V48H31Z"/><path d="M34 6Q48 3 50 14M50 14L44 11M50 14L54 8M24 52Q11 55 8 45M8 45L14 48M8 45L4 51" stroke="#e8f4ff"/><path fill="#fff" d="M16 18L18 23L23 23L19 27L21 32L16 29L11 32L13 27L9 23L14 23Z" stroke-width="1.6"/>',
-    steady:'<circle cx="29" cy="29" r="22" fill="#51d1c6"/><circle cx="29" cy="29" r="15" fill="#244574"/><path d="M29 2V18M29 40V56M2 29H18M40 29H56" stroke-width="5"/><circle cx="29" cy="29" r="6" fill="#fcdc43"/>'
   };
   return '<svg aria-hidden="true" viewBox="0 0 58 58" stroke="#0b1424" stroke-width="3.1" stroke-linejoin="round" stroke-linecap="round" fill="none">'+art[key]+'</svg>'
 }
 function perkHTML(){
-  return '<div class="perkPages">'+button('Shooting','page-0',perkPage?'':'gold')+button('Survival','page-1',perkPage?'gold':'')+'</div><div class="perks">'+perks.slice(perkPage*6,perkPage*6+6).map(perk=>{
-    const {key,name,text}=perk,level=perkLevel(career.unlocks,key),cost=level<3?perkCost(perk,level+1):0,say=n=>text.replace('#',perkValue(key,n));
+  return '<div class="perkPages">'+['Shooting','Money','Survival'].map((n,i)=>button(n,'page-'+i,perkPage===i?'gold':'')).join('')+'</div><div class="perks'+(perks.filter(p=>p.page===perkPage).length<5?' four':'')+'">'+perks.filter(p=>p.page===perkPage).map(perk=>{
+    const {key,name}=perk,level=perkLevel(career.unlocks,key),cost=level<3?perkCost(perk,level+1):0;
     return '<section class="ability '+(level?'unlocked':'')+(level>2?' full':'')+'"><div class="badge">'+perkBadge(key)+'</div><h3>'+name+'<span class="pips" aria-label="Level '+level+' of 3">'+[1,2,3].map(n=>'<i class="'+(n<=level?'on':'')+'"></i>').join('')+'</span></h3>'+
-      '<div class="effect">'+say(level||1)+(level&&level<3?'<br><em>Next: '+perkValue(key,level+1)+'</em>':'')+'</div>'+
+      '<div class="effect">'+perkSay(perk,level||1)+(level&&level<3?'<br><em>Next: '+perkValue(key,level+1)+(perkAlso[key]?' and '+Math.round(perkSteps[perkAlso[key]][level]*100)+'%':'')+'</em>':'')+'</div>'+
       button(level>2?'Maxed':(level?'Level '+(level+1)+' ':'Buy ')+bits(cost)+lacks(cost,career.bits,fmt),'perk-'+key,'act '+(level>2?'green':'pink'),level>2||career.bits<cost)+'</section>'
   }).join('')+'</div>'+headStart()
 }
@@ -5923,7 +5946,7 @@ function lockerHTML(){
   const upcoming=rankRewards.find(i=>i.rank>rank.level);
   const prize=upcoming?'Rank '+upcoming.rank+' reward · '+rewardText(upcoming):'All rank rewards unlocked';
   const hints={
-    perks:'Perks are yours in every run, forever. Three levels each. Piggy Bank and Loose Change earn you extra cash.',
+    perks:'Perks are yours in every run, forever. Three levels each.',
     style:storeDye?'Colours are free. Patterns work on everything you can colour, and the first four take any colour you like.':storeSlot==='back'&&backNotes[previewItem]?backNotes[previewItem]:'Pick your survivor, then try on a piece and buy it. Some things go well together.',
     paint:({overgrown:'Grows with every 100 kills in a run. In full bloom at 500.',meltdown:'Heats up every 10 on your combo. Lose the combo and it cools.',infest:'Another duck climbs on every five waves. This is not covered by the warranty.'})[previewItem]||'Buy a finish once for every gun. Headhunter is earned gun by gun, with headshot kills.',
     pal:hush(catalog.pal.find(i=>i.key===previewItem)||catalog.pal[0])?'Somebody has gone missing. Try looking where nobody would.':palNotes[previewItem]||palNotes.none,
@@ -6387,7 +6410,7 @@ function recordsHTML(){
 
 // ---------- menu.js ----------
 // The main menu, the settings screen and the living title picture behind them.
-const version='0.18.2';
+const version='0.18.3';
 let askReset=false;
 function menuHTML(){
   const g=game,live=g.mode!=='ready'||g.done||g.continues,free=freeTokens(),rank=rankFor(career.lifetime);
@@ -6834,10 +6857,10 @@ const music=(()=>{
 // Goes up whenever what the two sides say to each other changes
 // Where the two sides meet. The test page is served from the same place. The website is not.
 const coHere=location.hostname.endsWith('.workers.dev')||location.port==='8799',coBase=coHere?location.origin:'https://corpse-control-coop.andrewjamesh11.workers.dev';
-const coVersion=7,coStale='You two have different versions of the game. Both of you: refresh the page, then try again.';
+const coVersion=8,coStale='You two have different versions of the game. Both of you: refresh the page, then try again.';
 const coTones=['#4fc3ff','#ffa63d'],coShare=[1,.57,.42,.34],coCrowd=[1,1.8,2.5,3.2],coPace=[1,1.75,2.4,3],coBoss=[1,2.1,3,3.9],coTeam=new Set(['slow','wall']),coRate=1/15;
 // Everything that belongs to one player rather than to the run
-const seatKeys=['player','aim','gun','arsenal','ammo','bloom','settleDelay','hand','lastHand','cool','reload','kick','heat','combo','gift','best','chargeStep','chargeReady','charged','mending','mendTime','daze','safeAt','spins','spunUntil','heading','edge','laneAt','laneFor','laneMost','away','permanent','paint','buff','outfit','speed','repairFactor','cash','earnings','waveMoney','kit','offer','rerolls','useCool','perkCash','interest','spent','headkills','missed','lostCash','trod','active','shots','fired'];
+const seatKeys=['player','aim','gun','arsenal','ammo','bloom','settleDelay','hand','lastHand','cool','reload','kick','heat','combo','gift','held','best','chargeStep','chargeReady','charged','mending','mendTime','daze','safeAt','spins','spunUntil','heading','edge','laneAt','laneFor','laneMost','away','permanent','paint','buff','outfit','speed','repairFactor','cash','earnings','waveMoney','kit','offer','rerolls','useCool','perkCash','interest','spent','headkills','missed','lostCash','trod','active','shots','fired','saved','prime','dry'];
 // Plays back what the other side sent, a moment late and at an even pace. The moment grows on a patchy connection.
 // Every report carries the sender's own time, so it does not matter that some arrive in clumps.
 class Playback{
@@ -6903,6 +6926,8 @@ class Duo extends Run{
   // Put one player's things on the table, and take them off again
   use(i){if(i===this.cur)return;const a=this.seats[this.cur],b=this.seats[i];for(const k of seatKeys){a[k]=this[k];this[k]=b[k]}this.cur=i}
   as(i,fn){const was=this.cur;this.use(i);try{return fn()}finally{this.use(was)}}
+  // The steadiest nerves on the team decide for everyone
+  get nerve(){let n=perkAt(this.permanent,'panic');this.others(()=>{n=Math.max(n,perkAt(this.permanent,'panic'))});return n}
   get mates(){return this.seats?.filter((s,i)=>i!==this.cur)||[]}
   get room(){return Math.round(super.room*(1+.4*(this.seats.length-1)))}
   count(w){return Math.round(super.count(w)*coCrowd[this.seats.length-1])}
@@ -6921,14 +6946,14 @@ class Duo extends Run{
     if(this.mode!=='ready'&&this.mode!=='clear')return;
     this.stall=null;this.use(0);this.everyone(()=>{this.offer=null});super.start();this.keep=this.snapshot();
     for(let i=1;i<this.seats.length;i++)this.as(i,()=>{
-      this.reload=this.cool=this.bloom=this.settleDelay=this.kick=this.hand=this.heat=this.daze=this.waveMoney=this.lostCash=this.useCool=0;this.mending=-1;
+      this.reload=this.cool=this.bloom=this.settleDelay=this.kick=this.hand=this.heat=this.daze=this.waveMoney=this.lostCash=this.useCool=this.saved=0;this.mending=this.prime=-1;this.dry=false;
       for(const g of this.arsenal)if(this.ammo[g.id]!==undefined)this.ammo[g.id]=g.mag
     })
   }
   // Everything as it stood when the wave began, so losing a rich wave on purpose earns nothing
   snapshot(){
     const team={tier:this.tier,sentry:this.sentry,sentryMode:this.sentryMode,score:this.score,kills:this.kills,bosses:this.bosses},seats=[];
-    this.everyone(()=>seats.push(structuredClone({cash:this.cash,earnings:this.earnings,spent:this.spent,combo:this.combo,gift:this.gift,best:this.best,headkills:this.headkills,chargeStep:this.chargeStep,chargeReady:this.chargeReady,charged:this.charged,kit:this.kit,active:this.active,rerolls:this.rerolls,gun:this.gun.id,guns:this.arsenal.filter(g=>this.ammo[g.id]!==undefined).map(g=>[g.id,[...g.mods]])})));
+    this.everyone(()=>seats.push(structuredClone({cash:this.cash,earnings:this.earnings,spent:this.spent,combo:this.combo,gift:this.gift,held:this.held||0,best:this.best,headkills:this.headkills,chargeStep:this.chargeStep,chargeReady:this.chargeReady,charged:this.charged,kit:this.kit,active:this.active,rerolls:this.rerolls,gun:this.gun.id,guns:this.arsenal.filter(g=>this.ammo[g.id]!==undefined).map(g=>[g.id,[...g.mods]])})));
     return {team,seats,board:structuredClone(this.board),wall:[...this.wall]}
   }
   // A run that was put away between two waves
@@ -6952,7 +6977,7 @@ class Duo extends Run{
       const s=this.seats[i],w=s.wish;s.bucket=Math.min(3,s.bucket+dt*this.gun.rate*1.12*(this.active.rate?1.5:1)*(this.gun.hot?1+this.gun.hot*Math.min(10,this.combo):1));
       this.useCool=Math.max(0,this.useCool-dt);if(this.daze){this.daze=Math.max(0,this.daze-dt);if(!this.daze)this.safeAt=this.time+1.2}
       this.kick=Math.max(0,this.kick-dt);this.cool=0;
-      if(this.reload&&!(this.reload=Math.max(0,this.reload-dt)))this.ammo[this.gun.id]=this.gun.mag;
+      if(this.reload&&!(this.reload=Math.max(0,this.reload-dt)))this.filled();
       const now=s.play?.sample();if(now){const [a,b,k]=now,p=this.player;p.x=blend(a.x,b.x,k);p.y=blend(a.y,b.y,k);p.walk=blend(a.walk,b.walk,k);p.step+=p.walk*dt*11;this.aim={x:blend(a.aim.x,b.aim.x,k),y:blend(a.aim.y,b.aim.y,k)}}
       w.mend&&!this.daze?this.mend(dt):(this.mending=-1,this.mendTime=0)
     });
@@ -6971,11 +6996,6 @@ class Duo extends Run{
   world(dt){
     this.others(()=>{
       for(const k of Object.keys(this.active))if((this.active[k]-=dt)<=0){delete this.active[k];this.emit('faded',{key:k})}
-      const quiet=perkAt(this.permanent,'hands');
-      if(quiet)for(const g of this.arsenal){
-        if(g===this.gun||this.ammo[g.id]===undefined||this.ammo[g.id]>=g.mag){this.away[g.id]=0;continue}
-        if((this.away[g.id]=(this.away[g.id]||0)+dt)>=quiet){this.ammo[g.id]=g.mag;this.away[g.id]=0;this.emit('stocked',{g})}
-      }
     });
     super.world(dt);
     if(this.mode==='clear')this.others(()=>{
@@ -7046,7 +7066,7 @@ class Duo extends Run{
       // Fired just before changing guns: it still leaves the old one, and the new one stays in hand
       const held=this.gun,mid=this.reload;if(g!==held.id){if(this.ammo[g]===undefined)return;this.gun=this.arsenal[g];this.reload=0}
       const back=()=>{if(this.gun!==held&&g!==held.id){this.gun=held;this.reload=mid}};
-      if(this.reload&&this.reload<.4){this.reload=0;this.ammo[this.gun.id]=this.gun.mag}
+      if(this.reload&&this.reload<.4){this.reload=0;this.filled()}
       // Their own screen knows best how many rounds were left. How fast they come is still counted here.
       if(Number.isInteger(l)&&l>=0)this.ammo[this.gun.id]=Math.min(this.gun.mag,Math.max(this.ammo[this.gun.id],l+1));
       this.heat=o===1?.7:o===2?1.2:0;
@@ -7095,7 +7115,7 @@ class Echo extends Duo{
   // What the host says I have
   adopt(s,last){
     if(!s||typeof s!=='object')return;
-    this.cash=s.cash;this.kit=s.kit||{};this.offer=s.offer||null;this.rerolls=s.rr||0;this.active={...s.act};this.combo=s.combo;this.gift=s.gift;this.daze=s.daze||0;this.best=s.best;
+    this.cash=s.cash;this.kit=s.kit||{};this.offer=s.offer||null;this.rerolls=s.rr||0;this.active={...s.act};this.combo=s.combo;this.gift=s.gift;this.saved=s.sv||0;this.daze=s.daze||0;this.best=s.best;
     const ch=s.ch||[],moved=ch.join()!==this.charged.join();this.charged=ch;
     const mine=new Set((s.guns||[]).map(g=>g[0]));
     for(const [id,mods] of s.guns||[]){
@@ -7122,9 +7142,9 @@ class Echo extends Duo{
 // ---------- What travels ----------
 const zFlags=['swing','biting','crawl','helmet','shield','armour','windup','charge','fade','rise','parked','rally','lift','frozen','burning','slip','slipMax','gold','special','build','groove'];
 const tidy=n=>typeof n==='number'?Math.round(n*100)/100:n;
-const shareable=new Set(['impact','cash','wall','boss','roar','scream','spit','splash','blast','blasted','broken','cripple','summon','mend','gold','shot','buy','used','fire','tracer','zap','lift','lob','bricked','hammer','built','plank','dig','mound','climb','slip','bump','coin','stubborn','faded','charged','stocked','skint']);
+const shareable=new Set(['impact','cash','wall','boss','roar','scream','spit','splash','blast','blasted','broken','cripple','summon','mend','gold','shot','buy','used','fire','tracer','zap','lift','lob','bricked','hammer','built','plank','dig','mound','climb','slip','bump','coin','stubborn','panic','insured','faded','charged','stocked','skint']);
 // Things that only concern the player they happen to
-const personal=new Set(['cash','loading','loaded','equip','miss','mend','buy','coin','faded','stocked','skint','charged','guarded']);
+const personal=new Set(['cash','loading','loaded','equip','miss','mend','buy','coin','faded','stocked','skint','charged','guarded','insured']);
 // What lies about on the field, and which parts of it the picture needs
 const coLists={marks:['x','y','thrown'],planks:['lane','x','hp','max','flash','born'],coins:['x','y','n','mine','left','x0','y0','t'],bombs:['key','x','y','t'],fires:['x','y','left','rx','ry'],mines:['lane','x','arm'],turrets:['x','y','left','aim','cool'],cars:['lane','x'],peels:['lane','x','t']};
 function pack(d){
@@ -7230,7 +7250,7 @@ class Session{
   // Anything bought or given: the screens have to follow
   changed(){if(this.g.mode!=='fight')this.lobby();if(overlay==='reward'&&!this.g.offer)this.show(this.after||'ready');else if(['shop','reward'].includes(overlay))renderPanel();hud()}
   mine(seat){
-    const g=this.g,s=g.as(seat,()=>({cash:Math.round(g.cash),gun:g.gun.id,guns:g.arsenal.filter(a=>g.ammo[a.id]!==undefined).map(a=>[a.id,a.mods]),ch:g.charged,kit:g.kit,offer:g.offer,rr:g.rerolls,act:Object.fromEntries(Object.entries({...g.active,...Object.fromEntries(Object.entries(g.seats[0].active&&g.cur!==0?g.seats[0].active:g.active).filter(([k])=>coTeam.has(k)))}).map(([k,v])=>[k,Math.ceil(v)])),combo:g.combo,gift:g.gift,best:g.best,daze:tidy(g.daze)}));
+    const g=this.g,s=g.as(seat,()=>({cash:Math.round(g.cash),gun:g.gun.id,guns:g.arsenal.filter(a=>g.ammo[a.id]!==undefined).map(a=>[a.id,a.mods]),ch:g.charged,kit:g.kit,offer:g.offer,rr:g.rerolls,act:Object.fromEntries(Object.entries({...g.active,...Object.fromEntries(Object.entries(g.seats[0].active&&g.cur!==0?g.seats[0].active:g.active).filter(([k])=>coTeam.has(k)))}).map(([k,v])=>[k,Math.ceil(v)])),combo:g.combo,gift:g.gift,sv:g.saved||0,best:g.best,daze:tidy(g.daze)}));
     const now=JSON.stringify(s);if(now===this.lastMine)return undefined;this.lastMine=now;return {...s,n:this.doneTo[seat]}
   }
   guns(){const g=this.g;return g.seats.map((s,i)=>{const o=i===g.cur?g:s;return {id:o.gun.id,mods:o.gun.mods,ch:o.gun.charged?1:0}})}
@@ -7760,6 +7780,8 @@ function eventFX(kind,d){
       fx(180,60,.3,.9,'triangle');[523,659,784,1047].forEach((f,i)=>fx(f,f*1.01,.06,.4,'triangle',.05+i*.09));if(d.place==='beach')fx(700,2400,.35,1.3,'noise');if(d.place==='pond')for(let i=0;i<4;i++)fx(640-i*40,380,.08,.12,'sawtooth',i*.13);break;
     case 'skint':if(once('skint',600)){pop(d.x,d.y-130*game.scale,'INSUFFICIENT FUNDS','#ff8a6a',22,1);fx(1200,1150,.06,.08,'square');fx(300,180,.1,.3,'sawtooth',.1)}break;
     case 'banana':burst(d.x,d.y,16,['#ffe14d','#fff6b0','#6b4a26'],210);ring(d.x,d.y,60*game.scale,'#ffe14d',.5,7);pop(d.x,d.y+38*game.scale,'FRUIT FOUND','#ffe14d',24,1.4);[660,880,1100].forEach((f,i)=>fx(f,f*1.02,.07,.22,'triangle',i*.09));break;
+    case 'insured':pop(game.player.x,game.player.y-138*game.scale,'COMBO SAVED!','#7fd0ff',30,1.2);ring(game.player.x,game.player.y-50*game.scale,70*game.scale,'#7fd0ff',.45,7);fx(620,1240,.11,.2,'triangle');fx(1240,1240,.06,.18,'sine',.12);break;
+    case 'panic':announce('Everybody panic!');ring(d.x,d.y-40*game.scale,230*game.scale,'#a9e6ff',.6,12);for(let i=0;i<4;i++)fx(i%2?620:880,i%2?620:880,.1,.13,'square',i*.14);break;
     case 'stubborn':fx(180,320,.2,.3,'square');fx(700,1400,.1,.3,'triangle',.08);shake=4;break;
     case 'slip':pop(d.z.x,game.foot(d.z.lane)-118*game.scale,'WHOOPS','#ffe14d',22,.8);fx(500,1500,.13,.2,'sine');fx(420,90,.16,.22,'triangle',.2);break;
     case 'bump':if(once('bump',60)){pop(d.x,d.y-60*game.scale,d.both?'DOUBLE KO':'BONK','#ffb0a0',d.both?28:22,.7);fx(260,80,.24,.14,'triangle');fx(1200,300,.14,.08,'noise')}break;
@@ -7855,6 +7877,7 @@ function hud(){
   if($('progress').dataset.p!==percent){$('progress').dataset.p=percent;$('progress').style.width=percent}
   put('weapon',gun.name);const endless=!!g.active.ammo;put('ammo',gun.money?CASH(g.fee):endless?'∞':g.reload?'Reloading':g.ammo[gun.id]);put('capacity',gun.money?'a shot':endless||g.reload?'':'/ '+gun.mag);
   $('ammo').classList.toggle('reloading',!!g.reload&&!endless);renderKit();renderBoosts();
+  const pips=$('insured');if(pips.dataset.n!=g.insured){pips.dataset.n=g.insured;pips.innerHTML='<i></i>'.repeat(g.insured)}pips.classList.toggle('ready',g.combo>=5);$('ammo').classList.toggle('primed',g.prime===gun.id&&!g.reload);
   if(oldCombo!==g.combo){
     put('multiplier','×'+g.combo);put('cashBonus','Cash ×'+Number(comboBonus(g.combo).toFixed(2)));oldCombo=g.combo;
     $('streak').classList.remove('pop');if(g.combo){void $('streak').offsetWidth;$('streak').classList.add('pop')}
@@ -8293,6 +8316,7 @@ updateAudio();openDay();resize();hud();
 setOverlay(game.mode==='over'?'over':'menu');
 // Ranks earned before there were rewards for them pay out on the first visit.
 if(oldRanks){persist();const n=rankFor(career.lifetime).level-1;if(n)toast('Rank rewards',n+(n>1?' rewards':' reward')+' for your rank','See Records')}
+if(career.perkBack){toast('Perks reworked','Retired perks are refunded in full','+'+fmt(career.perkBack)+' Bits');career.perkBack=0;persist()}
 if(career.back){toast('Now free','More looks are free','+'+fmt(career.back)+' Bits');career.back=0;persist()}
 checkSets();
 requestAnimationFrame(frame);

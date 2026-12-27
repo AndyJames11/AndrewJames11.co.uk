@@ -804,6 +804,13 @@ h3{font-size:30rem;-webkit-text-stroke:4rem var(--ink)}
 .card .lacks,.modRow .lacks,.kitCard .lacks{margin:0;font-size:15rem}
 .card .act:has(.lacks),.modRow .act:has(.lacks),.kitCard .act:has(.lacks){flex-direction:column;line-height:1;gap:1rem;font-size:21rem;padding:0 7rem 1rem!important}
 .kitCard footer>span{white-space:nowrap}
+#insured{position:absolute;right:100%;margin-right:-2rem;bottom:4rem;display:flex;gap:4rem;opacity:.45}#insured.ready{opacity:1}
+#insured i{width:22rem;height:26rem;background:linear-gradient(90deg,#9dd8ff 50%,#58aef5 50%);clip-path:polygon(50% 0,100% 15%,100% 55%,78% 82%,50% 100%,22% 82%,0 55%,0 15%)}
+#insured{filter:drop-shadow(0 0 1rem var(--ink)) drop-shadow(0 2rem 1rem var(--ink))}
+.perks{grid-template-columns:repeat(3,minmax(0,1fr))!important}
+#ammo.primed{color:#ff9a4a}
+#panel.locker .perks .ability{grid-template-rows:31rem 1fr 44rem;padding-bottom:10rem}.perks .effect{line-height:1.1;padding-top:0}
+.perks.four{grid-template-columns:repeat(2,minmax(0,1fr))!important}
 
 /* Sits behind the game, so it is only ever seen if the game has not started */
 #loading{position:fixed;inset:0;display:grid;place-content:center;justify-items:center;gap:12px;padding:24px;font:700 18px/1.4 sans-serif;text-align:center;color:#c7d6eb}
