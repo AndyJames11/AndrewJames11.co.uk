@@ -4493,20 +4493,18 @@ const dressedFor={
 // ---------- Bonuses bought with tokens ----------
 const bonusCap=25;
 const bonuses=[
-  ['head','Headshot damage',1],['dmg','Gun damage',.5],['rate','Fire rate',.5],['mag','Magazine size',1],
-  ['reload','Reload speed',1],['spread','Tighter aim',1],['bloom','Recoil recovery',1],['cash','Cash per kill',1],
+  ['head','Headshot damage',.75],['dmg','Gun damage',.5],['rate','Fire rate',.5],['mag','Magazine size',1],
+  ['reload','Reload speed',1],['spread','Tighter aim',1],['bloom','Recoil recovery',1],['cash','Cash per kill',.5],
   ['wall','Barricade health',1],['repair','Cheaper repairs',1],['move','Move speed',.5],['boss','Boss damage',1]
 ].map(([key,name,step])=>({key,name,step}));
-// Each token costs a little more Cred than the one before it.
-const tokenCost=n=>10+Math.floor(n*.5);
-function tokensFor(cred){
-  let n=0,used=0;
-  while(used+tokenCost(n)<=cred)used+=tokenCost(n++);
-  return {earned:n,into:cred-used,next:tokenCost(n)};
-}
+// Every token costs the same, so the hundredth is no harder to earn than the first.
+const tokenCost=50;
+const tokensFor=cred=>({earned:Math.floor(cred/tokenCost),into:cred%tokenCost,next:tokenCost});
+// Challenges and feats run out. This doesn't: a little for every wave and every boss, for good.
+const steadyCred=get=>(get('waves')||0)+(get('bosses')||0)*5;
 const levelOf=(ch,value)=>ch.goals.filter(g=>value>=g).length;
 function credOf(get){
-  let cred=0;
+  let cred=steadyCred(get);
   for(const ch of challengeList)for(let i=levelOf(ch,get(ch.stat));i>0;i--)cred+=ch.cred[i-1];
   for(const f of feats)if(get('feat.'+f.id))cred+=f.cred;
   return cred;
@@ -4525,6 +4523,8 @@ function readRecords(data,p){
     const n=data.tokens?.[b.key];
     if(Number.isSafeInteger(n)&&n>0)p.tokens[b.key]=Math.min(bonusCap,n);
   }
+  // 0.18.9 made tokens rarer. Anyone who had spent more than they have now earned gets them all back to place again.
+  p.tokensBack=tokensUsed(p)>tokensFor(credOf(k=>p.stats[k]||0)).earned;if(p.tokensBack)p.tokens={};
   p.off=Array.isArray(data.off)?bonuses.map(b=>b.key).filter(k=>data.off.includes(k)):[];
   p.boards={};
   for(const {key} of boards){
@@ -6378,9 +6378,9 @@ function featsHTML(){
 }
 function bonusesHTML(){
   const free=freeTokens();
-  return '<div class="recNote">Spend tokens on small permanent bonuses. Switch any of them off for a harder run.</div><div class="recGrid bonus">'+bonuses.map(({key,name,step})=>{
+  return '<div class="recNote">A token costs '+tokenCost+' Cred. Challenges and feats pay the most. Every wave cleared adds 1 and every boss 5, for ever.</div><div class="recGrid bonus">'+bonuses.map(({key,name,step})=>{
     const n=career.tokens[key]||0,off=career.off.includes(key);
-    return '<section class="feat '+(n&&!off?'done':'')+'"><div class="body"><h3>'+name+'</h3><div class="gain">'+(off?'<s>':'')+'+'+Number((n*step).toFixed(1))+'%'+(off?'</s>':'')+'</div><div class="recTrack"><i style="width:'+100*n/bonusCap+'%"></i></div><div class="tally"><span>'+n+' / '+bonusCap+'</span><b>'+step+'% each</b></div>'+
+    return '<section class="feat '+(n&&!off?'done':'')+'"><div class="body"><h3>'+name+'</h3><div class="gain">'+(off?'<s>':'')+'+'+Number((n*step).toFixed(2))+'%'+(off?'</s>':'')+'</div><div class="recTrack"><i style="width:'+100*n/bonusCap+'%"></i></div><div class="tally"><span>'+n+' / '+bonusCap+'</span><b>'+step+'% each</b></div>'+
       '<div class="pair">'+button(n>=bonusCap?'Maxed':'+1 token','token-'+key,'act pink',free<1||n>=bonusCap)+button(off?'Off':'On','toggle-'+key,'act '+(off?'':'green'),!n)+'</div></div></section>'
   }).join('')+'</div>'
 }
@@ -6447,7 +6447,7 @@ function recordsHTML(){
 
 // ---------- menu.js ----------
 // The main menu, the settings screen and the living title picture behind them.
-const version='0.18.8';
+const version='0.18.9';
 let askReset=false;
 function menuHTML(){
   const g=game,live=g.mode!=='ready'||g.done||g.continues,free=freeTokens(),rank=rankFor(career.lifetime);
@@ -8407,6 +8407,7 @@ updateAudio();openDay();resize();hud();
 setOverlay(game.mode==='over'?'over':'menu');
 // Ranks earned before there were rewards for them pay out on the first visit.
 if(oldRanks){persist();const n=rankFor(career.lifetime).level-1;if(n)toast('Rank rewards',n+(n>1?' rewards':' reward')+' for your rank','See Records')}
+if(career.tokensBack){toast('Bonuses rebalanced','Your tokens are back, ready to place','Records');career.tokensBack=false;persist()}
 if(career.perkBack){toast('Perks reworked','Retired perks are refunded in full','+'+fmt(career.perkBack)+' Bits');career.perkBack=0;persist()}
 if(career.back){toast('Now free','More looks are free','+'+fmt(career.back)+' Bits');career.back=0;persist()}
 checkSets();
