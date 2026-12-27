@@ -3295,7 +3295,7 @@ function showPetted(P,kind,line,hearts=true){
   petAct(P,petWays[kind][0],petWays[kind][0]==='dive'?1.5:.95);petSay(P,[[line,1.9]]);if(hearts)(P.hearts||=[]).push(...[-16,2,17].map((x,i)=>({x,t:-i*.12,s:.85+i*.1})))
 }
 // Dave has only ever shown it once
-function countPet(kind){tracker.add('pets');if(kind==='rock'){tracker.add('davepets');keepLog();return stat('davepets')===100}return false}
+function countPet(kind){tracker.add('pets');tracker.add('petted.'+kind);if(kind==='rock'){tracker.add('davepets');keepLog();return stat('davepets')===100}return false}
 function petPal(){
   const kind=pal.kind,p=game.player,now=performance.now();if(overlay||!petWays[kind]||now-pettedAt<1000||lessonOn()||!['fight','ready'].includes(game.mode)||Math.hypot(p.x-pal.x,p.y-pal.y)>165*game.scale)return;
   pettedAt=now;const line=petLine(kind,Math.random()<.09),love=countPet(kind);showPetted(pal,kind,line,kind!=='rock'&&kind!=='brick');if(love)(pal.hearts||=[]).push({x:4,t:0,s:.7});petNoise[petWays[kind][1]]();coop?.tell({t:'pt',s:line});
@@ -4784,11 +4784,12 @@ class Tracker {
         if(d.firstHead){this.add('heads');this.add('g'+d.id+'.heads')}
         else if(d.first){if(d.zone==='legs')this.add('legs');else if(!d.head)this.add('body')}
         if(d.first&&!d.past){this.streak=d.head?this.streak+1:0;this.top('max.streak',this.streak)}
-        this.add('damage',Math.round(d.dmg));break;
+        this.met(d.z);this.add('damage',Math.round(d.dmg));break;
       case 'splash':
         if(d.shot){this.add('hits');this.add('g'+d.id+'.hits');this.add('globs');w.hits++;if(!d.cleaver)this.feat('spitback');if(d.brick)this.brick()}break;
       case 'bricked':if(d.hit)this.add('bonked');else this.brick();break;
-      case 'petsave':this.add('petsaves');break;
+      case 'petsave':this.add('petsaves');this.add('saved.'+d.kind);break;
+      case 'boss':this.met(d.z);break;
       case 'plank':if(d.id>=0){this.add('hits');this.add('g'+d.id+'.hits');w.hits++}if(d.down){this.add('planks');if((this.total?.('planks')||this.log.planks)>=15)this.feat('planning')}break;
       case 'bear':this.add('hits');if(d.id>=0)this.add('g'+d.id+'.hits');w.hits++;if(d.n>=3)this.feat('bears');break;
       case 'secret':this.feat(d);break;
@@ -4826,6 +4827,8 @@ class Tracker {
       case 'over':this.add('lost');break;
     }
   }
+  // For the Survivor Handbook: what has been met, where, and in whose company
+  met(z){const k=z&&'seen.'+z.type;if(k&&!this.log[k]&&!this.total?.(k))this.add(k)}
   brick(){this.add('dodged');if((this.total?.('dodged')||this.log.dodged)>=25)this.feat('dodge')}
   kill(d,g){
     const {z}=d,w=this.wave,t=z.type,id=d.id;
@@ -4882,6 +4885,7 @@ class Tracker {
   }
   clear(g){
     const w=this.wave,n=g.wave;
+    const o=g.outfit||{};this.add('at.'+(o.place||'graveyard'));if(o.pal&&o.pal!=='none')this.add('with.'+o.pal);this.top('max.sentry',g.sentry||0);
     this.add('waves');this.top('max.wave',n);this.top('max.score',g.score);this.top('max.cash',g.earnings);
     if(!w.hurt){
       this.add('perfect');if(n>=12)this.feat('untouched');
@@ -5216,6 +5220,11 @@ function selection(profile,slot,id=0){
 }
 const madeFree=['skin.porcelain','skin.honey','skin.umber','skin.espresso','style.messy','style.curls','style.bob','style.bald','hair.black','hair.gold','hair.ginger','beard.shave'];
 const madeFree2=['style.ponytail','hat.cap','eyes.specs','top.hood','legs.shorts','legs.sweats','shoes.boots'];
+// Handbook pages already looked at
+function readBook(b){
+  const ok=id=>typeof id==='string'&&/^[zpd][a-z0-9]{1,14}$/.test(id);
+  return {on:b?.on===true,read:Array.isArray(b?.read)?[...new Set(b.read.filter(ok))].slice(0,140):[]}
+}
 function readProfile(data={}){
   if(!data||typeof data!=='object')data={};
   // Their names in earlier versions
@@ -5267,8 +5276,8 @@ function readProfile(data={}){
   if(since<4)for(const k of perks)p.perkBack+=k.cost*[0,0,.5,2][perkLevel(p.unlocks,k.key)];
   p.bits+=p.perkBack;
   p.duos=(Array.isArray(data.duos)?data.duos:[]).filter(d=>d&&typeof d.id==='string'&&d.id.length<20&&[d.wave,d.kills,d.again,d.at].every(n=>Number.isSafeInteger(n)&&n>=0)&&d.wave>0).slice(0,5).map(d=>({id:d.id,wave:d.wave,kills:d.kills,mate:tagName(d.mate),again:d.again,at:d.at}));
-  p.name=tagName(data.name);p.picked=data.picked===true;
-  if(data.co&&typeof data.co.id==='string'&&data.co.id.length<20&&[data.co.paid,data.co.done].every(n=>Number.isSafeInteger(n)&&n>=0))p.co={id:data.co.id,paid:data.co.paid,done:data.co.done};
+  p.book=readBook(data.book);p.name=tagName(data.name);p.picked=data.picked===true;
+  if(data.co&&typeof data.co.id==='string'&&data.co.id.length<20&&[data.co.paid,data.co.done].every(n=>Number.isSafeInteger(n)&&n>=0))p.co={id:data.co.id,paid:data.co.paid,done:data.co.done,...(Number.isSafeInteger(data.co.spent)&&data.co.spent>0?{spent:data.co.spent}:{})};
   readDyes(data.outfit?.dyes,p);
   // Every ordinary kill used to count as a skewer of one.
   if(p.stats['max.skewer']===1)delete p.stats['max.skewer'];
@@ -6615,13 +6624,15 @@ function checkRecords(){
     if(tokensNow>had)toast('Token earned','Spend it in Records','+'+(tokensNow-had))
   }else tokensNow=tokensFor(credOf(stat)).earned;
   levels=now;
+  bookCheck();
   const n=freeTokens(),badge=$('tokenBadge');badge.hidden=!n;badge.textContent=n
 }
 let tokensNow=0,toastQueue=[],toastBusy=false;
 // Progress at 25%, 50% and 75%, bottom left or above the player (see Settings).
 let noticeQueue=[],noticeOn=false;
 function notice25(g,pct){
-  if(settings.progress==='off')return;
+  // Not over a menu, where it only covers things
+  if(settings.progress==='off'||['menu','records','book','locker','settings','help','daily','codes'].includes(overlay))return;
   noticeQueue=noticeQueue.filter(n=>n.id!==g.id);
   noticeQueue.push({...g,pct});
   // In a busy fight only the closest few are worth reading.
@@ -6745,7 +6756,7 @@ function ranksHTML(){
 function recordsHTML(){
   const cred=credOf(stat),t=tokensFor(cred),free=freeTokens(),rank=rankFor(career.lifetime);
   const foot=recTab==='ranks'?'<div class="career"><strong>Rank '+rank.level+' · '+rank.title+'</strong><div class="rankTrack"><i style="width:'+100*(career.lifetime-rank.start)/(rank.next-rank.start)+'%"></i></div><span>'+fmt(rank.next-career.lifetime)+' Bits to rank '+(rank.level+1)+'</span></div>':'';
-  const tabs=[['challenges','Challenges'],['feats','Feats'],['ranks','Ranks'],['bonuses','Bonuses'],['stats','Stats'],['boards','Top 5'],['duo','Duo']].map(([id,name])=>button(name+(id==='bonuses'&&free?' <span class="dotCount">'+free+'</span>':''),'rec-'+id,recTab===id?'blue':'')).join('');
+  const tabs=[['challenges','Challenges'],['feats','Feats'],['ranks','Ranks'],['bonuses','Bonuses'],['stats','Stats'],['boards','Top 5'],['duo','Duo']].map(([id,name])=>button(name+(id==='bonuses'&&free?' <span class="dotCount">'+free+'</span>':''),'rec-'+id,recTab===id?'blue':'')).join('')+button('Handbook'+(bookNew().length?' <span class="dotCount">'+bookNew().length+'</span>':''),'book','olive');
   const body={challenges:challengesHTML,feats:featsHTML,ranks:ranksHTML,bonuses:bonusesHTML,stats:statsHTML,boards:boardsHTML,duo:duoHTML}[recTab]();
   return '<div class="notes"><h1 id="panelTitle">Records</h1><div class="tabs">'+tabs+'</div></div>'+closeButton+'<div class="recBody">'+body+'</div>'+(foot||
     '<div class="career"><strong>Grave Cred '+fmt(cred)+'</strong><div class="rankTrack"><i style="width:'+100*t.into/t.next+'%"></i></div><span>'+(t.next-t.into)+' Cred to the next token</span><span>Tokens to spend <b>'+free+'</b></span></div>')
@@ -6753,7 +6764,7 @@ function recordsHTML(){
 
 // ---------- menu.js ----------
 // The main menu, the settings screen and the living title picture behind them.
-const version='0.21.0';
+const version='0.22.0';
 let askReset=false;
 // The sign over the door. Drawn, not typed: two words the same width, a bite, some slime and a guest.
 const wordmark=(()=>{
@@ -6790,7 +6801,7 @@ function menuHTML(){
     button(icon('duo')+'<span>Play duo</span><em>'+(savedDuo()?'Carry on':'With a friend')+'</em>','co-open','teal')+'</div>'+
     '<div class="rows">'+button('<i>'+icon('brain')+'</i><span>Customisation</span>'+bits(career.bits),'locker','pinkChip')+
     button('<i>'+icon('bolt')+'</i><span>Perks</span>'+(free?'<span class="dotCount">'+free+' to spend</span>':'<em>'+(perkCanBuy()?'New perk ready':'Yours for good')+'</em>'),'perks','purpleChip')+
-    button('<i>'+icon('trophy')+'</i><span>Records</span><em>'+fmt(credOf(stat))+' Cred</em>','records','blueChip')+'</div>'+
+    button('<i>'+icon('trophy')+'</i><span>Records</span>'+(bookBadge()||'<em>'+fmt(credOf(stat))+' Cred</em>'),'records','blueChip')+'</div>'+
     '<div class="two'+(live&&g.mode!=='over'?' three':'')+'">'+button('Settings','settings')+button('How to play','help')+(live&&g.mode!=='over'?button('End run '+bits(payout(g).total),'restart'):'')+'</div>'+
     '</div></div>'+
     (matchMedia('(pointer:coarse)').matches?'<div class="wip">Mobile version is WIP. Expect bugs</div>':'')+'<div class="menuCorner">'+button('Report a bug','bug','bugBtn')+'<div class="version">Version '+version+'</div></div>'
@@ -7596,6 +7607,275 @@ function killBell(){
   const now=performance.now();killTune=now-killTuneAt<2600?Math.min(killTune+1,9):0;killTuneAt=now;
   const f=784*2**([0,2,4,7,9,12,14,16,19,21][killTune]/12);fx(f,f,.085,.2,'triangle');fx(f*2,f*2,.035,.16,'sine',.01)
 }
+
+// ---------- booktext.js ----------
+// The words in the Survivor Handbook. Each zombie: nickname, field note, tactic, classified.
+const bookZombies={0:["The Regular","Fairly slow. Easily distracted. Has been coming here for years.","Two standard pistol headshots will do it. Save the fancy ammunition.","Subject 001 was originally employed to test automatic doors. He passed."],
+  1:["The Late Arrival","Always in a hurry. Has absolutely nowhere to be.","A shot to the legs buys you time. Finish it before it reaches the barricade.","The treadmill was switched off on Tuesday. Subject continued running until Friday."],
+  2:["The Doorman","Still checking passes despite the complete absence of a functioning building.","The helmet takes the first headshot. Put the next one in exactly the same place.","His access card still opens the laboratory. Nobody has volunteered to collect it."],
+  4:["The Professional","Well equipped, highly motivated and operating without further instructions.","Remove the helmet early. Leg shots can slow him while you deal with the crowd.","The original order was to contain the incident. The final word was lost in transmission."],
+  3:["The Removal Man","Particularly good at moving things that were not supposed to move.","Leg shots won't slow him. Take advantage of his slow approach and aim high.","Originally hired to move a cupboard. The cupboard remains on the premises."],
+  5:["The Planning Objection","Large enough to appear on several local maps.","He gets tougher every wave. Start shooting early and keep aiming for the head.","Three laboratory rooms were combined to accommodate him. He has since requested a fourth."],
+  6:["The Low Profile","Frequently overlooked. Almost certainly on purpose.","Keep an eye below the usual head height. They're quick, but have very little health.","The ventilation shafts have been making that noise since before the outbreak."],
+  7:["The Complaint Department","Prefers to raise issues from a comfortable distance.","Shoot the acid out of the air before it reaches your barricade.","The substance dissolves concrete. It has had no effect whatsoever on the pond plug."],
+  8:["The Party Bag","Contains considerably more than the packaging would suggest.","Take it out near other zombies and well away from your barricade.","Storage instructions originally read KEEP COOL. Somebody added AND POINT AWAY FROM DUCKS."],
+  9:["The Difficult Customer","Brings his own barricade. Something of a professional courtesy.","Break the shield or aim for an exposed part of him. Don't waste shots on the shield.","The shield bears the laboratory crest. Officially, the laboratory has never owned shields."],
+  10:["The Motivational Speaker","Gets remarkable results without saying anything particularly useful.","Nearby zombies move 45% faster. Remove the Screamer before dealing with its audience.","An audio recording played backwards contains a perfectly clear instruction to evacuate."],
+  15:["The Local Historian","Very interested in where the old brickwork has gone.","Move outside the circle or shoot the brick before it reaches you.","Every brick recovered so far matches the missing wall in Basement Three."],
+  16:["The Contractor","The only contractor we've ever seen finish a job ahead of schedule.","Shoot round the planks or destroy them. Remember that the Builder wears a helmet.","We found his original plans. The walls were supposed to keep something inside."],
+  17:["The Underground Movement","Has identified a significant flaw in the concept of a wall.","Follow the dirt trail. Shoot the marked mound before he emerges behind the barricade.","The tunnels don't begin outside the perimeter. They begin underneath the pond."]};
+const bookBosses={11:["The Head Chef","Service begins at six. Service ends when he says it does.","Shoot down incoming cleavers and make the most of the time before each charge.","The staff canteen ordered 600 loaves a week. There were twelve members of staff."],
+  12:["The Nursery Manager","A strong believer in bringing the children to work.","Watch for Crawlers slipping past while you shoot her. They can finish the job alone.","Her enclosure was empty when inspected. The attendance register had been filled in."],
+  13:["The Safety Inspector","Has taken the requirement for protective equipment rather seriously.","Break his armour first. Have a full magazine ready when he gets 70% faster.","The armour was fitted from the outside. The release mechanism was fitted on the inside."],
+  14:["The Night Porter","Continues to admit visitors well beyond the advertised opening hours.","Watch the ground near your barricade. His new arrivals can start much closer to it.","He has been seen leaving flowers at an unmarked door beneath the pond. Every Thursday."]};
+// Each companion: species, occupation, gossip
+const bookPals={rock:["Rock","Independent consultant","Has never missed a meeting. Has never contributed to one either."],
+  cone:["Traffic cone","Temporary obstruction","Was placed here for twenty minutes in 2008. Nobody has been back."],
+  saffron:["Black cat","Property owner","Has chosen her favourite human. The successful applicant has not been informed."],
+  holly:["Border collie","Head of organisation","Counts everyone before bed. If you're missing, she'll come and find you."],
+  biscuit:["Golden retriever","Welcome committee","Has made fourteen new friends today. Three of them were sandbags."],
+  beansprout:["Ginger cat","Unsupervised experiment","Has knocked the same glass off the same table in six separate locations."],
+  nibbles:["Hamster","Round table chairman","Insists the ball is a company vehicle. Has submitted a mileage claim."],
+  winston:["Bulldog","Neighbourhood watch","Once barked at his own reflection. Both parties have agreed to move on."],
+  puddles:["Duckling","Work experience","Has a little laminated pass. It opens considerably more doors than yours."],
+  reginald:["Dachshund","Corridor inspector","Technically occupies two departments whenever he stands in a doorway."],
+  gordon:["Tortoise","Express delivery","Is bringing you something. He set off last spring. Please be patient."],
+  graham:["Land shark","Swimming instructor","Owns four pairs of shoes. Nobody is entirely sure where he keeps the other three."],
+  snail:["Snail","Urgent correspondence","Delivered the evacuation notice this morning. It was dated nine years ago."],
+  hand:["Hand","Casual labour","Has excellent handwriting. Refuses to sign anything."],
+  gnome:["Garden ornament","Groundskeeper","Moves six inches closer to the pond every night. Claims it's a drainage issue."],
+  vac:["Domestic appliance","Evidence removal","The dust compartment contains a key, two feathers and somebody's promotion letter."],
+  cloud:["Localised weather","Emotional support","Has been practising a very small rainbow. Please act surprised."],
+  duck:["Duck","Apparently unemployed","Receives a salary, a pension and a parking allowance. Does not own a car."],
+  egg:["Pending","Under review","There is occasionally a knock from inside. Yesterday something knocked back."],
+  brick:["Brick","Senior consultant","Does exactly what Dave does, but has considerably better representation."],
+  pixel:["Digital waterfowl","Technical support","Claims to remember the world before it had corners this smooth."],
+  pigeon:["Pigeon","Duck","Has been undercover so long that he now finds ordinary pigeons suspicious."],
+  ceo:["Duck","Acting director","The briefcase contains a smaller briefcase. Access to that one requires a meeting."]};
+const bookDocs=[
+  {title:"A Small Improvement",type:"Planning application",text:"Permission is requested to install one ornamental pond, six benches and a modest underground research facility.\n\nThe pond will improve staff morale. The benches will provide somewhere to sit. The purpose of the remaining fourteen floors has been supplied separately.\n\nApproved unanimously.\n\nAttendance: one duck.",hand:"We were told it was a shed."},
+  {title:"Reasonable Expenses",type:"Accounts department",text:"Please explain the following invoices before Friday.\n\n12,000 sandbags\n46 automatic defence units\n1 industrial drain plug\n600 loaves, weekly\n1 unusually small executive chair\n\nAll five orders were approved by G-01. Accounts cannot locate an employee of that name.\n\nPlease also explain why the chair has a wet footprint on it.",hand:"There are two footprints now."},
+  {title:"A Promising Candidate",type:"Personnel assessment",text:"G-01 has demonstrated excellent problem solving, a working knowledge of the lift and a worrying understanding of procurement.\n\nWhen asked whether he could speak, G-01 replied that he could not.\n\nThe interview was suspended for eleven minutes.\n\nRecommendation: retain for further observation. Do not provide stationery.",hand:"He asked for a copy of this."},
+  {title:"Incident Report 0115",type:"Internal investigation",text:"At 01:15 the lower laboratory lost power. All containment doors opened except the sealed basement door.\n\nAt 01:16 the emergency telephone rang.\n\nAt 01:17 G-01 answered it, listened for eight seconds and instructed staff to install the barricade facing the laboratory.\n\nThe telephone had not yet been connected.",hand:"He knew who was calling."},
+  {title:"Change of Management",type:"Emergency appointment",text:"Following the temporary absence of all senior management, G-01 has appointed himself Acting Director of Geoffrey Defence Systems.\n\nHis first instructions are to reinforce the barricade, continue monitoring the pond and remove the basement button from the lift.\n\nHis second instruction is that all staff stop asking about the first.",hand:"The lift still stops there."},
+  {title:"Nothing to Report",type:"Intercepted field report",text:"BEANS REPORTING IN.\n\nI have visited every site. Each has a drain. Each drain carries the same sound.\n\nThe pond is not connected to the water supply. I watched them empty it on Monday. By Tuesday it was full again.\n\nMy cover remains intact. One duck has asked why I keep eating sandwiches.\n\nRequest permission to come home.",hand:"Permission denied. Bring sandwiches."},
+  {title:"The Second Appointment",type:"Restricted nursery record",text:"G-02, known to staff as Puddles, has passed all routine checks.\n\nThe subject recognises G-01, the emergency siren and a photograph of the sealed basement.\n\nWhen shown the photograph, G-02 walked to the pond and sat on the drain plug.\n\nG-01 has requested that the subject be allowed to remain there for as long as necessary.",hand:"Nobody taught him to do that."},
+  {title:"The Other Side",type:"Final maintenance log",text:"The drain was inspected from below. There is no pipe. There is a second pond.\n\nOn the far bank we observed a barricade, several defence units and two people preparing for another wave.\n\nOne of them waved at us.\n\nG-01 ordered the hatch sealed and asked that we check the direction of our weapons.\n\nMaintenance has one outstanding question.\n\nWhich side are we defending?",hand:"Why have they got a Geoffrey?"}
+];
+const bookNotes=["This page used to be longer.","Do not let him borrow your pen.","I distinctly remember signing this.","The pond was smaller yesterday.","Who taught the duck to laminate?","That is not what happened.","Please stop ordering chairs.","Checked twice. Still one too many.","The basement has no windows.","I have been told to stop counting.","If found, return to the other office."];
+
+// ---------- handbook.js ----------
+// The Survivor Handbook. Issued by Geoffrey Defence Systems, corrected by somebody else.
+// It only reads what the game already counts, so nothing here can change a run.
+const bookOrder=[0,1,2,4,3,5,6,7,8,9,10,15,16,17],bookBossOrder=[11,12,13,14],bookPalOrder=Object.keys(bookPals);
+const bookSpecial={
+  0:'None. There are just a lot of him',1:'Twice as fast as a Walker',2:'Wears a helmet',4:'Wears a helmet',3:'Hits the barricade hard',5:'Gains health every wave',6:'Keeps low',7:'Spits acid at the wall',8:'Explodes',9:'Carries a shield',
+  10:'Speeds up those nearby',15:'Throws bricks at you',16:'Wears a helmet and builds walls',17:'Digs under the barricade',11:'Charges and throws cleavers',12:'Calls in Crawlers',13:'Armour, then a rush',14:'Raises the dead'
+};
+const bookChapters={contents:'Contents',zombies:'Zombies',bosses:'Bosses',pals:'Companions',pond:'Project Pond'};
+// ---------- What has been found out ----------
+const bookKills=t=>stat('z'+t)+stat('co2.z'+t),bookMet=t=>bookKills(t)>0||stat('seen.'+t)>0;
+const bestWave=()=>Math.max(stat('max.wave'),stat('max.co2.wave')),bookPlaces=()=>Object.keys(placeNames()).filter(k=>stat('at.'+k)||stat('sight.'+k)).length;
+const palTitle=k=>catalog.pal.find(i=>i.key===k)?.name||palNames[k],palShort=k=>({rock:'Dave',cloud:'Raincloud',egg:'Egg',pixel:'Duck',ceo:'Management',nibbles:'Nibbles'})[k]||palNames[k];
+const placeNames=()=>Object.fromEntries(catalog.place.map(i=>[i.key,i.name]));
+const palKnown=k=>!hush(catalog.pal.find(i=>i.key===k)||catalog.pal[0]);
+const bossesMet=()=>bookBossOrder.filter(t=>bookKills(t)>0).length;
+const docRules=[
+  ['Clear wave 5',bestWave,5],['Spend $25,000 across all runs',()=>stat('spent')+stat('co2.spent'),25000,'$'],['Pet companions 50 times',()=>stat('pets'),50],['Reach a combo of 25',()=>Math.max(stat('max.combo'),stat('max.co2.combo')),25],
+  ['Upgrade a Sentry to level 3',()=>stat('max.sentry'),3],['Clear a wave in three different locations',bookPlaces,3],['Clear ten waves with Puddles',()=>stat('with.puddles'),10],
+  ['Clear wave 30, beat all four bosses, find the other seven',()=>docRules.slice(0,7).filter(r=>r[1]()>=r[2]).length+bossesMet()+(bestWave()>=30?1:0),12]
+];
+const lastSteps=()=>[['Clear wave 30',bestWave()>=30],['Beat all four bosses',bossesMet()===4,bossesMet()+' / 4'],['Find the other seven',docRules.slice(0,7).every(r=>r[1]()>=r[2]),docRules.slice(0,7).filter(r=>r[1]()>=r[2]).length+' / 7']];
+// Every entry, whether it is open yet, and what is still needed
+function bookEntry(id){
+  const n=id.slice(1,-1),part=id.at(-1);
+  if(id[0]==='z'){const t=+n,boss=t>10&&t<15,goal={f:1,t:boss?1:25,c:boss?5:250}[part],have=part==='f'?+bookMet(t):bookKills(t);return {id,open:have>=goal,have,goal,unit:part==='f'?'Meet one':boss?'Beat '+(goal===1?'it once':'it '+goal+' times'):fmt(goal)+' kills'}}
+  if(id[0]==='p'){const have=stat('petted.'+n);return {id,open:have>=10&&palKnown(n),have,goal:10,unit:'Pet '+(n==='rock'?'Dave':n==='ceo'?'Geoffrey':palNames[n].replace(/^The /,'the '))+' 10 times'}}
+  const r=docRules[+n],have=r[1]();return {id,open:have>=r[2],have,goal:r[2],unit:r[0],cash:r[3]||''}
+}
+const bookIds={zombies:bookOrder.flatMap(t=>['f','t','c'].map(p=>'z'+t+p)),bosses:bookBossOrder.flatMap(t=>['f','t','c'].map(p=>'z'+t+p)),pals:bookPalOrder.map(k=>'p'+k+'g'),pond:bookDocs.map((_,i)=>'d'+i+'d')};
+const bookAll=Object.values(bookIds).flat(),bookOpenIds=(ids=bookAll)=>ids.filter(id=>bookEntry(id).open);
+const isRead=id=>career.book.read.includes(id),bookNew=(ids=bookAll)=>bookOpenIds(ids).filter(id=>!isRead(id));
+const bookPct=ids=>Math.floor(100*bookOpenIds(ids).length/ids.length);
+function bookName(id){
+  const n=id.slice(1,-1);if(id[0]==='z')return kinds[+n].name;if(id[0]==='p')return palTitle(n);return 'Document 0'+(+n+1)
+}
+// Runs whenever something has been counted. Only what is worth stopping for gets a pop-up.
+let bookHad=null,bookSince={wave:0,n:0};
+function bookCheck(){
+  const have=bookOpenIds();
+  if(!bookHad){
+    bookHad=new Set(have);if(career.book.on)return;
+    syncCareer();career.book.on=true;persist();if(have.length)toast('Survivor Handbook',have.length+(have.length===1?' entry':' entries')+' filled in already','In Records');return
+  }
+  const first=!bookHad.size,fresh=have.filter(id=>!bookHad.has(id));if(!fresh.length)return;
+  if(bookSince.wave!==game.wave)bookSince={wave:game.wave,n:0};bookSince.n+=fresh.length;
+  // A save brought over from another device fills in a lot at once
+  if(fresh.length>6){fresh.forEach(id=>bookHad.add(id));return toast('Handbook updated',fresh.length+' new entries','In Records')}
+  for(const id of fresh){
+    bookHad.add(id);if(first&&bookHad.size===1)toast('Survivor Handbook','Your first entry','In Records');
+    else if(id.at(-1)!=='f')toast('Handbook updated',bookName(id),{t:'Tactic',c:'Classified',g:'Gossip',d:'Project Pond'}[id.at(-1)])
+  }
+}
+// Kills made in duo have their own total, so solo records stay solo
+function bookDuo(kind,d){
+  if(kind==='impact'&&d.z){noteMet(d.z.type);if(d.kill)tracker.add('co2.z'+d.z.type)}
+  if(kind==='blasted'&&d.z){noteMet(d.z.type);tracker.add('co2.z'+d.z.type)}
+  if(kind==='boss'&&d.z)noteMet(d.z.type)
+}
+function noteMet(t){if(!stat('seen.'+t))tracker.add('seen.'+t)}
+// A wave cleared with somebody else counts here just the same
+function noteWave(g,waves,spent,combo){
+  mergeStats(career.stats,{['at.'+placeOf()]:waves,...(spent?{'co2.spent':spent}:{}),'max.co2.combo':combo||0,'max.sentry':g.sentry||0});
+  const p=career.outfit.pal;if(p&&p!=='none')mergeStats(career.stats,{['with.'+p]:waves});commitLog();tracker.dirty=true
+}
+// ---------- Turning the pages ----------
+let bookLate=false,bookAt='cover',bookPick={zombies:0,bosses:0,pals:0,pond:0},bookGag=0,bookLost=0,bookFresh=[];
+function openBook(){syncCareer();bookGag=bookLost=0;setOverlay('book');pageTurn()}
+const pageTurn=()=>{fx(2600,700,.09,.16,'noise');fx(1500,2600,.05,.12,'noise',.07)};
+function bookGo(ch,i){
+  bookGag=bookLost=0;
+  if(bookPick[ch]!==undefined){
+    const ids=bookIds[ch],per=ids.length/bookCount(ch);
+    if(i===undefined){const next=ids.findIndex(id=>bookEntry(id).open&&!isRead(id));if(next>=0)bookPick[ch]=Math.floor(next/per)}else bookPick[ch]=i
+  }
+  bookAt=ch;pageTurn();renderPanel()
+}
+const bookCount=ch=>({zombies:14,bosses:4,pals:bookPalOrder.length,pond:8})[ch]||0;
+function bookStep(by){
+  const n=bookCount(bookAt);if(bookAt==='cover')return by>0&&bookGo('contents');
+  const list=Object.keys(bookChapters),at=list.indexOf(bookAt);
+  if(n&&bookPick[bookAt]+by>=0&&bookPick[bookAt]+by<n)return bookGo(bookAt,bookPick[bookAt]+by);
+  const to=list[at+by];if(!to)return by<0&&bookGo('cover');bookGo(to,bookCount(to)?by>0?0:bookCount(to)-1:undefined)
+}
+function bookAction(op){
+  const [,what,key]=op.split('-');
+  if(what==='go')return bookGo(key);if(what==='pick')return bookGo(bookAt,+key);if(what==='step')return bookStep(+key||-1);
+  if(what==='pet')return bookPet();
+  // Somebody would rather this read differently
+  if(what==='species'){if(bookPalOrder[bookPick.pals]==='duck'&&++bookGag===5){fx(1300,900,.06,.1,'noise');renderPanel();setTimeout(()=>{if(overlay==='book'&&bookGag===5){bookGag=6;fx(2200,700,.08,.2,'noise');renderPanel()}},1300)}return}
+  if(what==='page'){if(bookAt==='pals'&&!bookLost){if(++bookGag>=5){bookGag=0;bookLost=performance.now();bookLate=Math.random()<.4;pageTurn();renderPanel()}else fx(1800,1200,.04,.05,'noise')}}
+}
+// ---------- Building a page ----------
+const bookRoll=s=>{let h=7;for(const ch of s)h=h*31+ch.charCodeAt(0)>>>0;return h};
+function censored(id,lines=2){
+  const r=seeded(bookRoll(id));let out='';
+  for(let l=0;l<lines;l++){let left=l===lines-1?58:97;out+='<span class="barRow">';while(left>9){const w=Math.min(left,9+r()*22);out+='<i style="width:'+w.toFixed(1)+'%"></i>';left-=w+1.6}out+='</span>'}
+  return '<span class="bars">'+out+'</span>'
+}
+function bookSection(title,id,text,kind=''){
+  const e=bookEntry(id),fresh=e.open&&!isRead(id);if(fresh)bookFresh.push(id);
+  return '<section class="entry '+kind+(e.open?fresh?' fresh':'':' shut')+'"><h3>'+title+'</h3>'+(e.open?'<p><span>'+text+'</span>'+(fresh?'<em class="unbar"></em>':'')+'</p>':
+    '<div class="held">'+censored(id)+'<small>'+(/ kills$/.test(e.unit)?fmt(Math.floor(e.have))+' / '+e.unit:e.unit+(e.goal>1?' · '+fmt(Math.floor(Math.min(e.have,e.goal)))+' / '+fmt(e.goal):''))+'</small></div>')+'</section>'
+}
+// A correction in the margin, always the same one on the same page
+function bookNote(seed,always){const h=bookRoll(seed+'note');if(!always&&/^z/.test(seed)&&seed!=='zombies'){const n=(+seed.slice(1)*3+1)%bookNotes.length;return +seed.slice(1)%3?'':'<span class="margin" style="rotate:-2deg">'+bookNotes[n]+'</span>'}return always||h%5<3?'<span class="margin" style="rotate:'+((h>>4)%5-3)+'deg">'+(always||bookNotes[(h>>7)%bookNotes.length])+'</span>':''}
+const pageNo=(n,side)=>'<button class="pageNo '+side+'" data-op="bk-page" tabindex="-1">'+n+'</button>';
+const newTag=n=>n?'<b class="newTag">'+(n>1?n+' new':'New')+'</b>':'';
+function bookGrid(ch,cells){return '<div class="bookGrid g-'+ch+'">'+cells.map(([art,name,small,state,ids],i)=>'<button class="mug '+state+(bookPick[ch]===i?' on':'')+'" data-op="bk-pick-'+i+'">'+art+'<b>'+name+'</b>'+(small?'<small>'+small+'</small>':'')+(bookNew(ids).length?'<em class="dot"></em>':'')+'</button>').join('')+'</div>'}
+function zombieSpread(ch){
+  const list=ch==='bosses'?bookBossOrder:bookOrder,t=list[bookPick[ch]],met=bookMet(t),k=kinds[t],boss=ch==='bosses',words=(boss?bookBosses:bookZombies)[t],n=bookKills(t),pace=k.speed<45?'Slow':k.speed<60?'Steady':k.speed<90?'Quick':'Fast';
+  const left='<h2>'+bookChapters[ch]+'</h2><p class="lead">'+(boss?'One arrives every fifth wave. Do not let them in.':'Everything we have seen so far. We would rather have seen less.')+'</p>'+
+    bookGrid(ch,list.map(t=>['<canvas data-mug="'+t+'"></canvas>',bookMet(t)?kinds[t].name:'Unknown',bookMet(t)?fmt(bookKills(t))+(boss?' beaten':bookKills(t)===1?' kill':' kills'):'Not seen',bookMet(t)?'':'dark',['f','t','c'].map(p=>'z'+t+p)]));
+  const right='<div class="subject"><canvas id="bookArt"></canvas><div><h2>'+(met?k.name:'Unknown')+'</h2><i class="nick">'+(met?words[0]:'No photograph available')+'</i><dl><dt>Health</dt><dd>'+(met?fmt(k.hp)+(boss||t===5?', and rising':''):'?')+'</dd><dt>Speed</dt><dd>'+(met?pace:'?')+'</dd><dt>'+(boss?'Beaten':'Killed')+'</dt><dd>'+fmt(n)+'</dd><dt>Special</dt><dd>'+(met?bookSpecial[t]:'?')+'</dd></dl></div>'+
+    (boss?'<span class="risk">High risk'+(n>=5?'<svg viewBox="0 0 60 50" aria-hidden="true"><path d="M6 26Q14 32 20 44Q32 18 55 5" fill="none" stroke="#1f3f8f" stroke-width="7" stroke-linecap="round"/></svg>':'')+'</span>':'')+'</div>'+
+    bookSection('Field note','z'+t+'f',words[1])+bookSection('Tactic','z'+t+'t',words[2],'tip')+bookSection('Classified','z'+t+'c',words[3],'secret');
+  const at=(boss?34:4)+bookPick[ch]*2;return [left+bookNote(ch)+pageNo(at,'l'),right+bookNote('z'+t)+pageNo(at+1,'r')]
+}
+function palSpread(){
+  const k=bookPalOrder[bookPick.pals],[species,job,gossip]=bookPals[k],known=palKnown(k);
+  const left='<h2>Companions</h2><p class="lead">Register of animals, objects and weather currently on site.</p>'+
+    bookGrid('pals',bookPalOrder.map(key=>['<canvas data-pal="'+key+'"></canvas>',palKnown(key)?palShort(key):'?','',palKnown(key)?'':'dark',['p'+key+'g']]));
+  const kind=k==='duck'&&bookGag>=5?bookGag===5?'Management':'<s>Management</s> Duck':species;
+  if(bookLost)return [left+pageNo(46,'l'),'<div class="blank"><canvas id="bookLost"></canvas></div>'+pageNo(47,'r')];
+  const right='<div class="pal"><button class="petScene" data-op="bk-pet" aria-label="Pet"'+(known?'':' disabled')+'><canvas id="bookArt"></canvas>'+(known?'<span class="fuss">Go on, give them a fuss.</span>':'')+'</button><div><h2>'+(known?palTitle(k):'No record')+'</h2><dl><dt>Species</dt><dd data-op="bk-species">'+(known?kind:'?')+'</dd><dt>Job</dt><dd>'+(known?job:'?')+'</dd><dt>Petted</dt><dd id="petCount">'+fmt(stat('petted.'+k))+'</dd><dt>Bricks stopped</dt><dd>'+fmt(stat('saved.'+k))+'</dd></dl></div></div>'+
+    '<div class="taped">'+(known?bookSection('Gossip','p'+k+'g',gossip):'<section class="entry shut"><h3>Gossip</h3><div class="held">'+censored(k,3)+'<small>Somebody here is not on the register</small></div></section>')+'</div><p class="lead fine">Every companion has the same small chance of stopping a brick for you, once a wave.</p>';
+  return [left+pageNo(46,'l'),right+bookNote('pals','Page 47 is missing again.')+pageNo(48,'r')]
+}
+function pondSpread(){
+  const i=bookPick.pond,doc=bookDocs[i],id='d'+i+'d',e=bookEntry(id),fresh=e.open&&!isRead(id);if(fresh)bookFresh.push(id);
+  const left='<h2>Project Pond</h2><p class="lead">These pages are not part of this handbook. Please hand them in.</p><div class="folders">'+bookDocs.map((d,n)=>{
+    const x=bookEntry('d'+n+'d');
+    return '<button class="folder'+(x.open?'':' shut')+(n===i?' on':'')+'" data-op="bk-pick-'+n+'"><b>0'+(n+1)+'</b><span>'+(x.open?d.title:censored('t'+n,1))+'<small>'+(x.open?d.type:n===7?lastSteps().filter(s=>s[1]).length+' of 3 things done':x.unit+(x.goal>1?' · '+x.cash+big(Math.floor(Math.min(x.have,x.goal)))+' / '+x.cash+big(x.goal):''))+'</small></span>'+(x.open&&!isRead('d'+n+'d')?'<em class="dot"></em>':'')+'</button>'}).join('')+'</div>';
+  let right;
+  if(!e.open&&i===7)right='<div class="torn"><i></i><i></i></div><p class="gone">This page has been removed.</p><ul class="lastSteps">'+lastSteps().map(([what,done,n])=>'<li class="'+(done?'done':'')+'"><i></i>'+what+(n&&!done?'<small>'+n+'</small>':'')+'</li>').join('')+'</ul>';
+  else if(!e.open)right='<article class="paper shut"><header><canvas data-crest></canvas><span>Geoffrey Defence Systems<small>File 0'+(i+1)+' of 08</small></span></header><h3>'+censored('h'+i,1)+'</h3>'+censored(id,4)+'<br>'+censored(id+'b',3)+'<span class="withheld">Withheld</span><p class="need">'+e.unit+'<br><b>'+e.cash+fmt(Math.floor(Math.min(e.have,e.goal)))+' / '+e.cash+fmt(e.goal)+'</b></p></article>';
+  else right='<article class="paper d'+i+(fresh?' fresh':'')+'"><header><canvas data-crest></canvas><span>Geoffrey Defence Systems<small>'+doc.type+' · File 0'+(i+1)+' of 08</small></span></header><h3>'+doc.title+'</h3>'+doc.text.split('\n\n').map(p=>'<p>'+p.replace(/\n/g,'<br>').replace(/G-0\d/g,'<span class="keep">$&</span>')+'</p>').join('')+'<span class="hand">'+doc.hand+'</span><span class="filed">'+['Approved','Unpaid','Retain','Investigate','Effective now','Received','Restricted','Sealed'][i]+'</span>'+(fresh?'<em class="unbar"></em>':'')+'</article>';
+  return [left+bookNote('pondleft')+pageNo(60+i*2,'l'),right+pageNo(61+i*2,'r')]
+}
+// Stamps for finishing something. They are only for show.
+const bookStamps=[
+  ['Field Researcher','Meet every zombie',()=>bookOrder.every(bookMet)],['Know Your Enemy','Open every zombie tactic',()=>bookOrder.every(t=>bookKills(t)>=25)],['Unsupervised','Finish every boss page',()=>bookBossOrder.every(t=>bookKills(t)>=5)],
+  ['Professional Petter','Open all the gossip',()=>bookPct(bookIds.pals)===100],['Clearance Level 8','Find all eight documents',()=>bookPct(bookIds.pond)===100],['Complete','Fill in the whole handbook',()=>bookPct(bookAll)===100]
+];
+function contentsSpread(){
+  const row=(ch,n)=>'<button class="chapter" data-op="bk-go-'+ch+'"><canvas data-chapter="'+ch+'"></canvas><span>'+bookChapters[ch]+'</span><i></i><b>'+bookPct(bookIds[ch])+'%</b>'+newTag(bookNew(bookIds[ch]).length)+'</button>';
+  const left='<h2>Contents</h2>'+['zombies','bosses','pals','pond'].map(row).join('')+'<div class="chapter off"><span>Weapons</span><i></i><b>At the printers</b></div><div class="chapter off"><span>Locations</span><i></i><b>The map has gone <s>missing</s><u>swimming</u></b></div>';
+  const pct=bookPct(bookAll),right='<h2>Your progress</h2><p class="lead">Issued to <b class="hand">'+(career.name||birthName(career.outfit))+'</b></p><div class="whole"><i style="width:'+pct+'%"></i><b>'+pct+'%</b></div><p class="lead">'+bookOpenIds().length+' of '+bookAll.length+' entries. Pages fill themselves in as you play, on your own or in Duo.</p><div class="stamps">'+bookStamps.map(([n,how,done])=>'<div class="stamp'+(done()?' got':'')+'"><b>'+n+'</b><small>'+how+'</small></div>').join('')+'</div>';
+  return [left+bookNote('contents1')+pageNo(2,'l'),right+pageNo(3,'r')]
+}
+function coverHTML(){
+  const all=bookPct(bookIds.pond)===100,done=bookPct(bookAll)===100;
+  return '<button class="cover'+(done?' gilt':'')+'" data-op="bk-go-contents"><svg class="worn" viewBox="0 0 560 710" preserveAspectRatio="none" aria-hidden="true"><g fill="#c8b98a"><path d="M560 0V46L551 34 549 17 536 11 522 0ZM560 710V655L552 668 551 684 538 692 527 710ZM22 710V694L32 698 41 706 45 710ZM22 0H50L38 6 29 7 22 16Z"/></g><g fill="none" stroke="#a8b07a" stroke-linecap="round"><path d="M437 96L502 134M452 92L487 113M60 430L96 402M66 446L82 433M330 640L402 622" stroke-width="3" opacity=".5"/><path d="M470 300L531 262M476 312L506 294M118 70L146 58M250 672L268 664" stroke-width="2" opacity=".45"/><path d="M549 180V268M548 420V466" stroke-width="5" opacity=".55"/></g><g fill="#3f3217" opacity=".7"><path transform="translate(452 470) rotate(-68) scale(2.5)" d="M-12 -2Q-3 -3 9 -14Q14 -13 12 -7Q21 -3 19 0Q21 3 12 7Q14 13 9 14Q-3 3 -12 2Z"/><path transform="translate(492 392) rotate(-62) scale(2.5)" d="M-12 -2Q-3 -3 9 -14Q14 -13 12 -7Q21 -3 19 0Q21 3 12 7Q14 13 9 14Q-3 3 -12 2Z" opacity=".5"/><circle cx="470" cy="448" r="4"/><circle cx="431" cy="500" r="3"/><circle cx="508" cy="430" r="3"/></g></svg><span class="stitch"></span><span class="issued">Issued to<b>'+(career.name||birthName(career.outfit))+'</b></span><h1 id="panelTitle">Survivor<br>Handbook</h1><canvas id="bookCrest"></canvas><span class="press">Geoffrey Defence Systems'+(all?'<i class="hand">I tried to tell you sooner. – B.</i>':'')+'</span><span class="official">Official<i class="hand">mostly correct</i></span><span class="ring"></span></button>'
+}
+function bookHTML(){
+  bookFresh=[];if(bookAt==='cover')return coverHTML()+closeButton;
+  const [l,r]=bookAt==='contents'?contentsSpread():bookAt==='pals'?palSpread():bookAt==='pond'?pondSpread():zombieSpread(bookAt),n=bookCount(bookAt);
+  return '<div class="binding"><div class="leaf left">'+l+'</div><div class="leaf right '+bookAt+'">'+r+'</div></div><div class="bookTabs">'+Object.entries(bookChapters).map(([ch,name])=>'<button class="t-'+ch+(bookAt===ch?' on':'')+'" data-op="bk-go-'+ch+'">'+name+(bookIds[ch]&&bookNew(bookIds[ch]).length?'<em class="dot"></em>':'')+'</button>').join('')+'</div>'+
+    '<button class="turn back" data-op="bk-step--1" aria-label="Page back">‹</button><button class="turn on" data-op="bk-step-1" aria-label="Next page"'+(bookAt==='pond'&&bookPick.pond===7?' disabled':'')+'>›</button><h1 id="panelTitle" class="sr">Survivor Handbook</h1>'+closeButton
+}
+// ---------- Pictures ----------
+const bookModels={};
+function bookZombie(type,x,y,s,phase){
+  const z=bookModels[type]||=Object.assign(game.makeZombie(3,type,0),{look:type%4,gone:true});z.x=x;z.phase=phase;z.hp=z.hpMax;
+  if(type===6)z.crawl=true;oval(x,y,34*s*z.k.size,8*s*z.k.size,'#1b243630');
+  // Drawn for the page, so no beach shorts whatever the location
+  const o=game.outfit;game.outfit={...o,place:'graveyard'};try{zombie(Object.create(game,{scale:{value:s},time:{value:phase/3},mode:{value:'fight'},foot:{value:()=>y}}),z)}finally{game.outfit=o}
+}
+// Laid behind what is already drawn, so the top layer goes down first
+function graphPaper(w,h){for(let x=0;x<=w;x+=20)seg(x,0,x,h,x%100?'#5d8fbf22':'#5d8fbf55',1);for(let y=h-24;y>=0;y-=20)seg(0,y,w,y,(h-24-y)%100?'#5d8fbf22':'#5d8fbf55',1);seg(0,h-24,w,h-24,'#5d7f9f',2);rect(0,0,w,h,'#f7f0dc')}
+function crest(x,y,s,ink='#f3e9cf',field='#4b5a35'){
+  local(x,y,s,0,()=>{path('M-46 -50Q0 -66 46 -50V6Q42 44 0 62Q-42 44 -46 6Z',field,ink,5);path('M-36 -41Q0 -53 36 -41V4Q32 35 0 50Q-32 35 -36 4Z',null,ink,2);
+    path('M-24 18Q-30 -4 -9 -6Q-16 -34 6 -36Q24 -35 22 -18L36 -13L21 -7Q20 0 14 4Q28 6 26 16Q14 32 -6 30Q-20 28 -24 18Z',ink,null);dot(10,-22,3,field)})
+}
+// Somebody not met yet is only an outline
+function shade(w,h){c.save();c.globalCompositeOperation='source-in';rect(0,0,w,h,'#39455c');c.restore()}
+function backing(w,h,paint){c.save();c.globalCompositeOperation='destination-over';paint();c.restore()}
+function paintBook(){
+  for(const el of panel.querySelectorAll('[data-mug]')){const t=+el.dataset.mug,b=t>10&&t<15,p=c,w=b?200:112,h=b?168:82;c=setup(el,w,h,2);const far=!bookMet(t);t===6?bookZombie(6,62,66,.8,1):far?bookZombie(t,b?100:56,b?162:78,b?.56:t===5?.42:.56,1):bookZombie(t,b?104:58,b?t===13?182:176:t===5?142:114,b?.7:t===5?.92:.96,1);if(far)shade(w,h);backing(w,h,()=>rect(0,0,w,h,bookMet(t)?'#dfe6df':'#cfc7ac'));c=p}
+  for(const el of panel.querySelectorAll('[data-pal]')){const k=el.dataset.pal,p=c;c=setup(el,92,64,2);palSprite(k,46,58,({holly:.76,cloud:.52,graham:.82,reginald:.72,gordon:.84,saffron:.86,beansprout:.86,gnome:.82,cone:.95})[k]||.98);if(!palKnown(k))shade(92,64);backing(92,64,()=>rect(0,0,92,64,palKnown(k)?'#e4ead9':'#cfc7ac'));c=p}
+  for(const el of panel.querySelectorAll('[data-chapter]')){const p=c,k=el.dataset.chapter;c=setup(el,74,58,2);rect(0,0,74,58,'#dfe6df');if(k==='zombies')bookZombie(0,42,88,.92,1);if(k==='bosses')bookZombie(11,38,72,.36,1);if(k==='pals')palSprite(career.outfit.pal!=='none'&&palArt[career.outfit.pal]?career.outfit.pal:'holly',36,54,.72);if(k==='pond'){oval(37,34,28,12,'#5fa9c4','#1b2436',2.4);palSprite('duck',38,40,.6)}c=p}
+  for(const el of panel.querySelectorAll('[data-crest]')){const p=c;c=setup(el,54,62,2);crest(27,29,.47,'#23405f','#eef2f0');c=p}
+  const badge=$('bookCrest');if(badge){const p=c;c=setup(badge,230,230,2);crest(115,108,1.5,'#f3e6bd','#3d4a2b');c=p}
+  drawBookArt(0);
+  // Seen now, so the marker goes the next time this is drawn
+  if(bookFresh.length){syncCareer();for(const id of bookFresh)if(!isRead(id))career.book.read.push(id);persist()}
+}
+const bookPal={x:0,y:0,step:0,face:1,kind:''};let bookClock=0;
+function drawBookArt(dt){
+  bookClock+=dt;const el=$('bookArt'),still=calm.matches;
+  if(el&&(bookAt==='zombies'||bookAt==='bosses')){
+    const boss=bookAt==='bosses',t=(boss?bookBossOrder:bookOrder)[bookPick[bookAt]],p=c,w=250,h=250;c=setup(el,w,h,2);bookZombie(t,t===6?110:130,h-24,boss?.8:t===5?1.28:1.72,still||!bookMet(t)?1:bookClock*3.2);if(!bookMet(t))shade(w,h);backing(w,h,()=>graphPaper(w,h));c=p
+  }else if(el&&bookAt==='pals'){
+    const k=bookPalOrder[bookPick.pals],p=c,w=480,h=236;if(bookPal.kind!==k)Object.assign(bookPal,{kind:k,say:null,hearts:null,joy:0});tickPet(bookPal,dt);
+    c=setup(el,w,h,2);if(palKnown(k))meadow(w,h,560,250,290);bookPal.x=w/2;bookPal.y=h-38;drawPet({time:still?0:bookClock},bookPal,({holly:1.45,cloud:1.15,reginald:1.5,graham:1.6,gordon:1.65,saffron:1.6,beansprout:1.6,gnome:1.5})[k]||1.8,still||!palKnown(k)?0:bookClock);if(!palKnown(k)){shade(w,h);backing(w,h,()=>graphPaper(w,h))}c=p
+  }
+  const lost=$('bookLost');
+  if(lost){
+    // Nothing here. Then something was.
+    const p=c,w=480,h=560,t=(performance.now()-bookLost)/1000-3;c=setup(lost,w,h,1.5);
+    for(let i=0;i<11&&t>i*.42;i++){const k=i/10,x=45+k*380,y=h*.72-Math.sin(k*2.6)*190,a=-.62+k*1.35;local(x-(i%2?17:-17)*Math.sin(a),y+(i%2?17:-17)*Math.cos(a),1.5,a,()=>{path('M-12 -2Q-3 -3 9 -14Q14 -13 12 -7Q21 -3 19 0Q21 3 12 7Q14 13 9 14Q-3 3 -12 2Z','#6f86a070',null)});if(i===Math.floor(t/.42)&&once('foot'+i,2e3))fx(900,500,.05,.05,'noise')}
+    if(bookLate&&t>9)local(250,430,1.9,-1.5,()=>{path('M-12 -2Q-3 -3 9 -14Q14 -13 12 -7Q21 -3 19 0Q21 3 12 7Q14 13 9 14Q-3 3 -12 2Z','#3f6f98b0',null);dot(16,-20,2,'#3f6f9880');dot(24,9,1.6,'#3f6f9880');if(t<9.3&&once('late',2e3)){fx(300,140,.14,.22,'sine');fx(1500,500,.05,.12,'noise')}})
+    c=p
+  }
+}
+function bookPet(){
+  const k=bookPal.kind;if(!petWays[k]||performance.now()-pettedAt<450)return;pettedAt=performance.now();audioInit();
+  const had=bookEntry('p'+k+'g').open;countPet(k);showPetted(bookPal,k,petLine(k,Math.random()<.09),k!=='rock'&&k!=='brick');petNoise[petWays[k][1]]();
+  if(!had&&bookEntry('p'+k+'g').open){keepLog();return renderPanel()}
+  const e=bookEntry('p'+k+'g'),n=$('petCount');if(n){n.textContent=fmt(stat('petted.'+k));n.classList.remove('bump');void n.offsetWidth;n.classList.add('bump')}const s=panel.querySelector('.taped small');if(s&&!e.open)s.textContent=e.unit+' · '+Math.min(9,e.have)+' / 10'
+}
+const bookBadge=()=>{const n=bookNew().length;return n?'<span class="dotCount">'+n+' new</span>':''};
 
 // ---------- music.js ----------
 // The soundtrack. Written for this game and played by the browser note by note, so there is
@@ -8458,7 +8738,8 @@ function coEarn(run,board,seat,team){
   syncCareer();const was=career.co?.id===run?career.co:{id:run,paid:0,done:0};
   if(team.done>was.done&&due>was.paid){
     const n=due-was.paid,first=!was.done,keys='co'+board.length;
-    career.co={id:run,paid:due,done:team.done};mergeStats(career.stats,{[keys+'.waves']:team.done-was.done,...(first?{[keys+'.games']:1}:{}),['max.'+keys+'.wave']:team.done,...(team.again?{}:{['max.'+keys+'.clean']:team.done})});coBits(n,false)
+    const spent=Math.max(0,Math.floor(me.spent)||0);noteWave(coop.g,team.done-was.done,Math.max(0,spent-(was.spent||0)),me.combo);
+    career.co={id:run,paid:due,done:team.done,spent};mergeStats(career.stats,{[keys+'.waves']:team.done-was.done,...(first?{[keys+'.games']:1}:{}),['max.'+keys+'.wave']:team.done,...(team.again?{}:{['max.'+keys+'.clean']:team.done})});coBits(n,false)
   }
   if(team.done>0){
     const list=career.duos.filter(d=>d.id!==run),was=career.duos.find(d=>d.id===run),now={id:run,wave:team.done,kills:me.kills,mate:coop.name(1-seat),again:Math.max(0,team.again-(coop.after==='over'||coop.after==='done'?1:0)),at:Date.now()};
@@ -8532,6 +8813,7 @@ function shotSound(id,done){
 }
 function eventFX(kind,d){
   if(coop&&coop.event(kind,d))return;
+  if(coop)bookDuo(kind,d);
   if(!coop&&!practice)tracker.on(kind,d,game);
   lessonEvent(kind,d);
   eventNews(kind,d);
@@ -8845,8 +9127,9 @@ function renderPanelNow(){
   if(overlay==='settings')html=settingsHTML();
   if(overlay==='pause')html=closeButton+splash+'<h1 id="panelTitle">Paused</h1><p>Wave '+g.wave+' · '+CASH(g.cash)+' · Combo ×'+g.combo+'</p><div class="stack">'+button('Resume','close','green')+'<div class="two">'+button(icon('trophy')+' Records','records','blue')+button('Settings','settings')+'</div><div class="two">'+button('How to play','help')+button('Main menu','home')+'</div>'+button('Report a bug','bug','padOption')+button('End run','restart','padOption')+'</div>';
   if(overlay==='help')html=helpHTML();
+  if(overlay==='book')html=bookHTML();
   if(overlay==='restart')html=splash+'<h1 id="panelTitle">End this run?</h1><p>Collect '+bits(payout(g).total)+' Brain Bits now. Your cash, weapons and barricade will reset. All Customisation purchases stay.</p><div class="row">'+button('Cancel','close')+button('End &amp; bank','bank','pink')+'</div>';
-  if(overlay==='clear')html=splash+'<h1 id="panelTitle">Wave '+g.wave+' <em>cleared!</em></h1>'+stats([['Kills',g.waveKills],['Earned',CASH(g.waveMoney)],['Combo','×'+g.combo],['Score',fmt(g.score)]])+'<p>'+(g.damage?g.wall.filter(n=>n<g.wallMax).length+' of 7 sections damaged.':'All seven sections are intact.')+(g.bounty?' <span class="bounty">Boss bounty: <b>+'+CASH(g.bounty)+'</b></span>':'')+(g.bonus?(g.wave<5?' Early wave bonus':' Wave pay')+': <b>+'+CASH(g.bonus)+'</b>.':'')+(g.wave===sentryFrom&&!g.sentry?' The <b>Sentry</b> is now in the shop, under Defences.':'')+(g.interest?' Your piggy bank added <b>'+CASH(g.interest)+'</b>.':'')+(g.lostCash?' <span class="lost">Bricks knocked <b>'+CASH(g.lostCash)+'</b> out of you. Net gain: <b>'+(g.waveMoney<g.lostCash?'−':'+')+CASH(Math.abs(g.waveMoney-g.lostCash))+'</b>.</span>':'')+' You have <b>'+CASH(g.cash)+'</b>.</p>'+reportLine()+aheadLine()+lessonOutro()+'<div class="row">'+button('$ Shop','shop','gold')+button('Main menu','home')+button('Start wave '+(g.wave+1),'start','green')+'</div><button class="padOption bank" data-op="restart">End run &amp; bank '+bits(payout(g).total)+'</button>';
+  if(overlay==='clear')html=splash+'<h1 id="panelTitle">Wave '+g.wave+' <em>cleared!</em></h1>'+stats([['Kills',g.waveKills],['Earned',CASH(g.waveMoney)],['Combo','×'+g.combo],['Score',fmt(g.score)]])+'<p>'+(g.damage?g.wall.filter(n=>n<g.wallMax).length+' of 7 sections damaged.':'All seven sections are intact.')+(g.bounty?' <span class="bounty">Boss bounty: <b>+'+CASH(g.bounty)+'</b></span>':'')+(g.bonus?(g.wave<5?' Early wave bonus':' Wave pay')+': <b>+'+CASH(g.bonus)+'</b>.':'')+(g.wave===sentryFrom&&!g.sentry?' The <b>Sentry</b> is now in the shop, under Defences.':'')+(bookSince.wave===g.wave&&bookSince.n?' <b>'+bookSince.n+(bookSince.n===1?' new entry':' new entries')+'</b> in your Survivor Handbook.':'')+(g.interest?' Your piggy bank added <b>'+CASH(g.interest)+'</b>.':'')+(g.lostCash?' <span class="lost">Bricks knocked <b>'+CASH(g.lostCash)+'</b> out of you. Net gain: <b>'+(g.waveMoney<g.lostCash?'−':'+')+CASH(Math.abs(g.waveMoney-g.lostCash))+'</b>.</span>':'')+' You have <b>'+CASH(g.cash)+'</b>.</p>'+reportLine()+aheadLine()+lessonOutro()+'<div class="row">'+button('$ Shop','shop','gold')+button('Main menu','home')+button('Start wave '+(g.wave+1),'start','green')+'</div><button class="padOption bank" data-op="restart">End run &amp; bank '+bits(payout(g).total)+'</button>';
   if(overlay==='over')html=overHTML(g);
   if(overlay==='summary')html=summaryHTML(g);
   if(overlay==='records')html=recordsHTML();
@@ -8859,6 +9142,7 @@ function renderPanelNow(){
   if(overlay==='locker')paintPreviews();
   if(overlay==='menu')paintFace();
   if(overlay==='help')paintHelp();
+  if(overlay==='book')paintBook();
   if(overlay==='summary')paintEnd();
   if(overlay==='coop'){paintTeam();paintDuo()}
   if(overlay==='shop'&&coop)coShopDress();
@@ -8876,7 +9160,7 @@ function tooSoon(){
   calmUntil=Math.max(calmUntil,Math.min(now+300,calmLimit));return true
 }
 // Panels that open on top of another screen and go back to it when closed.
-const subPanels=new Set(['shop','locker','restart','records','settings','help','daily','codes','bug']);
+const subPanels=new Set(['shop','locker','restart','records','settings','help','daily','codes','bug','book']);
 function setOverlay(next,back=false){
   if(!back){if(!subPanels.has(next))trail=[];else if(next!==overlay)trail.push(overlay)}
   if(next==='menu')home=true;else if(!subPanels.has(next)&&!(next==='coop'&&!coop))home=false;
@@ -8945,6 +9229,8 @@ panel.addEventListener('click',e=>{
   if(op==='locker')return openLocker();
   if(op==='perks')return openLocker('perks');
   if(op==='creds'){recTab='bonuses';return openRecords()}
+  if(op==='book')return openBook();
+  if(op.startsWith('bk-')&&overlay==='book')return bookAction(op);
   if(op==='records')return openRecords();
   if(op==='ranks'){recTab='ranks';return openRecords()}
   if(op==='daily'){openDay();checkTasks();return setOverlay('daily')}
@@ -9081,6 +9367,7 @@ $('mend').addEventListener('pointerdown',e=>{e.preventDefault();mendHeld=true});
 for(const ev of ['pointerup','pointercancel','pointerleave'])$('mend').addEventListener(ev,()=>{mendHeld=false});
 field.oncontextmenu=e=>e.preventDefault();
 window.addEventListener('keydown',e=>{
+  if(overlay==='book'&&(e.code==='ArrowRight'||e.code==='ArrowLeft')){e.preventDefault();return bookStep(e.code==='ArrowRight'?1:-1)}
   const slider=e.target.type==='range';if(e.altKey||e.ctrlKey||e.metaKey||!slider&&['TEXTAREA','INPUT'].includes(e.target.tagName)||slider&&e.code!=='Escape'&&e.code!=='KeyM')return;
   const k=e.code;
   if(k==='Space'&&e.target.tagName==='BUTTON'&&e.target.matches(':focus-visible')&&overlay)return;
@@ -9161,6 +9448,7 @@ function frame(t){
   if(overlay==='shop'&&once('shine',50))for(const el of panel.querySelectorAll('canvas[data-gun]'))if(game.arsenal[+el.dataset.gun].charged)gunArt(el,game.arsenal[+el.dataset.gun]);
   // The title screen stays alive. Every other panel sits over a still picture.
   if(overlay==='settings')drawAim(rawDt);
+  if(overlay==='book')drawBookArt(rawDt);
   if(overlay==='locker'&&borrowed)drawBorrower();
   if(overlay==='coop')drawLobby(rawDt);
   emoteFrame();
