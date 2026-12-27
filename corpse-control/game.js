@@ -7,7 +7,7 @@ const CASH=n=>'$'+n.toLocaleString('en-US');
 const killPay=[1.25,.9,1.2,1.1,.8,.75,1,.6,.45,1.05,.6,1,.7,.65,.6,1.15,1.2,.95,1.1,.9,1.8,.95,1.15];
 const guns=[
   // name, action, price, damage, magazine, rounds/s, reload seconds, speed, length, colour
-  ['Pistol','Sidearm',0,20,12,4.6,1.15,1120,51,'#ffbe47'],
+  ['Pistol','Sidearm',0,20,12,5,1,1290,51,'#ffbe47'],
   ['Vector','SMG',320,14,36,12,1.35,1240,62,'#fcb445'],
   ['Desert Eagle','Heavy pistol',950,60,7,3.5,1.4,1550,57,'#d8edfc'],
   ['Huntsman','Hunting rifle',2100,124,6,1.85,1.38,2140,85,'#e88848'],
@@ -51,7 +51,7 @@ const gunOrder=[...regularGuns,...secretGuns];
 // penalty, length of the sight line and the cost scale for this weapon.
 const handling=[
   // Rest, peak, kick, decay/s, moving, guide, cost
-  [1.65,5.8,1.45,5.8,1.25,135,1],  // Pistol
+  [ .50,5.8,1.20,5.8,1.25,175,1],  // Pistol. Its first shot after standing still for a moment is dead straight.
   [2.10,7.5, .83,8.8,1.45,116,1.15],
   [1.30,5.9,2.00,5.3,1.55,160,1.55],
   [ .72,3.5,1.85,4.3,1.72,316,2.1],
@@ -84,8 +84,8 @@ const sharedMods=[
   ['fmj','FMJ rounds','25% more damage',175]
 ];
 const specials=[
-  ['akimbo','Akimbo','Two pistols, double capacity, 75% faster fire',285],
-  ['stock','Folding stock','No movement penalty to accuracy',205],
+  ['akimbo','Akimbo','Two pistols, double capacity, half the recoil',285],
+  ['stock','Folding stock','No movement penalty, and 30% faster fire',205],
   ['akimbo','Akimbo','Two pistols, double capacity, 75% faster fire',285],
   ['bolt','Straight-pull bolt','35% faster follow-up shots',220],
   ['brake','Muzzle brake','45% less bloom added per shot',195],
@@ -93,14 +93,14 @@ const specials=[
   ['bolt','Straight-pull bolt','35% faster follow-up shots',220],
   ['bipod','Bipod','40% less spread while standing still',215],
   ['cooling','Cooling jacket','40% less bloom at full spin',225],
-  ['choke','Full choke','45% tighter spread of pellets',240],
+  ['choke','Full choke','55% tighter pellets that hit 20% harder',240],
   ['choke','Full choke','45% tighter spread of pellets',240],
   ['tips','Explosive tips','Bolts blow up on the first zombie they hit',300],
   ['charge','Overcharge','40% bigger blasts',290],
   ['coil','Bigger coil','Lightning jumps to three more zombies',290],
   ['bread','Extra bread','35% bigger blasts',260],
   ['sling','Shell belt','40% less time to reload',210],
-  ['bolt','Slick lever','35% faster follow-up shots',215],
+  ['bolt','Slick lever','50% faster, and a kill carries on into one more',215],
   ['trigger','Match trigger','25% faster fire',220],
   ['akimbo','Both hands','Double capacity, 75% faster fire. Pew pew',285],
   ['golden','Crumpet setting','Golden toast does 40% more damage',250],
@@ -109,7 +109,7 @@ const specials=[
   ['spring','Bigger spring','60% more knockback',220]
 ];
 // The Money Gun has no magazine to upgrade, so two of its parts do something else.
-const swaps={20:{extended:['Bulk discount','Every shot costs 15% less'],dual:['Loyalty card','Every shot costs 15% less']}};
+const swaps={1:{fmj:['Armour piercing','Ignores helmets, and half goes through shields']},0:{fmj:['Hot loads','50% more damage']},20:{extended:['Bulk discount','Every shot costs 15% less'],dual:['Loyalty card','Every shot costs 15% less']}};
 function optionsFor(id){
   return [...sharedMods,specials[id]].map(([key,name,description,base])=>({
     key,name:swaps[id]?.[key]?.[0]||name,description:swaps[id]?.[key]?.[1]||description,cost:Math.round(base*modScale*handling[id][6]/5)*5
@@ -133,13 +133,13 @@ function buildGun(id,mods=[],permanent=[],paint="stock",buff=noBuff){
   return {...base,paint,speed:base.speed*(1+perk('rounds')),mods:[...mods],pair,name:pair?id===18?'Finger Guns ×2':'Dual '+(id===0?'pistols':'Eagles'):base.name,
     mag:base.money?99:Math.round(Math.ceil(base.mag*(has('extended')?1.5:1))*(1+buff.mag))*(pair?2:1),
     reload:base.reload*(1-perk('gloves'))*(has('dual')?.65:1)*(has('sling')?.6:1)/(1+buff.reload),
-    dmg:base.dmg*(has('fmj')?1.25:1)*(1+buff.dmg),
-    rate:base.rate*(pair?1.75:has('bolt')?1.35:has('trigger')?1.25:1)*(1+buff.rate),
+    dmg:base.dmg*(has('fmj')?id<2?1.5:1.25:1)*(id===9&&has('choke')?1.2:1)*(1+buff.dmg),pierce:base.pierce||(id===16&&has('bolt')?1:false),ap:id===1&&has('fmj'),
+    rate:base.rate*(pair?id===0?1.9:1.75:has('bolt')?id===16?1.5:1.35:has('trigger')?1.25:has('stock')?1.3:1)*(1+buff.rate),
     guide:Math.round(length*(1+perk('monocle'))*(has('scope')?1.75:1)),
     rest:rest*accuracy,peak:peak*accuracy*(has('cooling')?.60:1),
-    kick:kick*accuracy*(has('brake')?.55:1),decay:decay*accuracy*(1+perk('steady'))*(1+buff.bloom),
+    kick:kick*accuracy*(has('brake')?.55:1)*(pair&&id===0?.5:1),decay:decay*accuracy*(1+perk('steady'))*(1+buff.bloom),
     moving:has('stock')||buff.steady?0:moving*accuracy,braced:has('bipod'),
-    cone:(base.cone||0)*(has('choke')?.55:1),splash:(base.splash||(has('tips')?105:0))*(has('charge')?1.4:has('bread')?1.35:1),
+    cone:(base.cone||0)*(has('choke')?id===9?.45:.55:1),splash:(base.splash||(has('tips')?105:0))*(has('charge')?1.4:has('bread')?1.35:1),
     splashDmg:base.splashDmg||(has('tips')?.6:0),jumps:(base.jumps||0)+(has('coil')?3:0),
     golden:has('golden')?2.8:2,peel:has('bunch')?3:base.peel,punch:(base.punch||0)*(has('spring')?1.6:1),fee:base.money?(has('extended')?.85:1)*(has('dual')?.85:1):0
   };
@@ -164,6 +164,11 @@ const WALKER=0,SPRINTER=1,TANK=5,CRAWLER=6,SPITTER=7,BLOATER=8,RIOT=9,SCREAMER=1
 const legged=new Set([0,1,2,4,7,9,10,15,16,17]);
 const tiers=[125,210,330,500,725,1050], tierPrice=[900,2800,7500,18000,42000];
 const debut={3:1,4:6,6:15,7:7,9:8,11:16,12:9,14:5,16:10,17:17};
+// Ordinary zombies never get tougher, there are just more of them. Heavy ones and bosses gain health every wave.
+const ordinary=new Set([0,1,6,7,10,15,16,17]);
+const healthOf=(type,w)=>Math.round(kinds[type].hp*(ordinary.has(type)?1:hpScale(w)));
+// A little help at the start of a run, for clearing waves 1 to 4.
+const earlyCash=[0,100,75,50,25];
 const hpScale=w=>1+.055*(w-1)+.0055*(w-1)**2;
 const speedScale=w=>1+Math.min(1.45,.034*(w-1));
 const biteScale=w=>1+.045*(w-1);
@@ -179,7 +184,7 @@ const bossesFor=w=>{
 };
 // A boss wave is the boss. From wave 25 a few zombies come along.
 const escort=w=>w<25?0:Math.min(10,2*(w/5-4));
-const crowd=w=>isBoss(w)?escort(w):Math.min(80,Math.round((7+Math.ceil(w*1.6))*(isRush(w)?Math.min(1.4,.5+w*.045):1)));
+const crowd=w=>w===1?7:isBoss(w)?escort(w):Math.min(80,Math.round((7+Math.ceil(w*1.6))*(isRush(w)?Math.min(1.4,.5+w*.045):1)));
 const waveCount=w=>crowd(w)+bossesFor(w).length;
 // type, first wave, starting weight, growth per wave, heaviest weight
 const mix=[
@@ -216,6 +221,8 @@ function rollWave(w,rnd=Math.random){
     counts[type]=(counts[type]||0)+1;
     const delay=i===0?.1:(i<=2?.5:Math.max(.27,1.4-0.055*(w-1))*(isRush(w)?.8:1))*(.6+rnd()*.8);
     result.push({lane,type,delay});
+    // The very first one comes alone, down the middle.
+    if(w===1&&i<3){result[i].lane=[3,1,5][i];result[i].delay=[.1,2.4,1.8][i]}
   }
   // Now and then an ordinary Walker turns up in gold.
   if(w>=6&&n>4&&rnd()<.06){const walkers=result.filter(r=>r.type===0);if(walkers.length)walkers[Math.floor(rnd()*walkers.length)].gold=true}
@@ -401,7 +408,7 @@ class Run {
   foot(l){return this.top+(l+.84)*this.row}
   makeZombie(lane,type,x){
     const k=kinds[type],w=this.wave,cycle=k.boss?1+1.3*Math.max(0,Math.floor((w/5-1)/4)):1,rules=this.rules;
-    const hp=Math.round(k.hp*hpScale(w)*cycle*(rules.hp||1));
+    const hp=Math.round(k.hp*(ordinary.has(type)?1:hpScale(w))*cycle*(rules.hp||1));
     const z={lane,type,k,x,hp,hpMax:hp,speed:k.speed*(.94+Math.random()*.12)*(k.boss?1+(speedScale(w)-1)*.4:speedScale(w))*(rules.speed||1),
       helmet:type===2||type===4||type===BUILDER,lift:0,build:0,dig:null,phase:Math.random()*6.28,look:Math.floor(Math.random()*4),attack:0,flash:0,stun:0,steady:0,
       passed:false,biting:false,swing:0,crawl:type===CRAWLER,limp:0,legDamage:0,legsOnly:true,shield:0,special:1.6+Math.random(),
@@ -617,9 +624,11 @@ class Run {
   }
   // Every gun in the shop, with everything fitted.
   sweep(){if(regularGuns.every(id=>this.ammo[id]!==undefined&&this.arsenal[id].mods.length===6))this.emit('secret','maxed')}
+  // Stand still, let the pistol settle, and the next shot goes exactly where you point.
+  get settled(){return this.gun.id===0&&!this.bloom&&!this.player.walk}
   spread(){
     if(this.active.aim)return 0;
-    const gun=this.gun,walk=this.player.walk;
+    const gun=this.gun,walk=this.player.walk;if(this.settled)return 0;
     const brace=gun.braced?.6+.4*walk:1;
     return (gun.rest+this.bloom+gun.moving*walk)*brace*Math.PI/180;
   }
@@ -666,7 +675,7 @@ class Run {
     for(let i=0;i<n;i++){
       const way=direction+(shell?((i+.5)/n*2-1)*g.cone*Math.PI/180*(.8+Math.random()*.4):0);
       const b={x:barrel.x,y:barrel.y,dx:Math.cos(a),dy:Math.sin(a),speed:g.speed,dmg,life:0,color:g.color,id:g.id,result:null,shell,
-        last:!this.ammo[g.id]&&g.mag>1,pierce:g.pierce,pass:g.pass||g.toast&&done===1?new Set():null,through:0,past:0,charged:g.charged,splash:g.toast&&done===2?125:g.splash,splashDmg:g.toast&&done===2?.8:g.splashDmg,jumps:g.jumps,done,peel,punch:g.punch,limp:g.limp,
+        last:!this.ammo[g.id]&&g.mag>1,pierce:g.pierce,ap:g.ap,pass:g.pass||g.toast&&done===1?new Set():null,through:0,past:0,charged:g.charged,splash:g.toast&&done===2?125:g.splash,splashDmg:g.toast&&done===2?.8:g.splashDmg,jumps:g.jumps,done,peel,punch:g.punch,limp:g.limp,
         spun:this.time<this.spunUntil&&(g.id===3||g.id===6)&&!g.mods.includes('scope')};
       this.bullets.push(b);
       // Check for enemies against the barrel, then apply spread at the muzzle.
@@ -804,12 +813,13 @@ class Run {
     const shell=b.shell,head=zone==='head',helmet=head&&z.helmet,plate=z.armour>0,shield=zone==='shield';
     if(helmet)z.helmet=false;
     let dmg=b.dmg*(z.k.boss?1+this.buff.boss:1);
-    if(head&&!helmet&&!plate)dmg*=2.5*(1+this.buff.head)*(this.active.head?2:1);
+    if(head&&(!helmet||b.ap)&&!plate)dmg*=2.5*(1+this.buff.head)*(this.active.head?2:1);
     if(zone==='legs')dmg*=.8;
     if(b.limp&&!head)dmg*=b.limp;
     // Once it has been shot down to a crawl, finishing it off any way you like still counts.
     if(zone!=='legs'&&(!z.crawl||z.type===CRAWLER))z.legsOnly=false;
     if(shield&&z.shield){
+      if(b.ap)z.hp-=dmg*.5;
       z.shield=Math.max(0,z.shield-dmg);if(!z.shield)this.emit('broken',{x:z.x,y:b.y,z,what:'shield'});
     }else if(plate&&z.armour){
       z.armour=Math.max(0,z.armour-dmg);if(!z.armour)this.emit('broken',{x:z.x,y:b.y,z,what:'armour'});
@@ -829,7 +839,7 @@ class Run {
     const first=!shell||!shell.hit,firstHead=head&&(!shell||!shell.head),safe=b.past>0||!!shell&&shell.kills>0;
     if(shell){shell.hit=true;if(head)shell.head=true;if(kill)shell.kills++}
     const data={x:b.x,y:b.y,head:head||kill&&credit,helmet,plate,shield,zone,dmg,kill,z,id:b.id,through,past:b.past,first,firstHead};
-    if(kill&&b.pierce){b.through++;b.past++}
+    if(kill&&b.pierce&&(b.pierce===true||b.through<b.pierce)){b.through++;b.past++}
     else if(b.pass){b.pass.add(z);b.past++;if(kill)b.through++}
     else b.result=data;
     this.emit('impact',data);
@@ -1187,7 +1197,7 @@ class Run {
     if(!this.pending.length&&!this.enemies.length){
       this.bullets=[];this.globs=[];this.score+=100*this.wave;
       if(this.bossWave(this.wave))this.offer=rollOffer(this,this.daily?this.dealt(this.wave)[1]:Math.random);
-      this.done=this.wave;this.settleEvent();
+      this.done=this.wave;this.settleEvent();this.bonus=earlyCash[this.wave]||0;if(this.bonus)this.grant(this.bonus);
       // Piggy Bank: a little on top of whatever you did not spend
       const rate=perkAt(this.permanent,'piggy');this.interest=rate?Math.min(Math.floor(this.cash*rate),this.wave*10*perkLevel(this.permanent,'piggy')):0;this.cash+=this.interest;
       this.trek+=this.trod/50;if(this.trod<1)this.still++;this.daze=0;
@@ -3660,6 +3670,7 @@ function drawScene(g,dt){
     let {x,y}=g.aim;
     spreadMarks(g);
     toastDial(g,x,y);crossArt(x,y,15*({small:.72,medium:1,large:1.4})[settings.cross]+Math.min(11,g.bloom*1.8+g.player.walk*g.gun.moving),hitmark>0?markColor:crossColours[settings.colour]);
+    if(g.settled&&g.mode==='fight'&&!g.reload)dot(x,y,3.6,'#ffd257',INK,1.8);
     if(hitmark>0)for(let i=0;i<4;i++)local(x,y,1,i*PI/2+PI/4,()=>seg(6,0,12,0,markColor,3.6))
   }
 }
@@ -4023,7 +4034,7 @@ class Tracker {
     if(own>=30&&dressedFor.disco(o))this.feat('disco');
     if(g.kills>=150&&dressedFor.pond(o))this.feat('pond');
     if(z.k.boss&&g.bosses>=3&&dressedFor.camp(o))this.feat('camp');
-    this.top('max.skewer',(d.through||0)+(d.blast?0:1));
+    if(d.through&&guns[id]?.pierce)this.top('max.skewer',d.through+1);
     if(!d.blast){
       w.rush=w.rush.filter(t=>g.time-t<=5);w.rush.push(g.time);this.top('max.rush',w.rush.length);
       if(d.head){
@@ -4278,6 +4289,8 @@ function readProfile(data={}){
   }
   if(Array.isArray(data.unlocks))for(const i of dyePatterns)if(data.unlocks.includes('dye.'+i.key))p.unlocks.push('dye.'+i.key);
   readDyes(data.outfit?.dyes,p);
+  // Every ordinary kill used to count as a skewer of one.
+  if(p.stats['max.skewer']===1)delete p.stats['max.skewer'];
   p.sets=readSets(data.sets,p);
   return claimRanks(p)
 }
@@ -4989,6 +5002,9 @@ function bits(n){return '<span class="bits">'+icon('brain')+fmt(n)+'</span>'}
 function wallet(){return '<span class="purse">'+bits(career.bits)+'<span>Brain Bits</span></span>'}
 function overHTML(g){
   const cost=continueCost(g.continues),short=cost-career.bits;
+  if(short>0)return splash+'<h1 id="panelTitle">Line overrun!</h1><p>'+(g.done?'You cleared '+g.done+(g.done>1?' waves':' wave')+' and dropped ':'You dropped ')+fmt(g.kills)+' zombie'+(g.kills===1?'':'s')+'.</p>'+
+    stats([['Cleared',g.done],['Kills',g.kills],['Best combo','×'+g.best],['Score',fmt(g.score)]])+
+    '<div class="row">'+button('Collect '+bits(payout(g).total),'bank','green')+'</div><p class="fine">Continues cost '+bits(cost)+'. You have '+bits(career.bits)+'.</p>';
   return splash+'<h1 id="panelTitle">Line overrun!</h1><p>A zombie got through on wave '+g.wave+'.</p>'+
     stats([['Cleared',g.done],['Kills',g.kills],['Best combo','×'+g.best],['Score',fmt(g.score)]])+
     '<section class="carryOn"><h3>Not finished yet?</h3><p>Restart wave '+g.wave+' with the sandbags repaired. Your cash, guns and upgrades stay. Your combo resets.</p>'+
@@ -5003,7 +5019,7 @@ function summaryHTML(g){
     (prizes.length?' · '+prizes.map(rewardText).join(' · '):'')+'</div>':'';
   const places=r?boards.filter(b=>r.placed[b.key]).map(b=>'<span'+(r.placed[b.key]===1?' class="first"':'')+'>#'+r.placed[b.key]+' '+b.name+'</span>').join(''):'';
   const best=g.tally.reduce((a,n,i)=>n>g.tally[a]?i:a,0),title=titleFor(g),pctOf=(a,b)=>b?Math.round(100*Math.min(a,b)/b)+'%':'–',rank=rankFor(career.lifetime);
-  const facts=[['Headshot kills',pctOf(g.headkills,g.kills)],['Accuracy',pctOf(g.landed,g.shots)],['Favourite gun',g.tally[best]?gunNames[best]:'None'],['Cash earned',CASH(g.earnings)],['Bosses',g.bosses],['Bags patched',fmt(g.mends)],['Walked',fmt(Math.round(g.trek+g.trod/50))+' m'],['Time',clock(g.clock)]];
+  const facts=[['Killed by headshot',pctOf(g.headkills,g.kills)],['Shots on target',pctOf(g.landed,g.shots)],['Favourite gun',g.tally[best]?gunNames[best]:'None'],['Cash earned',CASH(g.earnings)],['Bosses',g.bosses],['Bags patched',fmt(g.mends)],['Walked',fmt(Math.round(g.trek+g.trod/50))+' m'],['Time',clock(g.clock)]];
   const news=r?canAfford(career.bits)-canAfford(career.bits-r.total):0;
   return '<h1 id="panelTitle">'+(retired?'Run complete!':'Run over')+'</h1><div class="runTitle"><small>Your title</small><b>'+title[1]+'</b><span>'+title[2]+'</span></div>'+
     stats([['Cleared',g.done],['Kills',fmt(g.kills)],['Best combo','×'+g.best],['Score',fmt(g.score)]])+
@@ -5542,6 +5558,7 @@ function notice25(g,pct){
   if(!noticeOn)nextNotice()
 }
 function nextNotice(){
+  if(noticeQueue.length&&danger()){noticeOn=true;$('progressNote').hidden=true;setTimeout(nextNotice,300);return}
   const g=noticeQueue.shift(),el=$('progressNote');noticeOn=!!g;
   if(!g){el.hidden=true;return}
   el.innerHTML='<div class="top"><b>'+g.name+'</b><em>'+g.pct+'%</em></div><div class="recTrack"><i style="width:'+100*g.v/g.goal+'%"></i></div><small><span>'+g.unit.replace('#',fmt(g.goal))+'</span><span>'+fmt(Math.round(g.v))+' / '+fmt(g.goal)+'</span></small>';
@@ -5561,7 +5578,10 @@ function toast(kind,title,note){
   if(settings.toasts==='off')return;
   toastQueue.push([kind,title,note]);if(!toastBusy)nextToast()
 }
+// Anything past the sandbags matters more than a pop-up.
+const danger=()=>!overlay&&game.mode==='fight'&&game.enemies.some(z=>z.hp>0&&z.x<game.line-30*game.scale);
 function nextToast(){
+  if(toastQueue.length&&danger()){toastBusy=true;setTimeout(nextToast,300);return}
   const item=toastQueue.shift();toastBusy=!!item;if(!item)return;
   const el=document.createElement('div');el.className='toast';
   el.innerHTML=icon('trophy')+'<div><small>'+item[0]+'</small><b>'+item[1]+'</b></div><em>'+item[2]+'</em>';
@@ -5653,7 +5673,7 @@ function recordsHTML(){
 
 // ---------- menu.js ----------
 // The main menu, the settings screen and the living title picture behind them.
-const version='0.15.0';
+const version='0.16.0';
 let askReset=false;
 function menuHTML(){
   const g=game,live=g.mode!=='ready'||g.done||g.continues,free=freeTokens(),rank=rankFor(career.lifetime);
@@ -6160,7 +6180,7 @@ function eventFX(kind,d){
       if(setsOn.has('duck')&&once('quack',120)){fx(620,380,.075,.09,'sawtooth');fx(520,310,.06,.1,'sawtooth',.07)}
       break;
     case 'impact':
-      hitEffect(game,d);if(!d.first&&!d.kill)break;
+      hitEffect(game,d);firsts(d);if(!d.first&&!d.kill)break;
       fx(900,180,.2,.115,'noise');if(d.shield||d.plate)fx(1900,900,.07,.09,'square');else if(d.helmet)fx(1310,348,.13,.26);else if(d.head)fx(790,366,.1,.12);break;
     case 'cash':pop(d.x,d.y,'+'+CASH(d.n),'#c3ff56',30);if(once('cash',45))fx(1180,1670,.055,.12,'sine',.045);break;
     case 'loading':fx(900,100,.18,.135,'noise');if(game.outfit.body==='duck')quack(.12);if(game.outfit.body==='trench')for(let i=0;i<3;i++)quack(.1+i*.11,.8+i*.15);if(game.outfit.body==='box'){relabel();fx(1700,500,.16,.1,'noise',.2)}if(game.outfit.body==='vend'){dropCrisps(game);fx(260,120,.16,.12,'square',.15);fx(900,500,.1,.1,'noise',.22)}break;
@@ -6311,7 +6331,7 @@ function hud(){
   if(gun!==activeGun||gun.charged&&once('sheen',70)||liveSkins[gun.paint]&&once('live',900)){
     activeGun=gun;gunArt($('weaponArt'),gun);$('load').classList.toggle('charged',!!gun.charged);
   }
-  mendPrompt();$('panic').hidden=!g.boons.button||g.mode!=='fight';
+  stage.classList.toggle('danger',danger());mendPrompt();$('panic').hidden=!g.boons.button||g.mode!=='fight';
   put('round',g.wave);put('start','Start wave '+g.wave);put('count',g.waveKills+' / '+g.total);put('balance',CASH(g.cash));
   const percent=(100*g.waveKills/g.total).toFixed(2)+'%';
   if($('progress').dataset.p!==percent){$('progress').dataset.p=percent;$('progress').style.width=percent}
@@ -6324,10 +6344,24 @@ function hud(){
 }
 // Shown beside a damaged section. On a keyboard it floats over the player, on a phone it is a button to hold.
 let mendShown='';
+// The first headshot and the first headshot kill a new player ever lands. Once each, and quick.
+const firstsSeen=new Set();
+function firsts(d){
+  if(!d.head||stat('headkills')>3)return;
+  const S=game.scale,what=d.kill?'kill':'head';if(firstsSeen.has(what)||stat('first.'+what))return;
+  firstsSeen.add(what);tracker.add('first.'+what);const {hx,hy,s}=game.pose(d.z);
+  // Its own words, not on top of the usual ones
+  for(let i=words.length-1;i>=0;i--)if(/^HEADSHOT|^\d+$/.test(words[i].str))words.splice(i,1);
+  if(!d.kill)return pop(hx,hy-64*s,'HEADSHOT! 2.5× DAMAGE','#ffd257',30,1.7);
+  firstsSeen.add('head');ring(hx,hy,120*S,'#ffd257',.5,12);ring(hx,hy,70*S,'#fff7da',.35,7);burst(hx,hy,30,['#ffd257','#fff7da','#b5f252','#ff8a3a'],360);
+  pop(hx,hy-104*s,'HEADSHOT KILL!','#ffd257',42,1.8);pop(hx,hy-66*s,'Combo +1, cash +5%','#b5f252',25,2.2);
+  [659,880,1319].forEach((f,i)=>fx(f,f*1.01,.09,.24,'triangle',i*.07));$('streak').classList.add('first');setTimeout(()=>$('streak').classList.remove('first'),900)
+}
 function mendPrompt(){
   const lane=overlay?-1:game.mendable(),el=$('mend'),busy=lane>=0&&game.mending>=0;
-  const now=lane<0?'':(busy?'b':'a')+(touch?'t':'k');
-  if(now!==mendShown){mendShown=now;el.hidden=!now;if(now)el.innerHTML=(touch?'':'<kbd>F</kbd>')+'<span>'+(busy?'Repairing':touch?'Hold to repair':'Hold to repair')+'</span>';el.className=busy?'busy':''}
+  const left=lane<0?0:game.wallMax-game.wall[lane],price=lane<0?0:Math.max(1,Math.ceil(game.repairCost(lane)/2));
+  const now=lane<0?'':(busy?'b':'a')+(touch?'t':'k')+price;
+  if(now!==mendShown){mendShown=now;el.hidden=!now;if(now)el.innerHTML=(touch?'':'<kbd>F</kbd>')+'<span>'+(busy?'Repairing':'Hold to repair')+'<small>'+CASH(price)+' · +'+left+' HP</small></span>';el.className=busy?'busy':''}
   if(now&&!touch){el.style.left=game.player.x+'rem';el.style.top=Math.max(150,game.player.y-146*game.scale)+'rem'}else el.style.left=el.style.top=''
 }
 function updateAudio(){
@@ -6353,9 +6387,9 @@ function modIcon(key){
   const drawing=common[key]||newModIcons[key]||'<path fill="#ffbf42" d="M29 3 36 19 54 22 41 35 44 52 29 44 13 52 16 35 3 22 21 19Z"/><path d="m29 17-6 13h6l-2 10 9-14h-7z" fill="#344257"/>';
   return '<svg aria-hidden="true" viewBox="0 0 58 58" stroke="#0b1424" stroke-width="3.2" stroke-linejoin="round" stroke-linecap="round" fill="none">'+drawing+'</svg>'
 }
-const gunNotes={3:'Rounds punch through every zombie they kill.',6:'Rounds punch through every zombie they kill.',9:'A blast counts as one shot. Best up close.',10:'A blast counts as one shot. Best up close.',11:'Bolts go through everyone in the way, dead or not.',
+const gunNotes={0:'Stand still for a moment and the next shot goes exactly where you point.',3:'Rounds punch through every zombie they kill.',6:'Rounds punch through every zombie they kill.',9:'A blast counts as one shot. Best up close.',10:'A blast counts as one shot. Best up close.',11:'Bolts go through everyone in the way, dead or not.',
   12:'Blast kills never break your combo.',13:'Lightning jumps on from the zombie you hit.',14:'Ducks explode on contact. Blast kills never break your combo.',
-  15:'Two barrels, one blast each. Get close.',16:'Slow, steady and pays well.',
+  15:'Two barrels, one blast each. Get close.',16:'Slow, steady and pays well. The slick lever lets a kill carry on into the next zombie.',
   18:'Aim for heads. Each one in a row makes your fingers faster.',19:'Hold to toast, let go to serve. Golden goes through everyone, burnt explodes.',20:'Fires your own cash. Headshot kills pay it back, and then some.',21:'Every fifth one leaves a peel. Peels stay when you change gun.',22:'Knocks them back down the lane, into whoever is behind.'};
 const gunReady=g=>!g.secret||game.ammo[g.id]!==undefined||!!stat('feat.'+g.secret);
 let secretShelf=false;
@@ -6366,7 +6400,23 @@ function gunCard(id){
     return '<div class="card mystery"><header><h3>???</h3><span>Secret weapon</span></header><div class="unknown">?</div><p>'+f.clue+'</p></div>'
   }
   const label=active?'Upgrade':owns?'Equip':CASH(gun.cost);
-  return '<div class="card '+(active?'equipped':'')+(gun.charged?' charged':'')+'"><header><h3>'+gun.name+'</h3><span>'+(gun.charged?'Charged':active?'Equipped':gun.type)+'</span></header><main><canvas data-gun="'+id+'"></canvas>'+button(label,active?'mods':'gun'+id,'act '+(owns?'green':'gold'),!owns&&g.cash<gun.cost)+'</main><div class="stats"><span>DMG <b>'+(gun.pellets?gun.pellets+'×':'')+Number(gun.dmg.toFixed(1))+'</b></span><span>'+(gun.money?'Shot <b>'+CASH(g.fee):'Mag <b>'+gun.mag)+'</b></span><span><b>'+Number(gun.rate.toFixed(2))+'</b>/s</span><span>Cash <b>×'+gun.pay+'</b></span></div></div>'
+  return '<div class="card '+(active?'equipped':'')+(gun.charged?' charged':'')+'"><header><h3>'+gun.name+'</h3><span>'+(gun.charged?'Charged':gun.mods.length?gun.mods.length+' of 6 fitted':active?'Equipped':gun.type)+'</span></header><main><canvas data-gun="'+id+'"></canvas>'+button(label,active?'mods':'gun'+id,'act '+(owns?'green':'gold'),!owns&&g.cash<gun.cost)+'</main><div class="stats"><span>DMG <b>'+(gun.pellets?gun.pellets+'×':'')+Number(gun.dmg.toFixed(1))+'</b></span><span>'+(gun.money?'Shot <b>'+CASH(g.fee):'Mag <b>'+gun.mag)+'</b></span><span><b>'+Number(gun.rate.toFixed(2))+'</b>/s</span><span>Cash <b>×'+gun.pay+'</b></span></div></div>'
+}
+// Before and after for one upgrade, worked out from the real gun rather than written by hand.
+const sustained=g=>g.dmg*(g.pellets||1)*(g.splash?1.3:1)*g.mag/(g.mag/g.rate+g.reload);
+function upgradeEffect(gun,key){
+  const next=game.configure(gun.id,[...gun.mods,key]),num=n=>String(Number(n.toFixed(n<10?2:1))),out=[],line=(name,a,b)=>{if(a!==b)out.push(name+' <b>'+a+' → '+b+'</b>')};
+  const by=gun.pellets?gun.pellets+'×':'';
+  line('Damage',by+num(gun.dmg),by+num(next.dmg));line('Fire rate',num(gun.rate)+'/s',num(next.rate)+'/s');line('Magazine',gun.mag,next.mag);
+  line('Reload',num(gun.reload)+'s',num(next.reload)+'s');line('Spread',num(gun.rest)+'°',num(next.rest)+'°');
+  if(gun.pellets)line('Pellets',num(gun.cone)+'°',num(next.cone)+'°');if(gun.splash!==next.splash)line('Blast',Math.round(gun.splash),Math.round(next.splash));line('Jumps',gun.jumps,next.jumps);
+  if(!gun.pellets&&!gun.splash&&gun.dmg!==next.dmg){const shots=g=>Math.ceil(kinds[0].hp/g.dmg-1e-9);if(shots(gun)!==shots(next))out.push('Body shots per Walker <b>'+shots(gun)+' → '+shots(next)+'</b>')}
+  return out.slice(0,3).join('<i> · </i>')
+}
+// The one that adds the most damage over time for its price
+function bestValue(gun){
+  const left=optionsFor(gun.id).filter(m=>!gun.mods.includes(m.key)).map(m=>[m.key,(sustained(game.configure(gun.id,[...gun.mods,m.key]))/sustained(gun)-1)/m.cost]).filter(m=>m[1]>0).sort((a,b)=>b[1]-a[1]);
+  return left.length>1&&!gun.money?left[0][0]:''
 }
 function upgradeHTML(gun){
   const base=buildGun(gun.id),standing=g=>g.braced?.6:1;
@@ -6377,14 +6427,14 @@ function upgradeHTML(gun){
     gun.money?['Cost per shot',()=>CASH(game.fee)]:['Magazine',g=>g.mag],['Reload',g=>num(g.reload)+'s'],['Kill cash',g=>'×'+g.pay],
     ['Standing spread',range],gun.pellets?['Pellet spread',g=>num(g.cone)+'°']:gun.splash?['Blast size',g=>Math.round(g.splash)]:gun.jumps?['Lightning jumps',g=>g.jumps]:['Aim line',g=>Math.round(g.guide/1440*100)+'% of field']
   ];
-  const mods=optionsFor(gun.id);
+  const mods=optionsFor(gun.id),pick=bestValue(gun);
   const art='<div class="gunSummary'+(gun.charged?' charged':'')+'"><span class="fitted">'+(gun.charged?'Grave charged · '+gunNames[gun.id]:'Equipped')+'</span><h2>'+gun.name+'</h2><div class="blueprint"><canvas data-gun="'+gun.id+'"></canvas></div>';
   const values=rows.map(([title,read])=>'<div><span>'+title+'</span><b class="'+(read(base)!==read(gun)?'better':'')+'">'+read(gun)+'</b></div>').join('');
   const items=mods.map(({key,name,description,cost:list},i)=>{
-    const cost=game.price(list),owned=gun.mods.includes(key);
-    return '<div class="modRow '+(owned?'installed':i===5?'special':'')+'">'+modIcon(key)+'<div><h3>'+name+'</h3><span>'+description+'</span></div>'+button(owned?'Fitted':CASH(cost),'mod-'+key,'act gold',owned||game.cash<cost)+'</div>'
+    const cost=game.price(list),owned=gun.mods.includes(key),change=owned?'':upgradeEffect(gun,key);
+    return '<div class="modRow '+(owned?'installed':i===5?'special':'')+'">'+modIcon(key)+'<div><h3>'+name+(key===pick?'<small>Best value</small>':'')+'</h3><span>'+description+'</span>'+(change?'<span class="change">'+change+'</span>':'')+'</div>'+button(owned?'Fitted':CASH(cost),'mod-'+key,'act gold',owned||game.cash<cost)+'</div>'
   }).join('');
-  return '<div class="workshop">'+art+'<div class="modStats">'+values+'</div><div class="modNote">'+(gun.charged?'Double damage and half as many rounds again, until the run ends.':gunNotes[gun.id]||'Upgrades stay with this weapon for the run.')+'</div></div><div class="choices">'+items+'</div></div>'
+  return '<div class="workshop">'+art+'<div class="modStats">'+values+'</div><div class="modNote">'+(gun.charged?'Double damage and half as many rounds again, until the run ends.':gun.mods.length<6&&stat('tip.mods')<4?'A fully upgraded gun can beat one that costs far more. Try improving a favourite.':gunNotes[gun.id]||'Upgrades stay with this weapon for the run.')+'</div></div><div class="choices">'+items+'</div></div>'
 }
 function shopHTML(){
   let g=game;
@@ -6407,11 +6457,11 @@ function renderPanel(){
   if(overlay==='menu')html=menuHTML();
   if(overlay==='settings')html=settingsHTML();
   if(overlay==='pause')html=closeButton+splash+'<h1 id="panelTitle">Paused</h1><p>Wave '+g.wave+' · '+CASH(g.cash)+' · Combo ×'+g.combo+'</p><div class="stack">'+button('Resume','close','green')+'<div class="two">'+button(icon('trophy')+' Records','records','blue')+button('Settings','settings')+'</div><div class="two">'+button('How to play','help')+button('Main menu','home')+'</div>'+button('End run','restart','padOption')+'</div>';
-  if(overlay==='help')html=closeButton+splash+'<h1 id="panelTitle">How to play</h1><div class="helptext"><p><b>Hold the line.</b> Stop every zombie before it reaches the left edge. Buy repairs, guns and upgrades in the shop, or stand behind a damaged section and '+(touch?'hold the repair button':'hold F')+' to patch it up yourself for half the price.</p><p><b>Aim high.</b> Headshots do 2.5× damage. Each headshot kill adds 1 to your combo and 5% to your cash, with no limit. A shot that misses completely, or a kill that isn\'t a headshot, resets it.</p><p><b>Pick your gun.</b> Pistols pay the most per kill, big guns the least. Huntsman and M700 rounds punch through every zombie they kill.</p><p><b>Know your enemy.</b> Leg shots slow them down. Shoot Bloaters near a crowd. Every fifth wave is a boss. Beat it and pick one of three rewards.</p><p><b>Save something for later.</b> Power-ups from the shop stay with you between runs.</p><p><b>Fire in bursts.</b> Moving and rapid fire widen your aim. Pause between shots to steady it.</p>'+(touch?
+  if(overlay==='help')html=closeButton+splash+'<h1 id="panelTitle">How to play</h1><div class="helptext"><p><b>Hold the line.</b> Stop every zombie before it reaches the left edge. Buy repairs, guns and upgrades in the shop, or stand behind a damaged section and '+(touch?'hold the repair button':'hold F')+' to patch it up yourself for half the price.</p><p><b>Aim high.</b> Headshots do 2.5× damage. Each headshot kill adds 1 to your combo and 5% to your cash, with no limit. A shot that misses completely, or a kill that isn\'t a headshot, resets it.</p><p><b>Pick your gun.</b> Pistols pay the most per kill, big guns the least. Stand still for a moment and the Pistol\'s next shot is dead straight. Upgrading a gun often beats buying the next one.</p><p><b>Know your enemy.</b> Leg shots slow them down. Shoot Bloaters near a crowd. Every fifth wave is a boss. Beat it and pick one of three rewards.</p><p><b>Save something for later.</b> Power-ups from the shop stay with you between runs.</p><p><b>Fire in bursts.</b> Moving and rapid fire widen your aim. Pause between shots to steady it.</p>'+(touch?
       '<p><b>Left thumb moves.</b> Touch anywhere on the left half and slide. <b>Right thumb shoots.</b> Tap, hold or drag over your targets. Tap your weapon to reload, or a power-up to use it.</p>':
       '<div class="keys"><span><kbd>Arrows / WASD</kbd>Move</span><span><kbd>Mouse</kbd>Aim &amp; fire</span><span><kbd>R</kbd>Reload</span><span><kbd>B</kbd>Shop</span><span><kbd>Wheel / 1–9</kbd>Switch gun</span><span><kbd>F</kbd>Repair</span><span><kbd>E</kbd>Use power-up</span><span><kbd>Q</kbd>Next power-up</span><span><kbd>Esc</kbd>Pause</span></div>')+'</div><div class="row">'+button('Got it','close','green')+'</div>';
   if(overlay==='restart')html=splash+'<h1 id="panelTitle">End this run?</h1><p>Collect '+bits(payout(g).total)+' Brain Bits now. Your cash, weapons and barricade will reset. All Customisation purchases stay.</p><div class="row">'+button('Cancel','close')+button('End &amp; bank','bank','pink')+'</div>';
-  if(overlay==='clear')html=splash+'<h1 id="panelTitle">Wave '+g.wave+' <em>cleared!</em></h1>'+stats([['Kills',g.waveKills],['Earned',CASH(g.waveMoney)],['Combo','×'+g.combo],['Score',fmt(g.score)]])+'<p>'+(g.damage?g.wall.filter(n=>n<g.wallMax).length+' of 7 sections damaged.':'All seven sections are intact.')+(g.interest?' Your piggy bank added <b>'+CASH(g.interest)+'</b>.':'')+' You have <b>'+CASH(g.cash)+'</b>.</p>'+reportLine()+aheadLine()+'<div class="row">'+button('$ Shop','shop','gold')+button('Main menu','home')+button('Start wave '+(g.wave+1),'start','green')+'</div><button class="padOption bank" data-op="restart">End run &amp; bank '+bits(payout(g).total)+'</button>';
+  if(overlay==='clear')html=splash+'<h1 id="panelTitle">Wave '+g.wave+' <em>cleared!</em></h1>'+stats([['Kills',g.waveKills],['Earned',CASH(g.waveMoney)],['Combo','×'+g.combo],['Score',fmt(g.score)]])+'<p>'+(g.damage?g.wall.filter(n=>n<g.wallMax).length+' of 7 sections damaged.':'All seven sections are intact.')+(g.bonus?' Early wave bonus: <b>+'+CASH(g.bonus)+'</b>.':'')+(g.interest?' Your piggy bank added <b>'+CASH(g.interest)+'</b>.':'')+' You have <b>'+CASH(g.cash)+'</b>.</p>'+reportLine()+aheadLine()+'<div class="row">'+button('$ Shop','shop','gold')+button('Main menu','home')+button('Start wave '+(g.wave+1),'start','green')+'</div><button class="padOption bank" data-op="restart">End run &amp; bank '+bits(payout(g).total)+'</button>';
   if(overlay==='over')html=overHTML(g);
   if(overlay==='summary')html=summaryHTML(g);
   if(overlay==='records')html=recordsHTML();
@@ -6506,6 +6556,7 @@ panel.addEventListener('click',e=>{
     retired=overlay==='restart';game.mode='over';bankRun();setOverlay('summary');calmClicks(350);return
   }
   if(op==='again')return reset(true);
+  if(op==='mods'&&stat('tip.mods')<4)tracker.add('tip.mods');
   if(['restart','pause','shop'].includes(op))return setOverlay(op);
   if(op==='guns'||op==='wall'||op==='mods'||op==='kit')tab=op;
   else if(op==='shelf')secretShelf=!secretShelf;
