@@ -22,7 +22,7 @@
 <meta property="og:url" content="https://www.andrewjames11.co.uk/corpse-control/">
 <meta property="og:image" content="https://www.andrewjames11.co.uk/corpse-control/share.jpg">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="stylesheet" href="game.css?v=05bee1dc">
+<link rel="stylesheet" href="game.css?v=975776de">
 </head>
 <body>
 <svg id="icons" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -63,6 +63,12 @@
  <symbol id="bullets" viewBox="0 0 42 36"><g fill="#ffcb4b" stroke="#171826" stroke-width="1" transform="skewX(-11) translate(6 1)"><path id="cartridge" d="M0 29H9V33H0ZM0 27V11L1 9Q1 5 4.5 1Q8 5 8 9L9 11V27Z"/><use href="#cartridge" x="11"/><use href="#cartridge" x="22"/></g></symbol>
  <symbol id="bolt" viewBox="0 0 60 56"><g stroke="#20162d" stroke-width="4" stroke-linejoin="round"><path d="M30 3L52 24H40V36H20V24H8Z" fill="#fff3a8"/><path d="M20 40H40V46H20ZM20 49H40V54H20Z" fill="#ffcf45"/></g></symbol>
  <symbol id="trophy" viewBox="0 0 60 56"><g stroke="#20162d" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"><path d="M15 9H4Q3 27 18 27M45 9H56Q57 27 42 27" fill="none" stroke-width="10"/><path d="M15 9H4Q3 27 18 27M45 9H56Q57 27 42 27" fill="none" stroke="#ffbf3a" stroke-width="4"/><path d="M14 4H46Q47 32 30 34Q13 32 14 4Z" fill="#ffcf45"/><path d="M26 33H34V43H26Z" fill="#e79a27"/><path d="M17 43H43V52H17Z" fill="#8a5130"/></g><path d="M19 8H26Q25 22 29 29Q18 25 19 8Z" fill="#fff2a4"/></symbol>
+ <symbol id="rise" viewBox="0 0 60 56"><g stroke="#20162d" stroke-width="4" stroke-linejoin="round"><path fill="#b98cff" d="M30 3L54 28H41V38H19V28H6Z"/><path fill="#8f5fe0" d="M19 43H41V52H19Z"/><path fill="none" stroke="#e2cfff" d="M29 10L17 22.500" stroke-linecap="round"/></g></symbol>
+ <symbol id="go" viewBox="0 0 36 40"><path d="M5 4Q5 1 8 2.500L33 17.500Q36 20 33 22.500L8 37.500Q5 39 5 36Z" fill="currentColor"/></symbol>
+ <symbol id="back" viewBox="0 0 40 36"><path d="M17 4L4 18L17 32V23H36V13H17Z" fill="currentColor"/></symbol>
+ <symbol id="shirt" viewBox="0 0 64 60"><g stroke="#20162d" stroke-width="4" stroke-linejoin="round"><path fill="#ff7fb0" d="M22 5Q32 13 42 5L60 15L53 30L46 27V55H18V27L11 30L4 15Z"/><path fill="none" stroke="#ffc4dc" d="M12 17L17 14.500" stroke-linecap="round"/></g></symbol>
+ <symbol id="modes" viewBox="0 0 54 50"><g stroke="#0b1424" stroke-width="3.4" stroke-linejoin="round"><path fill="#ff9a42" d="M31 10L49 13L44 42L27 39Z"/><path fill="#4fd8c4" d="M5 13L23 10L27 39L10 42Z"/><path fill="#9ee53c" d="M16 5H38V41H16Z"/><path fill="#0b1424" stroke="none" d="M22 15L34 23L22 31Z"/></g></symbol><symbol id="cog" viewBox="0 0 48 48"><path fill="currentColor" fill-rule="evenodd" d="M20 3H28L29.500 9.500L34 11.400L39.700 8L45 14L41 19.500L42 24L47 27V33L40.500 34.500L38.500 39L41 44L35 48L30 44H25L21 48L14 45.500L14.500 39L11 35.500L4.500 36L2 29L7.500 25.500V20.500L3 16.500L6.500 10L13 11.500L17 9.500ZM24 17A8 8 0 1 0 24.010 33A8 8 0 0 0 24 17Z" transform="translate(0 -1.500)"/></symbol>
+ <symbol id="manual" viewBox="0 0 64 50"><g stroke="#20162d" stroke-width="4" stroke-linejoin="round"><path fill="#f3e9cf" d="M32 10Q20 2 4 6V41Q20 37 32 45Q44 37 60 41V6Q44 2 32 10Z"/><path fill="none" d="M32 10V45"/><path fill="none" stroke="#a8956a" stroke-width="3" stroke-linecap="round" d="M11 16Q18 14.500 25 18M11 25Q18 23.500 25 27M39 18Q46 14.500 53 16M39 27Q46 23.500 53 25"/></g></symbol>
  <symbol id="exit" viewBox="0 0 36 36"><path d="M7 7L29 29M7 29L29 7" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round"/></symbol>
 </defs>
 </svg>
@@ -87,7 +93,7 @@
     </nav>
     <button id="load" aria-label="Reload" title="Reload (R)">
       <canvas id="weaponArt" aria-hidden="true"></canvas>
-      <span class="details"><span id="weapon">Pistol</span><span class="ammunition"><svg><use href="#bullets"/></svg><b id="ammo">12</b><span id="capacity">/ 12</span></span></span>
+      <span class="details"><span id="weapon">Pistol</span><span class="ammunition"><svg><use href="#bullets"/></svg><b id="ammo">12</b><span id="capacity">/ 12</span><i id="ammoBack" aria-hidden="true">+1</i></span></span>
       <kbd>R</kbd>
     </button>
     <div id="streak">
@@ -116,5 +122,5 @@
   <div id="toasts" role="status" aria-live="polite"></div>
   <div id="shade" hidden><section id="panel" role="dialog" aria-modal="true" aria-labelledby="panelTitle"></section></div>
 </main>
-<script data-cfasync="false" src="game.js?v=05bee1dc"></script>
+<script data-cfasync="false" src="game.js?v=975776de"></script>
 </body></html>

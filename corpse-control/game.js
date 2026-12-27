@@ -120,7 +120,7 @@ function optionsFor(id){
 const noBuff={dmg:0,head:0,rate:0,reload:0,mag:0,spread:0,bloom:0,cash:0,wall:0,repair:0,move:0,boss:0,
   shop:0,slow:0,steady:0,guard:0,bounty:0,mend:0,nine:0};
 // Perks bought with Bits. Three levels each, and these are totals, not extras.
-const perkSteps={patch:[.15,.22,.30],gloves:[.10,.15,.20],rounds:[.15,.25,.35],opener:[.25,.50,.75],danger:[.05,.10,.15],game:[.10,.20,.30],tricky:[.05,.10,.15],monocle:[.15,.25,.35],focus:[.12,.18,.25],
+const perkSteps={patch:[.15,.22,.30],gloves:[.10,.15,.20],rounds:[.15,.25,.35],opener:[.25,.50,.75],danger:[.05,.10,.15],game:[.10,.20,.30],tricky:[.05,.10,.15],monocle:[.15,.25,.35],focus:[.12,.18,.25],chamber:[.25,.35,.50],
   belt:[.20,.35,.50],insure:[1,2,3],panic:[1,2,3],stubborn:[1,2,3],piggy:[.02,.03,.04],pocket:[.04,.07,.10],second:[1,2,3]};
 const perkLevel=(owned,key)=>!owned.includes('perk.'+key)?0:owned.includes('perk.'+key+'3')?3:owned.includes('perk.'+key+'2')?2:1;
 const perkAt=(owned,key,from=key)=>perkSteps[key][perkLevel(owned,from)-1]||0;
@@ -735,11 +735,11 @@ class Run {
     this.bloom=Math.min(g.peak-g.rest,this.bloom+g.kick);this.settleDelay=.14;
     // Pellets share a shell, so a blast is one shot: one hit, one miss, one say in the combo.
     const n=g.pellets||1,shell=n>1?{left:n,hit:false,head:false,kills:0,heads:new Set(),x:barrel.x,y:barrel.y,dx:Math.cos(direction),dy:Math.sin(direction)}:null;
-    const peel=!!g.peel&&++this.peelCount%g.peel===0,dmg=g.dmg*(g.money?hpScale(this.wave)**.8:1)*(g.toast&&done===1?g.golden:1)*(1+opener);
+    const pull={back:false},peel=!!g.peel&&++this.peelCount%g.peel===0,dmg=g.dmg*(g.money?hpScale(this.wave)**.8:1)*(g.toast&&done===1?g.golden:1)*(1+opener);
     this.emit('shot',{x:barrel.mx,y:barrel.my,a:direction,g,hand:this.lastHand,done:g.toast?done:0,hot:opener>0});
     for(let i=0;i<n;i++){
       const way=direction+(shell?((i+.5)/n*2-1)*g.cone*Math.PI/180*(.8+Math.random()*.4):0);
-      const b={x:barrel.x,y:barrel.y,dx:Math.cos(a),dy:Math.sin(a),speed:g.speed,dmg,life:0,color:opener?'#ff7a2b':g.color,id:g.id,result:null,shell,hot:opener>0,
+      const b={x:barrel.x,y:barrel.y,dx:Math.cos(a),dy:Math.sin(a),speed:g.speed,dmg,life:0,pull,color:opener?'#ff7a2b':g.color,id:g.id,result:null,shell,hot:opener>0,
         last:!this.ammo[g.id]&&g.mag>1,pierce:g.pierce,ap:g.ap,pass:g.pass||g.toast&&done===1?new Set():null,through:0,past:0,charged:g.charged,splash:g.toast&&done===2?125:g.splash,splashDmg:g.toast&&done===2?.8:g.splashDmg,jumps:g.jumps,done,peel,punch:g.punch,limp:g.limp,
         spun:this.time<this.spunUntil&&(g.id===3||g.id===6)&&!g.mods.includes('scope')};
       this.bullets.push(b);
@@ -934,7 +934,7 @@ class Run {
     else if(b.pass){b.pass.add(z);b.past++;if(kill)b.through++}
     else b.result=data;
     this.emit('impact',data);
-    if(kill)this.award(z,{head:credit,zone,id:b.id,last:b.last,spun:b.spun,through,safe});
+    if(kill)this.award(z,{head:credit,zone,id:b.id,last:b.last,spun:b.spun,through,safe,pull:b.pull});
     if(b.peel&&!z.k.boss){b.peel=false;this.peels.push({lane:z.lane,x:z.x,t:0,by:z});if(this.peels.length>7)this.peels.shift()}
     if(b.punch&&!kill&&!z.k.boss&&!shield&&!z.dig)this.shove(z,b);
     if(b.splash&&!b.burst){b.burst=true;this.boom(b.x,b.y,{r:b.splash*this.scale,dmg:b.dmg*b.splashDmg,id:b.id,by:'splash',skip:z})}
@@ -998,7 +998,18 @@ class Run {
   }
   // A headshot kill adds one. Any other kill resets it, unless the same shot had already gone
   // through or hit another zombie. Splash kills leave it alone.
+  // One in the Chamber: puts a round back in the magazine, never past full. A gun that holds one
+  // or two is already reloading by the time it lands, so there the round cuts the reload short.
+  putBack(id){
+    const g=this.arsenal[id];if(!g||g.money||this.ammo[id]===undefined||this.active.ammo)return false;
+    if(this.gun.id===id&&this.reload){if(g.mag>2||!this.dry)return false;this.reload=0;this.dry=false;this.ammo[id]=1;return true}
+    if(this.ammo[id]>=g.mag)return false;this.ammo[id]++;return true
+  }
   award(z,how){
+    if(how.head&&!how.blast&&how.pull&&!how.pull.back){
+      const back=perkAt(this.permanent,'chamber');
+      if(back&&Math.random()<back&&this.putBack(how.id)){how.pull.back=true;this.returned=(this.returned||0)+1;this.emit('returned',{id:how.id})}
+    }
     if(!how.blast){
       if(how.head){this.combo++;this.headkills++;this.best=Math.max(this.combo-this.gift,this.best);this.spark(how.id);if(this.buff.mend)this.pat()}else if(!how.through&&!how.safe&&z.dig?.s!=='mound'){if(this.guard)this.emit('guarded',{what:'body'});else this.breakCombo()}
     }
@@ -2400,7 +2411,7 @@ function playerArt(g){
         path('M2 4L14 3Q20 1 21 5L24 6Q26 13 20 16L2 16Z',far?skin[1]:skin[0],INK,3.1);
         flat('M4 11L21 12L20 15H4Z',skin[1]);
         if(!suit&&!['bare','vest','plain'].includes(o.top))sleeve(()=>rect(0,2,7,15,cloth[1],INK,2.1,1.6));
-        if(!far||o.arms!=='parrot')local(-10,5,1,0,()=>armwear(o.arms,aim+turn+.48*load))
+        if(!far||o.arms!=='parrot')local(-10,5,1,0,()=>withDye(o,'arms',()=>armwear(o.arms,aim+turn+.48*load)))
       })
     };
     // With a gun in each hand, the far arm belongs behind the body and the head
@@ -2408,14 +2419,14 @@ function playerArt(g){
     if(suit)local(0,bob*.5,1,0,()=>suit.body(o,g.time,aim));else withDye(o,'top',()=>torso(o,cloth,skin,bob));
     ride?.over?.(t,p.walk);
     if(suit&&!suit.neck);
-    else if(o.chest==='scarf'){
+    else withDye(o,'chest',()=>{if(o.chest==='scarf'){
       local(-14,-62+bob,1,Math.sin(g.time*4)*.07,()=>{
         path('M5 0Q-4 -1 -17 6L-33 4L-27 12L-34 16Q-13 21 5 7Z','#f35228',INK,3);
         flat('M-29 15Q-18 17 0 4L-13 16Z','#c32d25')
       });
       path('M-16 -58L12 -64L18 -51L6 -43L-15 -51Z','#ff6a2e',INK,3);
       line('M-12 -56L6 -51','#ffbe48',3.6);
-    }else neckwear(o.chest,bob);
+    }else neckwear(o.chest,bob)});
     // Head
     local(0,-86+(suit&&!suit.neck?bob*.5:bob),1,['vend','sack','box'].includes(o.body)?0:aim*.22,()=>{
       if(suit)return suit.head(o,aim);
@@ -2434,7 +2445,7 @@ function playerArt(g){
       // A relaxed pose leaves the front of the jacket visible in the fitting room.
       const [turn,long]=g.reach||[1.85,21];
       local(g.reach?-5:-13,-52+bob,1,turn,()=>{
-        rect(1,-6,long,13,skin[0],INK,3,5);sleeve(()=>{rect(-5,-9,17,18,cloth[0],INK,3,6);line('M-1 4L6 4',cloth[2],2.3)});armwear(o.arms,1.85)
+        rect(1,-6,long,13,skin[0],INK,3,5);sleeve(()=>{rect(-5,-9,17,18,cloth[0],INK,3,6);line('M-1 4L6 4',cloth[2],2.3)});withDye(o,'arms',()=>armwear(o.arms,1.85))
       });
       return
     }
@@ -4989,7 +5000,7 @@ function safeLook(raw){
   for(const s of worn)if(typeof raw[s]==='string'&&catalog[s].some(i=>i.key===raw[s]))o[s]=raw[s];
   if(raw.dyes&&typeof raw.dyes==='object')for(const s of Object.keys(dyeable)){
     const d=raw.dyes[s];if(!Array.isArray(d))continue;
-    const col=dyeColours.some(i=>i.key===d[0])?d[0]:'',pat=dyePatterns.some(i=>i.key===d[1])?d[1]:'';if(col||pat)o.dyes[s]=[col,pat]
+    const col=okDye(d[0])?d[0]:'',pat=dyePatterns.some(i=>i.key===d[1])?d[1]:'';if(col||pat)o.dyes[s]=[col,pat]
   }
   return o
 }
@@ -5000,10 +5011,10 @@ const myLook=seat=>untouched()?plainLook(starters[seat%4][1]):structuredClone(ca
 const lookRows=[['survivor','Survivor'],['skin','Skin'],['style','Hair'],['hair','Hair colour'],['beard','Beard'],['hat','Hat'],['eyes','Glasses'],['top','Top'],['top*','Top colour'],['legs','Bottoms'],['legs*','Bottoms colour'],['shoes','Shoes'],['shoes*','Shoe colour']];
 let lookWas=null,typedName=null;
 const lookChoices=slot=>catalog[slot].filter(i=>owns(career,slot,i)&&!(slot==='beard'&&i.key==='shave'&&career.outfit.survivor==='lottie'));
-const rowName=slot=>slot.endsWith('*')?(dyeColours.find(i=>i.key===career.outfit.dyes?.[slot.slice(0,-1)]?.[0])?.name||'Original'):pieceName(slot,catalog[slot].find(i=>i.key===career.outfit[slot]));
+const rowName=slot=>slot.endsWith('*')?(dyeColours.find(i=>i.key===career.outfit.dyes?.[slot.slice(0,-1)]?.[0])?.name||(career.outfit.dyes?.[slot.slice(0,-1)]?.[0]?'Your own':'Original')):pieceName(slot,catalog[slot].find(i=>i.key===career.outfit[slot]));
 function wearLook(change,keep=true){
   syncCareer();if(keep)lookWas=structuredClone(untouched()?myLook(coop?.seat||0):career.outfit);
-  change(career.outfit);career.picked=true;persist()
+  change(career.outfit);keepDyes(career);career.picked=true;persist()
 }
 function stepLook(slot,by){
   const seat=coop?.seat||0,start=myLook(seat);
@@ -5085,7 +5096,8 @@ const perks=[
   ['gloves','Tactical Gloves',10000,'Reload every gun # faster.',0],
   ['rounds','Hot Powder',11000,'Bullets fly # faster. First shot after a full reload: +@ damage.',0],
   ['monocle','Terminator Monocle',14000,'# longer aim line, and @ less spread.',0],
-  ['game','Big Game Licence',16000,'+# damage to bosses, and +@ to zombies with a trick of their own.',0],
+  ['game','Big Game Licence',16000,'+# damage to bosses, and +@ to special zombies.',0],
+  ['chamber','One in the Chamber',15000,'Headshot kills have a # chance to put the bullet back.',0],
   // Money
   ['pocket','Loose Change',9000,'# of kills throw cash onto your side to collect.',1],
   ['piggy','Piggy Bank',12000,'Earn # on unspent cash after each wave.',1],
@@ -5099,7 +5111,7 @@ const perks=[
 ].map(([key,name,cost,text,page])=>({key,name,cost,text,page}));
 // Level 2 costs half as much again as level 1, and level 3 two and a half times as much.
 const perkCost=(perk,level)=>perk.cost*[1,1.5,2.5][level-1];
-const perkPercent=new Set(['gloves','rounds','danger','game','monocle','patch','pocket','piggy']),perkAlso={rounds:'opener',game:'tricky',monocle:'focus',patch:'belt'};
+const perkPercent=new Set(['chamber','gloves','rounds','danger','game','monocle','patch','pocket','piggy']),perkAlso={rounds:'opener',game:'tricky',monocle:'focus',patch:'belt'};
 const perkSay=(perk,level)=>perk.text.replace('#',perkValue(perk.key,level)).replace('@',perkAlso[perk.key]?Math.round(perkSteps[perkAlso[perk.key]][level-1]*100)+'%':'');
 const perkValue=(key,level)=>{const n=perkSteps[key][level-1];return perkPercent.has(key)?Math.round(n*100)+'%':key==='insure'?['one combo break','two combo breaks','three combo breaks'][n-1]:key==='stubborn'||key==='panic'?n+(n>1?' seconds':' second'):key==='second'?['once','twice','three times'][n-1]:n+' seconds'};
 // Rarity sets the price: the stranger the item, the longer you save.
@@ -5114,12 +5126,12 @@ const wardrobe={
   skin:['Skin tone',['sun','Fair'],['porcelain','Porcelain'],['honey','Honey'],['umber','Umber'],['espresso','Espresso'],['burnt','Sunburnt',C],['grape','Grape mistake',U],['alien','Alien',R],['frostbite','Frostbite',R],['radio','Radioactive',E],['marble','Living marble',E],['ghoul','Undead',L],['molten','Molten',L],['cosmic','Cosmic','mythic']],
   style:['Hairstyles',['own','Short crop'],['messy','Messy'],['curls','Curls'],['ponytail','Ponytail'],['bob','Curtains'],['bald','Bald'],['mullet','Mullet',U],['plait','Plait',U],['knot','Top knot',U],['bunches','Bunches',U],['dreads','Dreadlocks',R],['mohawk','Mohawk',R]],
   hair:['Hair colour',['brown','Dark brown'],['black','Jet black'],['gold','Blond'],['ginger','Ginger'],['silver','Silver fox',U],['pink','Bubblegum',R]],
-  hat:['Hat',['none','No hat'],['cap','Red cap'],['duck','Duck hat',E],['top','Top hat',R],['helmet','Army helmet',R],['cat','Kitty ears',E],['crown','Crown','',27],['nightcap','Nightcap','secret',0,'moon'],['chef','Chef\'s hat',U],['hard','Hard hat','secret',0,'running'],['pillow','Pillow','secret',0,'doze'],['dave','Dave the Hat','secret',0,'dave']],
+  hat:['Hat',['none','No hat'],['cap','Cap'],['beanie','Beanie'],['duck','Duck hat',E],['top','Top hat',R],['helmet','Army helmet',R],['cat','Kitty ears',E],['crown','Crown','',27],['nightcap','Nightcap','secret',0,'moon'],['chef','Chef\'s hat',U],['hard','Hard hat','secret',0,'running'],['pillow','Pillow','secret',0,'doze'],['dave','Dave the Hat','secret',0,'dave']],
   face:['Expression',['calm','Neutral'],['focus','Focused',C],['smile','Cheeky',C],['panic','Panic',C],['grit','Gritted teeth',C],['sleep','Half asleep',U],['wink','Wink',C]],
   eyes:['Glasses',['none','No glasses'],['specs','Readers'],['sun','Shades',U],['goggles','Swim goggles',R],['mono','Cyber eye',L],['star','Star specs',E],['pixel','Pixel shades','secret',0,'parcel'],['glow','Glowing eyes','secret',0,'lights'],['police','Fashion police','secret',0,'fashion']],
   beard:['Facial hair',['none','Full beard'],['shave','Clean shave'],['tache','Fake moustache',C],['goatee','Goatee',C],['beard','Lumberjack',U],['whiskers','Silver whiskers','',2]],
-  top:['Tops',['plain','Plain T-shirt'],['coat','Blue coat',U],['hood','Hoodie'],['tee','Striped tee',C],['vest','Army vest',R],['bare','Shirtless',U],['suit','Dinner jacket',E]],
-  chest:['Neckwear',['none','No accessory'],['scarf','Scarf',C],['tie','Silk tie',C],['ammo','Bandolier',R],['tags','Dog tags',U],['bow','Bow tie',U],['badge','Laboratory ID','secret',0,'clearance']],
+  top:['Tops',['plain','Plain T-shirt'],['coat','Coat',U],['hood','Hoodie'],['tee','Striped tee',C],['vest','Army vest',R],['bare','Shirtless',U],['suit','Dinner jacket',E]],
+  chest:['Neckwear',['none','No accessory'],['scarf','Scarf'],['tie','Silk tie',C],['ammo','Bandolier',R],['tags','Dog tags',U],['bow','Bow tie',U],['badge','Laboratory ID','secret',0,'clearance']],
   arms:['Arms',['none','No accessory'],['float','Swim armbands',R],['armor','Shoulder pads',E],['captain','Captain band',C],['parrot','Pirate parrot','',5],['flame','Ghost flame','',10],['buddy','Pocket zombie','',30]],
   legs:['Bottoms',['jeans','Jeans'],['shorts','Beach shorts'],['sweats','Joggers'],['army','Camo trousers',U],['smart','Suit trousers',U],['disco','Disco pants',E]],
   knees:['Knees',['none','No pads'],['pads','Knee pads',C],['riot','Riot guards',R],['neon','Neon pads',U],['tape','Duct tape','secret',0,'screw']],
@@ -5279,7 +5291,7 @@ function readProfile(data={}){
   p.duos=(Array.isArray(data.duos)?data.duos:[]).filter(d=>d&&typeof d.id==='string'&&d.id.length<20&&[d.wave,d.kills,d.again,d.at].every(n=>Number.isSafeInteger(n)&&n>=0)&&d.wave>0).slice(0,5).map(d=>({id:d.id,wave:d.wave,kills:d.kills,mate:tagName(d.mate),again:d.again,at:d.at}));
   p.book=readBook(data.book);p.name=tagName(data.name);p.picked=data.picked===true;
   if(data.co&&typeof data.co.id==='string'&&data.co.id.length<20&&[data.co.paid,data.co.done].every(n=>Number.isSafeInteger(n)&&n>=0))p.co={id:data.co.id,paid:data.co.paid,done:data.co.done,...(Number.isSafeInteger(data.co.spent)&&data.co.spent>0?{spent:data.co.spent}:{})};
-  readDyes(data.outfit?.dyes,p);
+  readDyes(data.outfit?.dyes,p);readDyeOf(data.dyeOf,p);
   // Every ordinary kill used to count as a skewer of one.
   if(p.stats['max.skewer']===1)delete p.stats['max.skewer'];
   p.sets=readSets(data.sets,p);
@@ -5322,7 +5334,7 @@ function acquire(p,slot,key,id=0){
     p.bits-=item.cost;p.unlocks.push(slot+'.'+key)
   }else if(selection(p,slot,id)===key)return false;
   if(slot==='paint')p.paint[id]=key;
-  else{p.outfit[slot]=key;if(slot==='survivor')usualHair(p.outfit)}
+  else{p.outfit[slot]=key;wearDye(p,slot);if(slot==='survivor')usualHair(p.outfit)}
   if(slot==='style'){
     // Hats come off for a new hairstyle, or nobody would see it.
     p.outfit.hat='none'
@@ -5366,12 +5378,17 @@ const dyePatterns=[['stripes','Stripes','common'],['checks','Checks','common'],[
 const tonal=new Set(['stripes','checks','dots','camo']),moving=new Set(['fish','goo','mirror','galaxy']);
 // What counts as cloth: the main colour, and how far from it another colour can be and still be cloth.
 const dyeable={
-  hat:{cap:['#f04a25',32],top:['#31304a',40],helmet:['#859955',45],duck:['#ffda31',13],cat:['#594974',40],crown:['#ffcc41',13],nightcap:['#5b6fd0',30],chef:['#f4f6fa',0],hard:['#ffc42e',16],pillow:['#f7f4ff',0]},
+  hat:{cap:['#f04a25',32],beanie:['#5b74a8',25],top:['#31304a',40],helmet:['#859955',45],duck:['#ffda31',13],cat:['#594974',40],crown:['#ffcc41',13],nightcap:['#5b6fd0',30],chef:['#f4f6fa',0],hard:['#ffc42e',16],pillow:['#f7f4ff',0]},
   top:{plain:['#8db4d8',40],coat:['#489ed6',35],hood:['#984bc8',30],tee:['#f6e8ca',20],vest:['#778343',28],suit:['#32394c',45]},
   legs:{jeans:['#485e81',40],shorts:['#f34859',24],sweats:['#9097ad',45],army:['#77864b',45],smart:['#34354a',45],disco:['#f75ed9',30]},
   shoes:{white:['#f1f4f7',0],boots:['#79513a',30],heels:['#ff3158',22],wellies:['#f9c22e',13],smart:['#292633',70],skates:['#49d4e4',35],kicks:['#e53039',22]},
+  eyes:{specs:['#c6d1df',0],sun:['#1d283d',30],goggles:['#37ebda',16],star:['#ffe02e',14]},
+  chest:{scarf:['#f35228',20],tie:['#ec3456',22],bow:['#f72656',22]},
+  arms:{float:['#ff8122',12],captain:['#fae245',13]},
+  knees:{pads:['#887150',40],neon:['#79ff5c',25]},
   back:{pack:['#e2574c',22],ruck:['#77864b',45],sport:['#3f7fd6',30],case:['#9a6238',24]}
 };
+const ownColour=k=>typeof k==='string'&&/^#[0-9a-f]{6}$/.test(k),dyeHex=k=>dyeColours.find(c=>c.key===k)?.hex||(ownColour(k)?k:''),okDye=k=>!!dyeHex(k);
 const dyeBase=(slot,o)=>slot==='top'&&o.top==='plain'&&o.survivor==='lottie'?['#e59bb1',28]:dyeable[slot]?.[o[slot]];
 const rgbOf=hex=>{const h=hex.length<6?[...hex.slice(1,4)].map(x=>x+x).join(''):hex.slice(1,7);return [0,2,4].map(i=>parseInt(h.slice(i,i+2),16))};
 const lumOf=([r,g,b])=>(r*.3+g*.59+b*.11)/255;
@@ -5382,14 +5399,14 @@ const dyeClock=()=>typeof performance==='object'?performance.now()/1000:0;
 function withDye(o,slot,fn){
   const d=o.dyes?.[slot],base=d&&dyeBase(slot,o);if(!base)return fn();
   const key=base[0]+d,was=dyeing;let now=dyeCache.get(key);
-  if(!now){const rgb=rgbOf(base[0]),[hue,sat]=hueSat(rgb);now={hue,sat,lum:lumOf(rgb),wide:base[1],to:rgbOf((dyeColours.find(c=>c.key===d[0])||{hex:base[0]}).hex),plain:!d[0],pattern:d[1],seen:new Map()};dyeCache.set(key,now)}
+  if(!now){const rgb=rgbOf(base[0]),[hue,sat]=hueSat(rgb);now={hue,sat,lum:lumOf(rgb),wide:base[1],to:rgbOf(dyeHex(d[0])||base[0]),plain:!d[0],pattern:d[1],seen:new Map()};dyeCache.set(key,now)}
   dyeing=now;try{fn()}finally{dyeing=was}
 }
 // Called for every fill and line while something is being dyed.
 function dyed(col,wide=99){
   if(dyeing.parts)return partFill(col,wide);
   if(dyeing.gun)return gunFill(col,wide);
-  if(typeof col!=='string'||col===INK||col[0]!=='#')return col;
+  if(typeof col!=='string'||col===INK||col[0]!=='#'||col.length>7)return col;
   const d=dyeing;let k=d.seen.get(col);
   if(k===undefined){
     const rgb=rgbOf(col),[hue,sat]=hueSat(rgb),off=Math.abs((hue-d.hue+540)%360-180),lum=lumOf(rgb);
@@ -5434,11 +5451,21 @@ function setDye(p,slot,kind,key){
   const d=p.outfit.dyes[slot]?.slice()||['',''];d[kind==='c'?0:1]=key;
   if(d[0]||d[1])p.outfit.dyes[slot]=d;else delete p.outfit.dyes[slot]
 }
+// Every piece remembers its own colour, so a black cap is still black after a day in a top hat
+const dyeSpot=(slot,key)=>slot+'.'+key;
+function keepDyes(p){for(const slot of Object.keys(dyeable)){const key=p.outfit[slot];if(!dyeable[slot][key])continue;const d=p.outfit.dyes[slot];if(d)p.dyeOf[dyeSpot(slot,key)]=d.slice();else delete p.dyeOf[dyeSpot(slot,key)]}}
+function wearDye(p,slot){if(!dyeable[slot])return;const d=p.dyeOf[dyeSpot(slot,p.outfit[slot])];if(d)p.outfit.dyes[slot]=d.slice();else delete p.outfit.dyes[slot]}
+function readDyeOf(raw,p){
+  p.dyeOf={};if(raw&&typeof raw==='object')for(const slot of Object.keys(dyeable))for(const key of Object.keys(dyeable[slot])){
+    const d=raw[dyeSpot(slot,key)];if(!Array.isArray(d))continue;const col=okDye(d[0])?d[0]:'',pat=dyePatterns.some(i=>i.key===d[1])&&p.unlocks.includes('dye.'+d[1])?d[1]:'';if(col||pat)p.dyeOf[dyeSpot(slot,key)]=[col,pat]
+  }
+  keepDyes(p)
+}
 function readDyes(raw,p){
   p.outfit.dyes={};if(!raw||typeof raw!=='object')return;
   for(const slot of Object.keys(dyeable)){
     const d=raw[slot];if(!Array.isArray(d))continue;
-    const col=dyeColours.some(c=>c.key===d[0])?d[0]:'',pat=dyePatterns.some(i=>i.key===d[1])&&p.unlocks.includes('dye.'+d[1])?d[1]:'';
+    const col=okDye(d[0])?d[0]:'',pat=dyePatterns.some(i=>i.key===d[1])&&p.unlocks.includes('dye.'+d[1])?d[1]:'';
     if(col||pat)p.outfit.dyes[slot]=[col,pat]
   }
 }
@@ -5639,6 +5666,10 @@ function survivorHair(o){
 const headwear=(o,skin)=>withDye(o,'hat',()=>hatArt(o,skin));
 function hatArt(o,skin){
   switch(o.hat){
+    case 'beanie':
+      // Knitted, folded at the front, and nothing on top
+      path('M-27 -8Q-31 -40 0 -43Q31 -41 29 -10Z','#5b74a8',INK,4);path('M-22 -14Q-24 -36 -2 -39Q-15 -31 -13 -13Z','#7f97c9',null);for(const x of [-8,3,14])line('M'+x+' -39Q'+(x*1.15)+' -28 '+(x*1.2)+' -17','#43588a',2);
+      path('M-30 -7Q-31 -17 -26 -18Q0 -23 27 -19Q32 -18 31 -8Q0 -14 -30 -7Z','#6d86ba',INK,3.6);for(let x=-21;x<27;x+=8)line('M'+x+' -16.5L'+(x+.6)+' -10.5','#43588a',2);break;
     case 'cap':
       // Backwards cap, snap strap and stitched panels
       path('M-28 -14Q-50 -13 -49 -5Q-47 1 -24 -2L-13 -12Z','#ee4223',INK,3.5);
@@ -5712,7 +5743,7 @@ function glasses(o){
           for(const [x,y,w,h] of [[7.4,2.4,11.8,10.7],[24.8,1.7,7,9.4]]){oval(x,y,w,h,'#e8f4ff1c','#46536b',1.9);oval(x,y,w,h,'#ffffff00','#c6d1df',1.1)}
           line('M-15 2L-4.5 .5','#46536b',1.9);line('M-15 2L-4.5 .5','#c6d1df',1.1);line('M0 7L4 0','#ffffff90',1.6);break
         }
-        dot(7,0,10,'#92caff46',INK,2.6);oval(25,-1,7,9,'#92caff44',INK,2.6);line('M1 0L6 -6M21 -2L24 -6','#fff',1.8);break;
+        if(o.dyes?.eyes){dot(7,0,10,'#92caff46',INK,5.4);oval(25,-1,7,9,'#92caff44',INK,5.4);dot(7,0,10,null,'#c6d1df',2.6);oval(25,-1,7,9,null,'#c6d1df',2.6)}else{dot(7,0,10,'#92caff46',INK,2.6);oval(25,-1,7,9,'#92caff44',INK,2.6)}line('M1 0L6 -6M21 -2L24 -6','#fff',1.8);break;
       case 'sun':
         path('M-5 -6L33 -7L30 4Q20 13 18 -1H15Q14 13 0 7Z','#1d283d',INK,2.7);
         flat('M1 4L7 -5H11L4 5ZM22 3L26 -5H29L24 3Z','#81a6c5');break;
@@ -5761,7 +5792,7 @@ function expression(o,aim){
   else if(her){path('M7 16Q15 18.5 23.5 15Q19 24 12 22Q8.5 20 7 16Z','#fffaf0',INK,2);line('M10 23.5Q14 26 19 23','#d9707a',2.2)}
   else if(full)path('M9 18Q15 15 22 17.5Q16 22.5 9 18Z','#d47e6c',INK,1.7);
   else line('M12 17Q17 14 22 16',INK,2.4);
-  glasses(o);
+  withDye(o,'eyes',()=>glasses(o));
   if(o.beard==='tache')path('M15 14Q7 9 3 15L-3 14Q2 25 15 17Q22 23 31 15Q25 17 22 13Q18 11 15 14Z','#502834',INK,2.2);
   if(o.beard==='whiskers'){
     path('M14 14Q6 8 2 15Q-4 20 -8 11Q-8 31 14 19Q34 29 36 11Q31 19 26 15Q21 10 14 14Z','#cadde8',INK,2.5);
@@ -5917,12 +5948,14 @@ function survivorLeg(x,phase,back,o,skin){
       })
       })
     });
+    withDye(o,'knees',()=>{
     if(o.knees==='tape'){rect(k-7.5,h-5,15,10,'#b8c1cc',INK,2.4,1);line('M'+(k-6)+' '+(h-2)+'L'+(k+6)+' '+(h-3)+'M'+(k-6)+' '+(h+2)+'L'+(k+6)+' '+(h+1),'#8691a0',1.6)}
     else if(o.knees!=='none'){
       const riot=o.knees==='riot',col=o.knees==='neon'?'#79ff5c':riot?'#768495':'#887150';
       rect(k-7,h-6,14,riot?15:11,col,INK,2.5,4);seg(k-3,h-3,k+3,h-3,'#ffefbf',1.7);
       if(riot)seg(k-3,h+2,k+3,h+2,INK,2)
     }
+    })
   })
 }
 function paintDetail(gun,finish){
@@ -6089,7 +6122,7 @@ function drawBorrower(){
   if(t>1.9&&t<3.6){rect(8,6,284,44,'#fffdf4',INK,3.6,13);path('M138 48L150 66L164 48Z','#fffdf4',null);line('M138 50L150 66L164 50',INK,3.4);label('This is difficult to explain.',150,29,19,'#1b2436',null)}
   c=prev
 }
-function openLocker(to){
+function openLocker(to){gearNew(false);
   // Not the first time, and not often
   borrowed=0;if(!to&&storeTab!=='perks'&&++opened>1&&Math.random()<.04){borrowed=1;borrowAt=performance.now();storeTab='style';storeSlot='survivor';quack()}
   if(to)storeTab=to;else if(storeTab==='perks'){storeTab='style';storeSlot='survivor'}
@@ -6140,6 +6173,7 @@ function perkBadge(key){
     game:'<path fill="#b9783f" d="M29 3L50 12V30Q49 46 29 55Q9 46 8 30V12Z"/><path fill="#e2b06f" d="M29 9L44 16V29Q43 41 29 48Q15 41 14 29V16Z"/><path fill="#8fcf62" d="M20 22Q21 15 29 15Q37 15 38 22V30Q37 38 29 39Q21 38 20 30Z"/><circle cx="25" cy="26" r="2.8" fill="#fff"/><circle cx="33" cy="26" r="2.8" fill="#fff"/><path d="M25 33H33M22 16L16 11M36 16L42 11"/>',
     insure:'<path fill="#6fc0ff" d="M29 3L52 11V27Q51 46 29 55Q7 46 6 27V11Z"/><path fill="#fff4d6" d="M17 15H41V41H17Z"/><path d="M22 22H36M22 28H36M22 34H29" stroke="#7b8ea8"/><path fill="#ff8a3d" d="M33 33L36 38L42 38L38 42L40 48L34 45L28 48L30 42L26 38L32 38Z" stroke-width="2.4"/>',
     panic:'<path d="M7 20L2 17M51 20L56 17M11 9L7 5M47 9L51 5" stroke="#ffd257" stroke-width="4"/><path fill="#ff4d4a" d="M13 40V25Q14 9 29 9Q44 9 45 25V40Z"/><path d="M21 34V25Q22 18 28 17" stroke="#ffc4b8" stroke-width="4"/><path fill="#8494ad" d="M7 40H51V52H7Z"/><path d="M15 46H43" stroke="#33415c"/>',
+    chamber:'<path fill="#8494ad" d="M5 25H53V50H5Z"/><path fill="#33415c" d="M13 31H45V44H13Z"/><path fill="#f9bb37" d="M21 20H37V41H21Z"/><path fill="#ff6144" d="M21 20Q21 7 29 3Q37 7 37 20Z"/><path stroke="#fff8a6" d="M26 25V36"/><path d="M46 20V8M41 12L46 6L51 12M12 20V8M7 12L12 6L17 12" stroke="#8ee06a" stroke-width="4"/>',
     monocle:'<path d="M5 20L54 11V24L5 34Z" fill="#6e7896"/><circle cx="30" cy="30" r="22" fill="#a0b0c5"/><circle cx="30" cy="30" r="16" fill="#69374d"/><circle cx="30" cy="30" r="11" fill="#fb4847"/><path stroke="#ffe990" d="M30 25V35M25 30H35"/><path d="M15 26Q17 16 28 15" stroke="#fff"/>',
     gloves:'<g transform="rotate(16 29 29)"><path fill="#718750" d="M14 41L6 28Q0 15 12 19L17 24V10Q19 3 25 9V6Q30 0 34 6V10Q40 5 43 12V16Q51 10 52 20L50 31L41 43Z"/><path d="M25 9V20M34 9V20M43 13V21"/><rect x="14" y="40" width="29" height="12" rx="3" fill="#4c573d"/><rect x="20" y="24" width="24" height="12" rx="4" fill="#363f38"/><path d="M25 29H39M32 46H38" stroke="#d7e689"/></g>',
     patch:'<path fill="#c6d6dc" d="M7 43L29 21Q26 3 44 5L36 14L44 21L53 13Q57 31 39 31L18 53Q3 57 7 43Z"/><circle cx="14" cy="46" r="2"/><path d="M7 7L20 12L24 20L48 43L43 48L18 24L12 21Z" fill="#8bb4b8"/><path d="M28 36L36 28L53 44Q57 58 45 54Z" fill="#ffba3f"/>',
@@ -6212,7 +6246,7 @@ function setAction(what,i){
   if(what==='drop'){career.sets[i]=null;notice='Outfit deleted. Everything in it is still yours'}
   if(what==='wear'&&s){
     // Read it through the same checks as a save, so it can never put on something that is not owned.
-    const clean=readSets(career.sets,career)[i];career.outfit=structuredClone(clean.outfit);career.paint=clean.paint.slice();
+    const clean=readSets(career.sets,career)[i];career.outfit=structuredClone(clean.outfit);keepDyes(career);career.paint=clean.paint.slice();
     tracker.dirty=true;suitUp(game);frozen=false;checkSets();notice='Wearing '+s.name;fx(670,920,.09,.16);fx(520,780,.07,.14,'triangle',.07)
   }
   persist();if(what==='wear')resize();renderPanel();hud()
@@ -6234,27 +6268,42 @@ const canDye=()=>storeTab==='style'&&dyeable[storeSlot]&&!!dyeBase(storeSlot,{..
 // A free colour or a pattern you own goes straight on. Anything else is only tried on until it is paid for.
 function pickDye(pick,pay){
   const [kind,key='']=pick.split('.');if(!['c','p'].includes(kind)||!canDye())return;
-  const item=kind==='c'?dyeColours.find(i=>i.key===key):dyePatterns.find(i=>i.key===key);if(key&&!item)return;
+  const item=kind==='c'?dyeColours.find(i=>i.key===key)||ownColour(key)&&{key,cost:0,name:'Your own'}:dyePatterns.find(i=>i.key===key);if(key&&!item)return;
   syncCareer();dyePick=pick;
   const token='dye.'+key,mine=kind==='c'||!key||career.unlocks.includes(token),wearing=owns(career,storeSlot,catalog[storeSlot].find(i=>i.key===previewItem));
   if(!mine){
     if(!pay||career.bits<item.cost)return;
     career.bits-=item.cost;career.unlocks.push(token);mergeStats(career.stats,{bitspent:item.cost,unlocks:1,['buy.locker.dye.'+key]:1});fx(1120,1620,.06,.18,'sine',.1)
   }
-  if(wearing&&career.outfit[storeSlot]!==previewItem)career.outfit[storeSlot]=previewItem;
-  setDye(career,storeSlot,kind,key);dyePick='';persist();tracker.dirty=true;suitUp(game);frozen=false;checkSets();
+  // On a piece that isn't yours yet, the colour is remembered for it and nothing you are wearing changes
+  const spot=dyeSpot(storeSlot,previewItem),d=(career.dyeOf[spot]||['','']).slice();d[kind==='c'?0:1]=key;if(d[0]||d[1])career.dyeOf[spot]=d;else delete career.dyeOf[spot];
+  if(wearing){career.outfit[storeSlot]=previewItem;wearDye(career,storeSlot)}
+  if(kind==='c'&&ownColour(key))recentDye(key);
+  dyePick='';persist();tracker.dirty=true;suitUp(game);frozen=false;checkSets();
   if(clashing(career.outfit)&&!stat('feat.fashion')){tracker.feat('fashion');keepLog()}
   notice=mine?'':item.name+' works on everything you can colour';fx(670,920,.09,.16)
 }
+// The last few colours somebody mixed themselves
+const ownDyes=()=>{try{return JSON.parse(localStorage.getItem('corpsecontrol.colours')||'[]').filter(ownColour).slice(0,6)}catch{return []}};
+function recentDye(k){try{localStorage.setItem('corpsecontrol.colours',JSON.stringify([k,...ownDyes().filter(x=>x!==k)].slice(0,6)))}catch{}}
+const dyeNow=()=>career.dyeOf[dyeSpot(storeSlot,previewItem)]||['',''];
+// One click on a dot and it's done. The last dot opens every colour there is.
+function dyeRow(){
+  const [col]=dyeNow(),base=dyeBase(storeSlot,{...career.outfit,[storeSlot]:previewItem})[0],own=ownColour(col);
+  return '<div class="dyeRow"><b>Colour</b>'+[{key:'',name:'Original',hex:base},...dyeColours].map(i=>'<button class="dyeDot'+(i.key===col?' on':'')+(i.key?'':' first')+'" data-op="tint-c.'+i.key+'" style="--c:'+i.hex+'" title="'+i.name+'" aria-label="'+i.name+'"></button>').join('')+
+    '<label class="dyeDot mix'+(own?' on':'')+'" '+(own?'style="--c:'+col+'" ':'')+'title="Mix your own"><input type="color" id="mixDye" value="'+(own?col:dyeHex(col)||base)+'" aria-label="Mix your own colour"></label></div>'
+}
+document.addEventListener('input',e=>{if(e.target.id!=='mixDye')return;dyePick='c.'+e.target.value.toLowerCase();frozen=false;paintPreviews()});
+document.addEventListener('change',e=>{if(e.target.id!=='mixDye')return;pickDye('c.'+e.target.value.toLowerCase(),false);renderPanel()});
 function dyeGrid(){
-  const [col,pat]=career.outfit.dyes[storeSlot]||['',''];
+  const [col,pat]=dyeNow();
   const cell=(kind,i,on)=>{const pick=kind+'.'+i.key,mine=kind==='c'||!i.key||career.unlocks.includes('dye.'+i.key);
     return button('<canvas data-dye="'+pick+'"></canvas><span class="'+(i.rarity||'')+'">'+i.name+'</span>'+(mine?'':'<b>'+icon('brain')+fmt(i.cost)+'</b>'),'tint-'+pick,'swatchCell'+(on?' worn':'')+(dyePick===pick?' selected':''))};
-  return '<div class="samples dyes">'+[{key:'',name:'Original'},...dyeColours].map(i=>cell('c',i,i.key===col)).join('')+[{key:'',name:'No pattern'},...dyePatterns].map(i=>cell('p',i,i.key===pat)).join('')+'</div>'
+  return '<div class="samples dyes">'+[{key:'',name:'Original'},...dyeColours,...(storeDye?ownDyes().slice(0,3):[]).map(k=>({key:k,name:'Your own'}))].map(i=>cell('c',i,i.key===col)).join('')+[{key:'',name:'No pattern'},...dyePatterns].map(i=>cell('p',i,i.key===pat)).join('')+'</div>'
 }
 // What the preview is wearing: the saved colours plus the one being tried on.
 function triedDyes(){
-  const dyes={...career.outfit.dyes};if(!dyePick)return dyes;
+  const dyes={...career.outfit.dyes};if(dyeable[storeSlot]){const d=career.dyeOf[dyeSpot(storeSlot,previewItem)];if(d)dyes[storeSlot]=d.slice();else delete dyes[storeSlot]}if(!dyePick)return dyes;
   const [kind,key='']=dyePick.split('.'),d=(dyes[storeSlot]||['','']).slice();d[kind==='c'?0:1]=key;dyes[storeSlot]=d;return dyes
 }
 function fittingRoom(){
@@ -6266,7 +6315,7 @@ function fittingRoom(){
   const action=active?'Equipped':owned?'Equip':item.need?fmt(heads)+' / '+fmt(item.need[storeGun])+' kills':hush(item)?'Secret':item.rank?'Free at rank '+item.rank:career.bits<item.cost?'Need '+bits(item.cost-career.bits)+' more':'Buy &amp; equip '+bits(item.cost);
   const place=['place','pal'].includes(slot),secret=item.rarity==='secret',won=item.feat&&stat('feat.'+item.feat),feat=!secret&&item.feat&&feats.find(f=>f.id===item.feat);
   const dyes=canDye(),trying=storeDye&&dyePick&&dyePatterns.find(i=>'p.'+i.key===dyePick);if(!dyes)storeDye=false;
-  const preview='<section class="fitting"><div class="tryout">'+(gun?guns[storeGun].name:kinds2[slot][0])+'</div>'+(dyes?button(storeDye?'Back':'Colours','dye-'+(storeDye?'close':'open'),'dyeBtn '+(storeDye?'':'gold')):'')+(gun?button(gunDressed?'Hide upgrades':'Show upgrades','parts-x','dyeBtn wide '+(gunDressed?'gold':'')):'')+
+  const preview='<section class="fitting"><div class="tryout">'+(gun?guns[storeGun].name:kinds2[slot][0])+'</div>'+(dyes?button(storeDye?'Back':'Patterns','dye-'+(storeDye?'close':'open'),'dyeBtn '+(storeDye?'':'gold')):'')+(gun?button(gunDressed?'Hide upgrades':'Show upgrades','parts-x','dyeBtn wide '+(gunDressed?'gold':'')):'')+
     '<div class="showcase">'+(hush(item)?'<span class="unknown">?</span>':'<canvas id="tryArt"></canvas>')+'</div>'+(slot==='bags'?'<div class="stagePick">'+button('‹','stage-0','')+'<span>'+wallNames[wallLook][1]+'<small>Level '+(wallLook+1)+' of 6</small></span>'+button('›','stage-1','')+'</div>':'')+'<h2>'+(trying?trying.name:pieceName(slot,item))+'</h2>'+((trying||item).rarity?'<div class="rarity '+(trying||item).rarity+'">'+rarities[(trying||item).rarity][0]+'</div>':'')+(feat?'<div class="needs">'+(won?'Won with the feat '+feat.name+'.':'Free if you do this: '+feat.text.replace(/^./,ch=>ch.toLowerCase())+'.')+'</div>':'')+(secret&&!won?'<div class="needs">There is a way to win this. Nobody is going to tell you what it is.</div>':'')+(item.need?'<div class="needs">Get '+fmt(item.need[storeGun])+' headshot kills with the '+gunNames[storeGun]+'<div class="recTrack"><i style="width:'+Math.min(100,100*heads/item.need[storeGun])+'%"></i></div></div>':'')+
     (trying?button(career.bits<trying.cost?'Need '+bits(trying.cost-career.bits)+' more':'Buy '+bits(trying.cost),'paid-x','act pink',career.bits<trying.cost):button(action,'buy-'+item.key,'act '+(owned?'green':'pink'),active||!owned&&(item.rank||item.need||secret||career.bits<item.cost)))+'</section>';
   const categories=gun?knownGuns().map(i=>button('<canvas data-gun="'+i+'"></canvas><span>'+guns[i].name+'</span>','model-'+i,i===storeGun?'gold':'')).join(''):
@@ -6274,11 +6323,11 @@ function fittingRoom(){
   const shown=items.filter(i=>storeShow==='all'||owns(career,slot,i,storeGun)===(storeShow==='own'));
   const cells=shown.map(i=>{
     const active=i.key===current;
-    return button((hush(i)?'<span class="unknown">?</span>':'<canvas data-item="'+i.key+'"></canvas>')+'<span class="'+i.rarity+'">'+pieceName(slot,i)+'</span>'+
+    return button((hush(i)?'<span class="unknown">?</span>':'<canvas data-item="'+i.key+'"></canvas>'+(storeTab==='style'&&dyeable[slot]?.[i.key]?'<i class="paintMark" title="Comes in any colour"></i>':''))+'<span class="'+i.rarity+'">'+pieceName(slot,i)+'</span>'+
       (active?'<b>Equipped</b>':owns(career,slot,i,storeGun)?'<b>Owned</b>':i.need?'<b class="rankLock">'+Math.floor(Math.min(99,100*heads/i.need[storeGun]))+'%</b>':i.rank?'<b class="rankLock">Rank '+i.rank+'</b>':hush(i)?'<b class="rankLock">Secret</b>':bits(i.cost)),'try-'+i.key,
       'sample r-'+(i.rarity||'common')+(i.key===item.key?' selected':'')+(active?' worn':owns(career,slot,i,storeGun)?' mine':''))
   }).join('')||'<div class="nothing">'+(storeShow==='new'?'You own everything here.':'Nothing here yet.')+'</div>';
-  return '<div class="fittingRoom '+(gun?'armory':storeTab)+'">'+preview+(place?'':'<div class="categories">'+categories+'</div>')+(storeDye?dyeGrid()+'</div>':'<div class="samples'+(!shown.length?' none':items.length>16?' crowd':items.length>12?' heaps':items.length>8?' lots':items.length>6?' many':items.length===2?' pair':'')+'">'+cells+'</div></div>')
+  return '<div class="fittingRoom '+(gun?'armory':storeTab)+'">'+preview+(place?'':'<div class="categories">'+categories+'</div>')+(storeDye?dyeGrid()+'</div>':(dyes?'<div class="shelfSide">'+dyeRow():'')+'<div class="samples'+(!shown.length?' none':items.length>16?' crowd':items.length>12?' heaps':items.length>8?' lots':items.length>6?' many':items.length===2?' pair':'')+'">'+cells+'</div></div>'+(dyes?'</div>':''))
 }
 function lockerHTML(){
   const rank=rankFor(career.lifetime),pct=100*(career.lifetime-rank.start)/(rank.next-rank.start);
@@ -6286,7 +6335,7 @@ function lockerHTML(){
   const upcoming=rankRewards.find(i=>i.rank>rank.level);
   const prize=upcoming?'Rank '+upcoming.rank+' reward · '+rewardText(upcoming):'All rank rewards unlocked';
   const hints={
-    perks:'Perks are yours in every run, forever. Three levels each.',
+    perks:'Permanent upgrades for solo and duo. Three levels each.',
     style:storeDye?'Colours are free. Patterns work on everything you can colour, and the first four take any colour you like.':storeSlot==='back'&&backNotes[previewItem]?backNotes[previewItem]:'Pick your survivor, then try on a piece and buy it. Some things go well together.',
     paint:({overgrown:'Grows with every 100 kills in a run. In full bloom at 500.',meltdown:'Heats up every 10 on your combo. Lose the combo and it cools.',infest:'Another duck climbs on every five waves. This is not covered by the warranty.'})[previewItem]||'Buy a finish once for every gun. Headhunter is earned gun by gun, with headshot kills.',
     pal:hush(catalog.pal.find(i=>i.key===previewItem)||catalog.pal[0])?'Somebody has gone missing. Try looking where nobody would.':palNotes[previewItem]||palNotes.none,
@@ -6324,7 +6373,7 @@ function paintPreviews(){
     }
     if(painting){const g=game.configure(storeGun,!small&&gunDressed?optionsFor(storeGun).map(m=>m.key):[]);gunArt(el,{...g,paint:key});return}
     if(extras[storeSlot])return sampleArt(el,storeSlot,key,small);
-    const prev=c,outfit={...career.outfit,walk:'classic',dyes:small?career.outfit.dyes:triedDyes(),[storeSlot]:key};
+    const prev=c,outfit={...career.outfit,walk:'classic',dyes:small?{...career.outfit.dyes,...(dyeable[storeSlot]?{[storeSlot]:career.dyeOf[dyeSpot(storeSlot,key)]||['','']}:{})}:triedDyes(),[storeSlot]:key};
     if(storeSlot==='survivor'&&key!==career.outfit.survivor)usualHair(outfit);
     if(small&&storeSlot!=='back')outfit.back='none';
     if(storeSlot!=='body')outfit.body='none';
@@ -6357,7 +6406,7 @@ function paintPreviews(){
   if($('tryArt'))draw($('tryArt'),previewItem,false);
   if(borrowed)drawBorrower();
   for(const el of panel.querySelectorAll('[data-dye]')){
-    const [kind,key='']=el.dataset.dye.split('.'),now=career.outfit.dyes[storeSlot]||['',''],o={...career.outfit,[storeSlot]:previewItem,dyes:{[storeSlot]:kind==='c'?[key,now[1]]:[now[0],key]}},prev=c;
+    const [kind,key='']=el.dataset.dye.split('.'),now=dyeNow(),o={...career.outfit,[storeSlot]:previewItem,dyes:{[storeSlot]:kind==='c'?[key,now[1]]:[now[0],key]}},prev=c;
     c=setup(el,104,44,2);withDye(o,storeSlot,()=>{rect(3,3,98,38,dyeBase(storeSlot,o)[0],null,0,9)});rect(3,3,98,38,null,INK,3.4,9);c=prev
   }
   for(const canvas of panel.querySelectorAll('[data-item]'))draw(canvas,canvas.dataset.item,true)
@@ -6663,6 +6712,7 @@ function placeNotice(){
   }else el.style.left=el.style.top=''
 }
 function toast(kind,title,note){
+  if(/Customisation|Gun skins/.test(note||''))gearNew(true);
   if(settings.toasts==='off')return;
   toastQueue.push([kind,title,note]);if(!toastBusy)nextToast()
 }
@@ -6770,7 +6820,7 @@ function recordsHTML(){
 
 // ---------- menu.js ----------
 // The main menu, the settings screen and the living title picture behind them.
-const version='0.22.1';
+const version='0.23.0';
 let askReset=false;
 // The sign over the door. Drawn, not typed: two words the same width, a bite, some slime and a guest.
 const wordmark=(()=>{
@@ -6794,24 +6844,74 @@ function paintFace(){
   const o={...game.outfit},tall={top:14,crown:14,chef:18,cat:8,duck:8,pillow:10,dave:16}[o.hat]||(o.style==='mohawk'?10:0),s=1.02-tall*.012;
   player({player:{x:W/2-3,y:W/2+(85-tall*.55)*s,step:0,walk:0},angle:()=>0,time:0,scale:s,kick:0,reload:0,portrait:true,outfit:o});c=prev
 }
+// Four buttons and no more: anything new gets a home inside one of them.
+const runLive=()=>game.mode!=='ready'||game.done||game.continues;
+const runWave=()=>game.mode==='over'?'Wave '+game.wave+' lost':'Wave '+(game.mode==='clear'?game.wave+1:game.wave)+' · '+CASH(game.cash);
 function menuHTML(){
-  const g=game,live=g.mode!=='ready'||g.done||g.continues,free=freeTokens(),rank=rankFor(career.lifetime);
-  const deepest=Math.max(savedBest,stat('max.wave')),top=career.boards.score?.[0]?.v;
-  const line=[deepest?'Cleared wave '+deepest:'',top?'High score '+big(top):''].filter(Boolean).join(' · ')||'First day on the job';
-  const tasks=career.daily.goal?'Done today':career.daily.day?career.daily.done.length+' of 3 tasks done':'New today';
-  const wave=g.mode==='clear'?g.wave+1:g.wave;
+  const live=runLive(),rank=rankFor(career.lifetime),dot=on=>on?'<em class="fresh" title="Something new"></em>':'';
   return '<div class="masthead'+(screwTurns>5?' loose':'')+'"><div class="behind">Property of<br>Geoffrey</div><h1 id="panelTitle" aria-label="Corpse Control">'+wordmark+'</h1><span class="screw" style="transform:rotate('+screwTurns*-75+'deg)"></span></div>'+
-    '<div class="menuSide"><div class="idCard">'+button('<canvas id="idFace"></canvas><span><b>'+(career.name||birthName(career.outfit))+'</b><small><u>'+line+'</u><u>'+fmt(Math.max(0,rank.next-career.lifetime))+' to rank '+(rank.level+1)+'</u></small><i class="rankTrack"><i style="width:'+Math.min(100,100*(career.lifetime-rank.start)/(rank.next-rank.start))+'%"></i></i></span>','ranks')+'<span class="rankTap" title="Rank '+rank.level+'"><b>'+rank.level+'</b>'+rank.title+'</span></div>'+
-    '<div class="menuList">'+button(live?'<span>Continue solo<small>'+(g.mode==='over'?'Wave '+g.wave+' lost':'Wave '+wave+' · '+CASH(g.cash))+(g.daily?' · Daily':'')+'</small></span>':'Play solo','play','green play')+
-    '<div class="modes">'+button('<span class="day">'+new Date().getDate()+'</span><span>Daily run</span><em>'+tasks+'</em>','daily','orange')+
-    button(icon('duo')+'<span>Play duo</span><em>'+(savedDuo()?'Carry on':'With a friend')+'</em>','co-open','teal')+'</div>'+
-    '<div class="rows">'+button('<i>'+icon('brain')+'</i><span>Customisation</span>'+bits(career.bits),'locker','pinkChip')+
-    button('<i>'+icon('bolt')+'</i><span>Perks</span>'+(free?'<span class="dotCount">'+free+' to spend</span>':'<em>'+(perkCanBuy()?'New perk ready':'Yours for good')+'</em>'),'perks','purpleChip')+
-    button('<i>'+icon('trophy')+'</i><span>Records</span>'+(bookBadge()||'<em>'+fmt(credOf(stat))+' Cred</em>'),'records','blueChip')+'</div>'+
-    '<div class="two'+(live&&g.mode!=='over'?' three':'')+'">'+button('Settings','settings')+button('How to play','help')+(live&&g.mode!=='over'?button('End run '+bits(payout(g).total),'restart'):'')+'</div>'+
-    '</div></div>'+
-    (matchMedia('(pointer:coarse)').matches?'<div class="wip">Mobile version is WIP. Expect bugs</div>':'')+'<div class="menuCorner">'+button('Report a bug','bug','bugBtn')+'<div class="version">Version '+version+'</div></div>'
+    '<div class="front'+(live?' live':'')+'">'+(live?button(icon('go')+'<span>Continue<small>'+runWave()+(game.daily?' · Daily':'')+'</small></span>','play','green carry'):'')+
+    (live?button(icon('modes')+'<span>Other modes</span>','modes','navy'):button(icon('go')+'<span>Play</span>','modes','green play'))+
+    button(icon('shirt')+'<span>Customisation</span>'+dot(gearNew()),'locker','navy')+button(icon('rise')+'<span>Perks</span>','perks','navy')+
+    button(icon('trophy')+'<span>Records</span>'+dot(bookNew().length||freeTokens()),'records','navy')+
+    // Play takes a newcomer to the lesson, so one who came with a friend's code needs a door of their own
+    '<div class="frontFoot">'+button(icon('manual')+'<span>How to play</span>','help','howto')+(firstTimer()&&!live?button('<span>Join a friend</span>','co-open','howto join'):'')+'</div></div>'+
+    '<div class="topRight"><div class="idCard">'+button('<canvas id="idFace"></canvas><span class="who"><b>'+(career.name||birthName(career.outfit))+'</b><i class="rankTrack"><i style="width:'+Math.min(100,100*(career.lifetime-rank.start)/(rank.next-rank.start))+'%"></i></i></span><span class="mine"><span class="rankTap"><b>'+rank.level+'</b>'+rank.title+'</span>'+bits(career.bits)+'</span>','ranks')+'</div>'+button(icon('cog'),'settings','cogBtn')+'</div>'+
+    (matchMedia('(pointer:coarse)').matches?'<div class="wip">Mobile version is WIP. Expect bugs</div>':'')+'<div class="menuCorner">'+'<div class="version">Version '+version+'</div></div>'
 }
+// ---------- Choose a mode ----------
+const modeOps=['play','co-open','daily'];
+let lastMode='play';try{const m=localStorage.getItem('corpsecontrol.mode');if(modeOps.includes(m))lastMode=m}catch{}
+function rememberMode(op){lastMode=op;try{localStorage.setItem('corpsecontrol.mode',op)}catch{}}
+// Somebody brand new goes straight to Geoffrey
+function pressPlay(){audioInit();if(firstTimer()&&!runLive())return play();setOverlay('playmenu')}
+function modesHTML(){
+  const live=runLive()&&!game.daily,daily=runLive()&&game.daily,tasks=career.daily.goal?'Done for today':daily?runWave():career.daily.day?career.daily.done.length+' of 3 tasks done':'New today';
+  const card=(op,art,text,label,look,more='')=>'<div class="modeCard '+look+(lastMode===op?' last':'')+'"><canvas data-mode="'+art+'" data-op="'+op+'"></canvas><p>'+text+'</p>'+button(label,op,look)+more+'</div>';
+  return '<button class="backBtn" data-op="close">'+icon('back')+'<span>Back</span></button><h1 id="panelTitle">Choose a mode</h1><div class="modeCards">'+
+    card('play','solo',live?runWave():'Defend the barricade alone',live||daily?'Continue solo':'Play solo','green',runLive()&&game.mode!=='over'?'<button class="endRun" data-op="restart">or end this run for '+bits(payout(game).total)+'</button>':'')+
+    card('co-open','duo',savedDuo()?'Carry on where you left off':'Team up with a friend','Play duo','teal')+card('daily','daily',tasks,'Daily run','orange')+'</div>'
+}
+function modeKey(k){
+  if(k==='Space'||k==='Enter'){panel.querySelector('.modeCard.last>button')?.click();return}
+  lastMode=modeOps[(modeOps.indexOf(lastMode)+(k==='ArrowRight'?1:2))%3];for(const el of panel.querySelectorAll('.modeCard'))el.classList.toggle('last',el.querySelector('canvas').dataset.op===lastMode);fx(620,760,.05,.07)
+}
+let modeTime=0;
+const sandbag=(x,y,s,a=0,col='#c99a5c')=>local(x,y,s,a,()=>{path('M-46 4Q-50 -20 -30 -22Q0 -28 30 -22Q50 -20 46 4Q46 20 28 21Q0 25 -28 21Q-46 20 -46 4Z',col,INK,4);flat('M-38 -2Q-38 -14 -26 -15Q0 -20 22 -16Q0 -13 -22 -8Q-32 -5 -38 -2Z','#e3bd80');path('M34 -19Q28 0 33 18',null,'#8f6838',2.6);line('M-14 10L-4 8M4 12L14 10','#a1763f',2.4)});
+function modeHero(o,x,y,s,aim,id,flash){
+  const v=Object.create(game,{outfit:{value:{...o,pal:'none',body:o.body}},scale:{value:s},time:{value:modeTime},reload:{value:0},kick:{value:flash?.07:0},player:{value:{x,y,step:0,walk:0}},aim:{value:aim},mode:{value:'ready'},gun:{value:id===undefined?game.gun:game.configure(id,[])}});player(v);
+  if(flash){const b=v.barrel(0);local(b.mx,b.my,1.5*s/1.7,b.angle,()=>{glow(5,0,63,'#ffda3299');flat('M-3 0L6 -16L11 -6L36 -1L15 5L8 16Z','#ff8528');flat('M-2 0L6 -9L9 -3L27 -1L10 3L7 10Z','#fffbb8')})}
+}
+function drawMode(kind,w,h){
+  const t=modeTime;
+  if(kind==='daily'){
+    rect(0,0,w,h,grad(0,h*.8,['#e2553f','#ff8f4a','#ffd07a']));dot(w*.74,h*.55,66,'#fff0b8');
+    path('M0 190Q60 150 110 176Q170 138 230 172Q290 146 372 180V262H0Z','#a5503f',null);for(let x=8;x<w;x+=23){rect(x,164,7,54,'#5c2f35');flat('M'+(x-2)+' 166L'+(x+3.5)+' 152L'+(x+9)+' 166Z','#5c2f35')}rect(0,178,w,6,'#5c2f35');rect(0,214,w,h,'#7a8b3d');rect(0,214,w,6,'#93a64b');
+    // He carries it in his beak, so the beak goes on last, over the edge of the page
+    const bob=Math.sin(t*3)*2,tilt=Math.sin(t*2)*.025,duck=draw=>local(104,h-20+bob,3.15,tilt,draw),y=108+bob;oval(106,h-16,76,13,'#3b471f90');duck(()=>palArt.duck(t,0));
+    for(let i=0;i<7;i++){const a=-PI*(.08+i*.14);seg(287+Math.cos(a)*72,y+Math.sin(a)*78,287+Math.cos(a)*86,y+Math.sin(a)*95,'#ffe27a',7)}
+    local(287,y,1,.07+tilt,()=>{rect(-51,-46,102,104,'#fffdf2',INK,5,9);path('M-51 -20V-37Q-51 -46 -42 -46H42Q51 -46 51 -37V-20Z','#e8463c',INK,5);for(const x of [-26,26]){rect(x-5,-58,10,24,'#cfd8e4',INK,3.4,4)}label(String(new Date().getDate()),0,20,64,'#1b2436',null)});
+    duck(()=>{path('M31 -45Q41 -47 46 -42Q42 -37 30 -38Z','#ff9a2e',INK,2.2);line('M32 -41.4Q39 -40.6 45 -42','#b85c10',1.3)});return
+  }
+  if(menuBack.width){const W=menuBack.width,H=menuBack.height,sw=W*.52,sh=sw*h/w;c.drawImage(menuBack,W*.43,Math.max(0,H*.81-sh),sw,sh,0,0,w,h)}else rect(0,0,w,h,'#27335a');
+  const me=game.outfit,shot=(t*1.4)%1<.24;
+  if(kind==='solo'){
+    posed(15,250,228,1.12,t*2,1);posed(0,330,250,1.3,t*2+1,0);posed(2,292,206,.98,t*2+2,2);
+    oval(96,h-6,80,12,'#0d2d3090');modeHero(me,92,h-2,1.72,{x:w,y:118},undefined,shot);
+  }else{
+    const mate={...plainLook(),pal:'none',survivor:me.survivor==='lottie'?'james':'lottie'};usualHair(mate);
+    posed(8,306,214,1.02,t*2,0);posed(1,344,254,1.16,t*2+2,1);posed(0,268,196,.84,t*2+1,2);
+    modeHero(me,74,h-34,1.44,{x:w,y:84},undefined,shot);modeHero(mate,158,h+8,1.44,{x:w,y:150},9,(t*1.4+.5)%1<.24)
+  }
+  sandbag(24,h-14,1.02,-.05);sandbag(kind==='duo'?224:206,h-10,.98,.04);sandbag(kind==='duo'?122:112,h-4,1.08,.01,'#bd8d50');if(kind==='duo')sandbag(46,h-44,.86,-.03)
+}
+// Still, except for the one being looked at
+function paintModes(dt=0){
+  const look=dt?panel.querySelector('.modeCard:hover canvas'):0;if(dt&&(!look||calm.matches))return;modeTime+=dt;
+  for(const el of look?[look]:panel.querySelectorAll('[data-mode]')){const p=c;c=setup(el,372,262,2);try{drawMode(el.dataset.mode,372,262)}finally{c=p}}
+}
+// Remembers that something arrived for the wardrobe until it has been looked at
+const gearNew=on=>{try{if(on!==undefined)localStorage.setItem('corpsecontrol.gear',on?'1':'');return localStorage.getItem('corpsecontrol.gear')==='1'}catch{return false}};
 const channelMuted=key=>key==='master'?muted:settings[key==='volume'?'sfxMute':'musicMute']==='on';
 const channelOff=key=>channelMuted(key)||!settings[key];
 function settingsHTML(){
@@ -6828,7 +6928,7 @@ function settingsHTML(){
   };
   return closeButton+'<h1 id="panelTitle">Settings</h1><div class="settingCols">'+settingGroups.map(col=>'<div>'+col.map(([title,keys])=>'<section><h2>'+title+'</h2>'+keys.map(row).join('')+'</section>').join('')+'</div>').join('')+'</div><div class="wipe">'+
     (askReset?'<span>This erases <b>every</b> unlock, Bit, stat, record and saved run. Type RESET to go ahead.</span><input id="resetBox" maxlength="5" autocomplete="off" spellcheck="false" aria-label="Type RESET">'+button('Erase','wipe','act red',true)+button('Keep everything','keep','act green'):
-      button('Transfer save','codes','act blue')+button('Restore defaults','defaults','act')+'<i class="gap"></i>'+button('Reset progress','reset','act danger'))+'</div>'
+      button('Report a bug','bug','act')+button('Transfer save','codes','act blue')+button('Restore defaults','defaults','act')+'<i class="gap"></i>'+button('Reset progress','reset','act danger'))+'</div>'
 }
 // Sliders move without redrawing the page, or the handle would be pulled out from under your finger.
 function showLevels(){
@@ -8246,9 +8346,9 @@ class Echo extends Duo{
 // ---------- What travels ----------
 const zFlags=['swing','biting','crawl','helmet','shield','armour','windup','charge','fade','rise','parked','rally','lift','frozen','burning','slip','slipMax','gold','special','build','groove'];
 const tidy=n=>typeof n==='number'?Math.round(n*100)/100:n;
-const shareable=new Set(['impact','cash','wall','boss','roar','scream','spit','splash','blast','blasted','broken','cripple','summon','mend','gold','shot','buy','used','fire','tracer','zap','lift','lob','bricked','hammer','built','plank','dig','mound','climb','slip','bump','coin','stubborn','panic','insured','petsave','faded','charged','stocked','skint']);
+const shareable=new Set(['impact','cash','wall','boss','roar','scream','spit','splash','blast','blasted','broken','cripple','summon','mend','gold','shot','buy','used','fire','tracer','zap','lift','lob','bricked','hammer','built','plank','dig','mound','climb','slip','bump','coin','stubborn','panic','insured','petsave','faded','charged','stocked','skint','returned']);
 // Things that only concern the player they happen to
-const personal=new Set(['cash','loading','loaded','equip','miss','mend','buy','coin','faded','stocked','skint','charged','guarded','insured']);
+const personal=new Set(['cash','loading','loaded','equip','miss','mend','buy','coin','faded','stocked','skint','charged','guarded','insured','returned']);
 // What lies about on the field, and which parts of it the picture needs
 const coLists={marks:['x','y','thrown'],planks:['lane','x','hp','max','flash','born'],coins:['x','y','n','mine','left','x0','y0','t'],bombs:['key','x','y','t'],fires:['x','y','left','rx','ry'],mines:['lane','x','arm'],turrets:['x','y','left','aim','cool'],cars:['lane','x'],peels:['lane','x','t']};
 function pack(d){
@@ -8489,6 +8589,7 @@ class Session{
       const at=g.shown(seat,d.hand),n=b.pellets||1;
       for(let i=0;i<n;i++){const a=d.a+(n>1?((i+.5)/n*2-1)*b.cone*Math.PI/180:0);g.bullets.push({x:d.x,y:d.y,dx:Math.cos(a),dy:Math.sin(a),speed:b.speed,dmg:0,life:0,color:b.color,id:b.id,result:null,seat,pierce:b.pierce,charged:b.charged,done:d.done,ox:at.x-d.x,oy:at.y-d.y})}
     }
+    if(kind==='returned'&&(seat!==g.me||!g.putBack(d.id)))return;
     if(kind==='impact'&&d.z)d.z.flash=.095;
     this.see(kind,d,seat)
   }
@@ -8587,7 +8688,7 @@ function coopHTML(){
   const s=coop,old=s?null:savedDuo(),top='<h1 id="panelTitle">',leave=button('Leave','co-leave','padOption');
   if(s){stage.classList.add('coop');stage.style.setProperty('--mate',coTones[1-s.seat])}
   if(!s)return closeButton.replace('data-op="close"','data-op="co-leave"')+top+'Play duo</h1><canvas id="duoArt"></canvas><p>'+(coNote||'Hold one barricade together. Every gun, every boss, no last wave.')+'</p><div class="coStart">'+(old?button('<span>Carry on<small>Wave '+(old.done+1)+(old.mate?' with '+tagName(old.mate):'')+'</small></span>','co-carry','green',coBusy):'')+'<div class="coPair">'+button(coBusy?'Setting up...':old?'New game':'Host a game','co-host',old?'':'green',coBusy)+button('Customise','co-look','blue')+'</div><span>or join a friend</span><div class="coJoin"><input id="coCode" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="5-LETTER CODE" aria-label="Join code">'+button('Join','co-join','green',coBusy)+'</div></div><p class="fine">The host\'s browser runs the game, so host from the faster computer.'+(old?' A new game replaces the one you put away.':' If you close the page, you can carry on from the same wave later.')+'</p>';
-  if(s.view==='wait')return splash+top+'Room <em>'+s.code+'</em></h1><p>Your friend opens this page, picks Duo and types that code.</p><div class="coCode">'+s.code+'</div><p class="fine">'+(s.g.done?'Your run is ready at wave '+(s.g.done+1)+'. ':'')+'Waiting for player two...</p><div class="row">'+button('Customise','co-look','blue')+'</div>'+leave;
+  if(s.view==='wait')return splash+top+'Room <em>'+s.code+'</em></h1><p>Your friend presses Play, picks Duo and types that code. New here? They press Join a friend.</p><div class="coCode">'+s.code+'</div><p class="fine">'+(s.g.done?'Your run is ready at wave '+(s.g.done+1)+'. ':'')+'Waiting for player two...</p><div class="row">'+button('Customise','co-look','blue')+'</div>'+leave;
   const bug=button('Report a bug','bug','padOption');
   if(s.view==='hold')return splash+top+'Paused</h1><p>'+(s.note||'Waiting...')+'</p>'+(!s.guest&&s.paused&&s.here[1]&&s.link.open?'<div class="row">'+button('Resume','co-resume','green')+'</div>':'')+bug+leave;
   if(s.view==='guestmenu')return splash+top+'Still running</h1><p>Only the host can pause. Your teammate is on their own out there.</p><div class="row">'+button('Back to the fight','co-back','green')+'</div>'+bug+leave;
@@ -8637,7 +8738,7 @@ function saveTyped(){
 }
 document.addEventListener('focusout',e=>{if(e.target.id==='coName'){saveTyped();e.target.value=career.name}});
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='coName')e.target.blur()});
-document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='coCode')coopAction('co-join')});
+document.addEventListener('keydown',e=>{if(e.target.id!=='coCode')return;if(e.key==='Enter')coopAction('co-join');else if(e.key==='Escape'){e.preventDefault();coopAction('co-leave')}});
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&coop&&!coop.guest&&coop.g.mode==='fight'&&!coop.paused)coop.pause()});
 // ---------- The co-op shop ----------
 let coPress=false,stripShown='';
@@ -8899,6 +9000,7 @@ function eventFX(kind,d){
     case 'banana':burst(d.x,d.y,16,['#ffe14d','#fff6b0','#6b4a26'],210);ring(d.x,d.y,60*game.scale,'#ffe14d',.5,7);pop(d.x,d.y+38*game.scale,'FRUIT FOUND','#ffe14d',24,1.4);[660,880,1100].forEach((f,i)=>fx(f,f*1.02,.07,.22,'triangle',i*.09));break;
     case 'petsave':petBlocks(d);break;
     case 'drain':drainHit(d);break;
+    case 'returned':{const n=$('ammoBack');n.classList.remove('go');void n.offsetWidth;n.classList.add('go');n.onanimationend=()=>n.classList.remove('go');if(once('returned',60)){fx(3400,3250,.075,.16,'triangle');fx(5100,4900,.035,.1,'sine',.012);fx(2300,2250,.045,.09,'triangle',.055)}break}
     case 'insured':pop(game.player.x,game.player.y-138*game.scale,'COMBO SAVED!','#7fd0ff',30,1.2);ring(game.player.x,game.player.y-50*game.scale,70*game.scale,'#7fd0ff',.45,7);fx(620,1240,.11,.2,'triangle');fx(1240,1240,.06,.18,'sine',.12);break;
     case 'panic':announce('Everybody panic!');ring(d.x,d.y-40*game.scale,230*game.scale,'#a9e6ff',.6,12);for(let i=0;i<4;i++)fx(i%2?620:880,i%2?620:880,.1,.13,'square',i*.14);break;
     case 'stubborn':fx(180,320,.2,.3,'square');fx(700,1400,.1,.3,'triangle',.08);shake=4;break;
@@ -9132,7 +9234,8 @@ function renderPanelNow(){
   if(overlay==='pause')html=closeButton+splash+'<h1 id="panelTitle">Paused</h1><p>Wave '+g.wave+' · '+CASH(g.cash)+' · Combo ×'+g.combo+'</p><div class="stack">'+button('Resume','close','green')+'<div class="two">'+button(icon('trophy')+' Records','records','blue')+button('Settings','settings')+'</div><div class="two">'+button('How to play','help')+button('Main menu','home')+'</div>'+button('Report a bug','bug','padOption')+button('End run','restart','padOption')+'</div>';
   if(overlay==='help')html=helpHTML();
   if(overlay==='book')html=bookHTML();
-  if(overlay==='restart')html=splash+'<h1 id="panelTitle">End this run?</h1><p>Collect '+bits(payout(g).total)+' Brain Bits now. Your cash, weapons and barricade will reset. All Customisation purchases stay.</p><div class="row">'+button('Cancel','close')+button('End &amp; bank','bank','pink')+'</div>';
+  if(overlay==='playmenu')html=modesHTML();
+  if(overlay==='restart')html=splash+'<h1 id="panelTitle">End this run?</h1><p>Collect '+bits(payout(g).total)+(payout(g).total===1?' Brain Bit':' Brain Bits')+' now. Your cash, weapons and barricade will reset. All Customisation purchases stay.</p><div class="row">'+button('Cancel','close')+button('End &amp; bank','bank','pink')+'</div>';
   if(overlay==='clear')html=splash+'<h1 id="panelTitle">Wave '+g.wave+' <em>cleared!</em></h1>'+stats([['Kills',g.waveKills],['Earned',CASH(g.waveMoney)],['Combo','×'+g.combo],['Score',fmt(g.score)]])+'<p>'+(g.damage?g.wall.filter(n=>n<g.wallMax).length+' of 7 sections damaged.':'All seven sections are intact.')+(g.bounty?' <span class="bounty">Boss bounty: <b>+'+CASH(g.bounty)+'</b></span>':'')+(g.bonus?(g.wave<5?' Early wave bonus':' Wave pay')+': <b>+'+CASH(g.bonus)+'</b>.':'')+(g.wave===sentryFrom&&!g.sentry?' The <b>Sentry</b> is now in the shop, under Defences.':'')+(bookSince.wave===g.wave&&bookSince.n?' <b>'+bookSince.n+(bookSince.n===1?' new entry':' new entries')+'</b> in your Survivor Handbook.':'')+(g.interest?' Your piggy bank added <b>'+CASH(g.interest)+'</b>.':'')+(g.lostCash?' <span class="lost">Bricks knocked <b>'+CASH(g.lostCash)+'</b> out of you. Net gain: <b>'+(g.waveMoney<g.lostCash?'−':'+')+CASH(Math.abs(g.waveMoney-g.lostCash))+'</b>.</span>':'')+' You have <b>'+CASH(g.cash)+'</b>.</p>'+reportLine()+aheadLine()+lessonOutro()+'<div class="row">'+button('$ Shop','shop','gold')+button('Main menu','home')+button('Start wave '+(g.wave+1),'start','green')+'</div><button class="padOption bank" data-op="restart">End run &amp; bank '+bits(payout(g).total)+'</button>';
   if(overlay==='over')html=overHTML(g);
   if(overlay==='summary')html=summaryHTML(g);
@@ -9147,6 +9250,7 @@ function renderPanelNow(){
   if(overlay==='menu')paintFace();
   if(overlay==='help')paintHelp();
   if(overlay==='book')paintBook();
+  if(overlay==='playmenu')paintModes();
   if(overlay==='summary')paintEnd();
   if(overlay==='coop'){paintTeam();paintDuo()}
   if(overlay==='shop'&&coop)coShopDress();
@@ -9164,7 +9268,7 @@ function tooSoon(){
   calmUntil=Math.max(calmUntil,Math.min(now+300,calmLimit));return true
 }
 // Panels that open on top of another screen and go back to it when closed.
-const subPanels=new Set(['shop','locker','restart','records','settings','help','daily','codes','bug','book']);
+const subPanels=new Set(['shop','locker','restart','records','settings','help','daily','codes','bug','book','playmenu']);
 function setOverlay(next,back=false){
   if(!back){if(!subPanels.has(next))trail=[];else if(next!==overlay)trail.push(overlay)}
   if(next==='menu')home=true;else if(!subPanels.has(next)&&!(next==='coop'&&!coop))home=false;
@@ -9228,6 +9332,8 @@ panel.addEventListener('click',e=>{
   if(op.startsWith('co-'))return coopAction(op);
   if(coop&&coShop(op))return;
   if(op==='close')return closePanel();
+  if(overlay==='playmenu'&&modeOps.includes(op))rememberMode(op);
+  if(op==='modes')return pressPlay();
   if(op==='play')return play();
   if(op==='home')return goHome();
   if(op==='locker')return openLocker();
@@ -9386,7 +9492,8 @@ window.addEventListener('keydown',e=>{
   else if(k==='KeyM')toggleAudio();
   else if(k==='KeyV')toggleScreen();
   else if(k==='Escape'||k==='KeyP')pause();
-  else if(k==='Space'&&overlay==='menu')play();
+  else if((k==='Space'||k==='Enter'&&e.target.tagName!=='BUTTON')&&overlay==='menu')runLive()?play():pressPlay();
+  else if(overlay==='playmenu'&&(k==='Space'||k==='ArrowLeft'||k==='ArrowRight'||k==='Enter'&&e.target.tagName!=='BUTTON'))modeKey(k);
   else if(k==='Space'&&(overlay==='clear'||(!overlay&&game.mode==='ready')))start();
   else if(overlay==='reward'&&/^Digit[1-3]$/.test(k)&&game.offer&&!tooSoon())takePrize(game.offer[+k[5]-1]);
   else if(!overlay&&game.mode==='fight'){
@@ -9453,6 +9560,7 @@ function frame(t){
   // The title screen stays alive. Every other panel sits over a still picture.
   if(overlay==='settings')drawAim(rawDt);
   if(overlay==='book')drawBookArt(rawDt);
+  if(overlay==='playmenu')paintModes(rawDt);
   if(overlay==='locker'&&borrowed)drawBorrower();
   if(overlay==='coop')drawLobby(rawDt);
   emoteFrame();
