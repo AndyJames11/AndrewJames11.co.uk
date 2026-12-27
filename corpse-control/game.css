@@ -377,7 +377,7 @@ h3{font-size:30rem;-webkit-text-stroke:4rem var(--ink)}
 .common{color:#c3d3e6!important}.uncommon{color:#8fe57a!important}.rare{color:#6cc2ff!important}.epic{color:#d09bff!important}.legendary{color:#ffbc48!important}.mythic{color:#8ff6ff!important}
 .samples.many{grid-template-rows:repeat(4,1fr);gap:7rem}
 .samples.lots{grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(4,1fr);gap:7rem}
-.samples.lots .sample canvas{height:63rem;margin-bottom:-7rem}
+.samples.lots .sample canvas{height:58rem;margin:1rem 0 -2rem}
 .samples.lots .sample{font-size:20rem;padding:0 0 3rem}
 .samples.lots .sample span{position:relative;text-shadow:0 1rem 3rem #0d1a2c}
 .samples.many .sample canvas{height:56rem;margin-bottom:0}
