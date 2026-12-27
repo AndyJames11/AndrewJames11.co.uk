@@ -5851,7 +5851,7 @@ function storeAction(op){
       const bought=before>career.bits;
       if(bought)mergeStats(career.stats,{bitspent:before-career.bits,unlocks:1,['buy.locker.'+slot+'.'+key]:1});
       persist();tracker.dirty=true;
-      game.applyProfile(career,buffOf(career));frozen=false;resize();checkSets();
+      suitUp(game);frozen=false;resize();checkSets();
       if(bought)checkTasks();
       notice=slot==='perk'?perks.find(i=>i.key===key).name+' is now level '+perkLevel(career.unlocks,key):bought?'Unlocked and equipped':'Equipped';
       fx(670,920,.09,.16);if(bought)fx(1120,1620,.06,.18,'sine',.1);
@@ -5913,7 +5913,7 @@ function setAction(what,i){
   if(what==='wear'&&s){
     // Read it through the same checks as a save, so it can never put on something that is not owned.
     const clean=readSets(career.sets,career)[i];career.outfit=structuredClone(clean.outfit);career.paint=clean.paint.slice();
-    tracker.dirty=true;game.applyProfile(career,buffOf(career));frozen=false;checkSets();notice='Wearing '+s.name;fx(670,920,.09,.16);fx(520,780,.07,.14,'triangle',.07)
+    tracker.dirty=true;suitUp(game);frozen=false;checkSets();notice='Wearing '+s.name;fx(670,920,.09,.16);fx(520,780,.07,.14,'triangle',.07)
   }
   persist();if(what==='wear')resize();renderPanel();hud()
 }
@@ -5939,7 +5939,7 @@ function pickDye(pick,pay){
     career.bits-=item.cost;career.unlocks.push(token);mergeStats(career.stats,{bitspent:item.cost,unlocks:1,['buy.locker.dye.'+key]:1});fx(1120,1620,.06,.18,'sine',.1)
   }
   if(wearing&&career.outfit[storeSlot]!==previewItem)career.outfit[storeSlot]=previewItem;
-  setDye(career,storeSlot,kind,key);dyePick='';persist();tracker.dirty=true;game.applyProfile(career,buffOf(career));frozen=false;checkSets();
+  setDye(career,storeSlot,kind,key);dyePick='';persist();tracker.dirty=true;suitUp(game);frozen=false;checkSets();
   if(clashing(career.outfit)&&!stat('feat.fashion')){tracker.feat('fashion');keepLog()}
   notice=mine?'':item.name+' works on everything you can colour';fx(670,920,.09,.16)
 }
@@ -6217,7 +6217,7 @@ function dailyHTML(){
   openDay();
   const d=career.daily,t=twistOf(d.day),live=liveRun(),mine=live&&game.daily===d.day,next=goalBits(d.goal?d.streak:(d.last===dayBefore(d.day)?d.streak+1:1));
   const nice=new Date(d.day+'T12:00:00').toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'});
-  return closeButton+'<h1 id="panelTitle">Daily run</h1><p class="dayName">'+nice+' · The same waves for everyone, new every day</p><div class="dailyTop">'+
+  return closeButton+'<h1 id="panelTitle">Daily run</h1><p class="dayName">'+nice+' · The same for everyone. Your perks and bonuses are switched off</p><div class="dailyTop">'+
     '<section class="twist"><small>Today\'s twist</small><h2>'+t.name+'</h2><p>'+t.text+'</p></section>'+
     '<section class="target'+(d.goal?' done':'')+'"><small>'+(d.goal?'Done today':'Today\'s target')+'</small><h2>Clear wave '+dailyTarget+'</h2><p>'+(d.goal?'Come back tomorrow for '+goalBits(d.streak+1)+' Bits.':'Worth '+bits(next)+'')+'</p></section>'+
     '<section><small>Your best today</small><h2>'+(d.score?fmt(d.score):'–')+'</h2><p>'+(d.score?'Wave '+d.wave+' cleared':'Not played yet')+' · Streak <b>'+d.streak+'</b></p></section></div>'+
@@ -6257,7 +6257,7 @@ function recordAction(op){
     }else{
       career.off=career.off.includes(key)?career.off.filter(k=>k!==key):[...career.off,key];fx(600,700,.05,.1)
     }
-    persist();game.applyProfile(career,buffOf(career));frozen=false;tracker.dirty=true
+    persist();suitUp(game);frozen=false;tracker.dirty=true
   }
   renderPanel();hud()
 }
@@ -6447,7 +6447,7 @@ function recordsHTML(){
 
 // ---------- menu.js ----------
 // The main menu, the settings screen and the living title picture behind them.
-const version='0.18.7';
+const version='0.18.8';
 let askReset=false;
 function menuHTML(){
   const g=game,live=g.mode!=='ready'||g.done||g.continues,free=freeTokens(),rank=rankFor(career.lifetime);
@@ -7581,7 +7581,7 @@ async function coopAction(op){
     else if(op==='co-undo'&&lookWas){const was=lookWas;lookWas=null;wearLook(o=>{for(const k in o)delete o[k];Object.assign(o,was)},false)}
     else if(op.startsWith('co-starter-')){const s=starters[+op.slice(11)];if(s)wearLook(o=>Object.assign(o,plainLook(s[1])))}
     else if(op.startsWith('co-step-')){const slot=op.slice(8,-2);if(lookRows.some(([s])=>s===slot))stepLook(slot,op.endsWith('r')?1:-1)}
-    coop?.introduce();game.applyProfile&&!coop&&game.applyProfile(career,buffOf(career));fx(670,920,.06,.12);return renderPanel()
+    coop?.introduce();game.applyProfile&&!coop&&suitUp(game);fx(670,920,.06,.12);return renderPanel()
   }
   if(op!=='co-remove')removeAsk=false;
   if(op==='co-carry'){const old=savedDuo();if(!old)return renderPanel();try{coop=new Session('host',old.code,old);coop.view='hold';coop.note='Opening your room...';resize();setOverlay('coop')}catch(e){coop=null;dropDuo();coNote='That run could not be opened.';renderPanel();throw e}return}
@@ -7919,16 +7919,20 @@ function chargeUp({name}){
 // The flash in the middle of an explosion
 function glowUp(x,y,r){if(settings.calm==='on')return;flares.push({x,y,t:.16,big:r})}
 let game,coop=null;
+// What you bring to a run. The daily run is the same for everybody, so perks and bonuses stay at home.
+function suitUp(g,daily=!!g.daily){
+  daily?g.applyProfile({...career,unlocks:career.unlocks.filter(k=>!k.startsWith('perk.'))}):g.applyProfile(career,buffOf(career))
+}
 // Bonuses first: the sandbags were saved with them in place. A daily run brings its own rules.
 function openRun(){
-  game=new Run(eventFX);kitLog={};game.applyProfile(career,buffOf(career));
-  const day=career.checkpoint?.daily;
+  game=new Run(eventFX);kitLog={};
+  const day=career.checkpoint?.daily;suitUp(game,typeof day==='string');
   if(typeof day==='string'&&/^\d{4}-\d\d-\d\d$/.test(day))game.setDaily(day,twistOf(day).rules);
   if(game.resume(career.checkpoint))return true;
   newRun();return false
 }
 function newRun(day=''){
-  const {W,H}=game||{};game=new Run(eventFX);kitLog={};game.applyProfile(career,buffOf(career));
+  const {W,H}=game||{};game=new Run(eventFX);kitLog={};suitUp(game,!!day);
   if(day){game.setDaily(day,twistOf(day).rules);game.equipStart(twistOf(day).start)}else game.equipStart(startWith(career));
   if(W)game.size(W,H)
 }
