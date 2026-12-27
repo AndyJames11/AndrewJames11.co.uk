@@ -4877,8 +4877,8 @@ const perks=[
   ['stubborn','Stubborn Sandbags',18000,'Once a wave, a breaking section holds for #.',2],
   ['second','Second Opinion',20000,'Swap your three boss rewards # a run.',2]
 ].map(([key,name,cost,text,page])=>({key,name,cost,text,page}));
-// Level 2 costs twice as much as level 1, and level 3 four times as much.
-const perkCost=(perk,level)=>perk.cost*[1,2,4][level-1];
+// Level 2 costs half as much again as level 1, and level 3 two and a half times as much.
+const perkCost=(perk,level)=>perk.cost*[1,1.5,2.5][level-1];
 const perkPercent=new Set(['gloves','rounds','danger','game','monocle','patch','pocket','piggy']),perkAlso={rounds:'opener',game:'tricky',monocle:'focus',patch:'belt'};
 const perkSay=(perk,level)=>perk.text.replace('#',perkValue(perk.key,level)).replace('@',perkAlso[perk.key]?Math.round(perkSteps[perkAlso[perk.key]][level-1]*100)+'%':'');
 const perkValue=(key,level)=>{const n=perkSteps[key][level-1];return perkPercent.has(key)?Math.round(n*100)+'%':key==='insure'?['one combo break','two combo breaks','three combo breaks'][n-1]:key==='stubborn'||key==='panic'?n+(n>1?' seconds':' second'):key==='second'?['once','twice','three times'][n-1]:n+' seconds'};
@@ -5042,10 +5042,13 @@ function readProfile(data={}){
   }
   if(Array.isArray(data.unlocks))for(const i of dyePatterns)if(data.unlocks.includes('dye.'+i.key))p.unlocks.push('dye.'+i.key);
   // 0.16.2 made these free. Whoever paid gets the Bits back, once.
-  p.fair=3;p.back=0;const since=data.fair===true||data.fair===1?1:data.fair===2||data.fair===3?data.fair:0;
+  p.fair=4;p.back=0;const since=data.fair===true||data.fair===1?1:[2,3,4].includes(data.fair)?data.fair:0;
   if(Array.isArray(data.unlocks)){p.back=1200*new Set(paid.filter(k=>since<1&&madeFree.includes(k)||since<2&&madeFree2.includes(k))).size;p.bits+=p.back}
   // 0.18.3 retired four perks. Every level paid for comes back, once.
-  p.perkBack=0;if(since<3)for(const [key,each] of [['hands',15000],['belt',6000],['steady',11000],['sneakers',4000]])p.perkBack+=each*[0,1,3,7][perkLevel(paid,key)];p.bits+=p.perkBack;
+  p.perkBack=0;if(since<3)for(const [key,each] of [['hands',15000],['belt',6000],['steady',11000],['sneakers',4000]])p.perkBack+=each*[0,1,3,7][perkLevel(paid,key)];
+  // 0.18.10 made levels 2 and 3 cheaper. The difference comes back, once.
+  if(since<4)for(const k of perks)p.perkBack+=k.cost*[0,0,.5,2][perkLevel(p.unlocks,k.key)];
+  p.bits+=p.perkBack;
   p.duos=(Array.isArray(data.duos)?data.duos:[]).filter(d=>d&&typeof d.id==='string'&&d.id.length<20&&[d.wave,d.kills,d.again,d.at].every(n=>Number.isSafeInteger(n)&&n>=0)&&d.wave>0).slice(0,5).map(d=>({id:d.id,wave:d.wave,kills:d.kills,mate:tagName(d.mate),again:d.again,at:d.at}));
   p.name=tagName(data.name);p.picked=data.picked===true;
   if(data.co&&typeof data.co.id==='string'&&data.co.id.length<20&&[data.co.paid,data.co.done].every(n=>Number.isSafeInteger(n)&&n>=0))p.co={id:data.co.id,paid:data.co.paid,done:data.co.done};
@@ -5096,7 +5099,8 @@ function acquire(p,slot,key,id=0){
   return true
 }
 function payout(run){
-  const waves=run.done*12,bosses=(run.bosses||0)*25,kills=Math.round(run.kills*.75),base=waves+kills+bosses,percent=Math.min(50,run.best);
+  // 12 for a wave, and one more for each wave past the fifth, so a long run is worth staying for
+  const late=Math.max(0,run.done-5),waves=run.done*12+late*(late+1)/2,bosses=(run.bosses||0)*60,kills=Math.round(run.kills*.75),base=waves+kills+bosses,percent=Math.min(50,run.best);
   const bonus=Math.round(base*percent/100);
   return {waves,kills,bosses,percent,bonus,total:base+bonus}
 }
@@ -5997,7 +6001,7 @@ function lockerHTML(){
     (storeTab==='perks'?perkHTML():storeTab==='sets'?setsHTML():fittingRoom())+
     '<div class="career"><strong>Rank '+rank.level+' · '+rank.title+'</strong><div class="rankTrack"><i style="width:'+pct+'%"></i></div>'+
     '<span>'+fmt(rank.next-career.lifetime)+' to rank '+(rank.level+1)+'</span><span>Runs <b>'+fmt(stat('games'))+'</b></span><span>Kills <b>'+fmt(stat('kills'))+'</b></span><span>Best combo <b>×'+fmt(stat('max.combo'))+'</b></span></div>'+
-    '<div class="earningNote"><span>Run payout · 12 per wave, 0.75 per kill, 25 per boss. Best combo adds 1% each, up to 50%.</span><b>'+prize+'</b></div>'
+    '<div class="earningNote"><span>Run payout · 12 per wave and rising after wave 5, 0.75 per kill, 60 per boss. Best combo adds 1% each, up to 50%.</span><b>'+prize+'</b></div>'
 }
 function paintPreviews(){
   if(storeTab==='perks')return;
@@ -6447,7 +6451,7 @@ function recordsHTML(){
 
 // ---------- menu.js ----------
 // The main menu, the settings screen and the living title picture behind them.
-const version='0.18.9';
+const version='0.18.10';
 let askReset=false;
 function menuHTML(){
   const g=game,live=g.mode!=='ready'||g.done||g.continues,free=freeTokens(),rank=rankFor(career.lifetime);
@@ -8408,7 +8412,7 @@ setOverlay(game.mode==='over'?'over':'menu');
 // Ranks earned before there were rewards for them pay out on the first visit.
 if(oldRanks){persist();const n=rankFor(career.lifetime).level-1;if(n)toast('Rank rewards',n+(n>1?' rewards':' reward')+' for your rank','See Records')}
 if(career.tokensBack){toast('Bonuses rebalanced','Your tokens are back, ready to place','Records');career.tokensBack=false;persist()}
-if(career.perkBack){toast('Perks reworked','Retired perks are refunded in full','+'+fmt(career.perkBack)+' Bits');career.perkBack=0;persist()}
+if(career.perkBack){toast('Perks reworked','Your refund for the changes','+'+fmt(career.perkBack)+' Bits');career.perkBack=0;persist()}
 if(career.back){toast('Now free','More looks are free','+'+fmt(career.back)+' Bits');career.back=0;persist()}
 checkSets();
 requestAnimationFrame(frame);
