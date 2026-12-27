@@ -17,7 +17,7 @@ const guns=[
   ['M249','Light machine gun',36000,72,120,12,2.4,1870,88,'#ffcd65'],
   ['Minigun','Rotary cannon',65000,80,300,20,3.55,2050,92,'#ff6b44'],
   ['Shotgun','Pump action',1500,15,6,1.45,1.9,1250,76,'#ffb35c'],
-  ['AA-12','Auto shotgun',26000,19,20,4.6,2.4,1300,78,'#ff9d5c'],
+  ['AA-12','Auto shotgun',26000,26,20,4.6,2.4,1300,78,'#ff9d5c'],
   ['Crossbow','Goes through everyone',8500,290,1,3,1.1,1500,72,'#d9f2a0'],
   ['Ray Gun','Secret weapon',30000,200,20,3.6,2.1,1150,60,'#7dffcf'],
   ['Arc Welder','Secret weapon',38000,165,24,4.2,2.3,2600,74,'#8fd3ff'],
@@ -6447,7 +6447,7 @@ function recordsHTML(){
 
 // ---------- menu.js ----------
 // The main menu, the settings screen and the living title picture behind them.
-const version='0.18.6';
+const version='0.18.7';
 let askReset=false;
 function menuHTML(){
   const g=game,live=g.mode!=='ready'||g.done||g.continues,free=freeTokens(),rank=rankFor(career.lifetime);
