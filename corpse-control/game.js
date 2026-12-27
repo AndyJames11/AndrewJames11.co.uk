@@ -2432,8 +2432,9 @@ function playerArt(g){
     if(lean){c.translate(0,-53);c.rotate(-lean);c.translate(0,53)}
     if(g.portrait){
       // A relaxed pose leaves the front of the jacket visible in the fitting room.
-      local(-13,-52+bob,1,1.85,()=>{
-        rect(1,-6,21,13,skin[0],INK,3,5);sleeve(()=>{rect(-5,-9,17,18,cloth[0],INK,3,6);line('M-1 4L6 4',cloth[2],2.3)});armwear(o.arms,1.85)
+      const [turn,long]=g.reach||[1.85,21];
+      local(g.reach?-5:-13,-52+bob,1,turn,()=>{
+        rect(1,-6,long,13,skin[0],INK,3,5);sleeve(()=>{rect(-5,-9,17,18,cloth[0],INK,3,6);line('M-1 4L6 4',cloth[2],2.3)});armwear(o.arms,1.85)
       });
       return
     }
@@ -5812,8 +5813,13 @@ function torso(o,cloth,skin,bob){
   }
   path(her?'M-16 -36L16 -38L17 -28L-15 -26Z':'M-19 -36L17 -38L17 -28L-17 -26Z',o.top==='suit'?INK:'#644439',INK,3);
   rect(6,-36,9,7,'#ffc14c',INK,1.6,1);
-  if(o.top==='coat'){path(her?'M-17 -35L-21 -13Q-10 -9 2 -13L3 -29L6 -12Q14 -12 19 -16L17 -35Q0 -29 -17 -35Z':'M-20 -36L-24 -13Q-12 -8 1 -13L3 -29L6 -12Q15 -12 21 -16L18 -37Q0 -30 -20 -36Z',light,INK,3.2);flat('M-19 -30L-22 -15Q-15 -12 -10 -12L-9 -28Z',dark);line('M7 -29L9 -16',trim,2);path('M-19 -35Q0 -29 17 -36L17 -30Q0 -23 -20 -29Z',dark,INK,2.2);rect(4,-35,8,7,'#ffd257',INK,1.8,1)}
-  if(o.top==='suit'){path('M-19 -33L-23 -16L-13 -11L-4 -27Z',dark,INK,2.6);path('M18 -34L20 -18L12 -15L7 -28Z',light,INK,2.6)}
+  if(o.top==='coat'){
+    // A proper jacket hem: it hugs the hips and stops there, so the legs still show
+    const [L,R]=her?[-17,17]:[-20,18];
+    path('M'+L+' -37L'+(L-.4)+' -24Q-10 -20.5 2 -23.5L3 -33L5 -23.5Q12 -22 '+(R+.4)+' -25L'+(R-1)+' -38Q0 -33 '+L+' -37Z',light,INK,3);
+    flat('M'+(L+1.6)+' -34.5L'+(L+.8)+' -25Q-14 -23 -9.5 -22.8L-9 -33.8Z',dark);line('M-15 -29.5H-10',INK,1.6);line('M10 -30H15',INK,1.6);line('M3 -34L4 -24',INK,2);dot(8.5,-33.5,1.7,'#ffd257',INK,1.2)
+  }
+  if(o.top==='suit'){const L=her?-18:-20;path('M'+L+' -36L'+(L-2)+' -20L'+(L+7)+' -16L-3 -29Z',dark,INK,2.6);path('M17 -36L18 -23L11 -21L6 -30Z',light,INK,2.6)}
 }
 function neckwear(kind,bob){
   local(6,-55+bob,1,0,()=>{
@@ -6764,7 +6770,7 @@ function recordsHTML(){
 
 // ---------- menu.js ----------
 // The main menu, the settings screen and the living title picture behind them.
-const version='0.22.0';
+const version='0.22.1';
 let askReset=false;
 // The sign over the door. Drawn, not typed: two words the same width, a bite, some slime and a guest.
 const wordmark=(()=>{
@@ -8677,8 +8683,8 @@ function giveStep(){
   const cash=Math.floor(coop.g.cash),now=performance.now();if(giveLock&&now-giveLock.at<1000)return Math.min(giveLock.n,Math.max(0,cash));
   giveLock=null;return Math.min(cash,(giveSteps.find(([from])=>cash>=from)||[0,0])[1])
 }
-const giveButton=()=>'<button class="giveBtn" data-give title="Give (G). Hold to keep giving" '+(giveStep()?'':'disabled')+'>+'+CASH(giveStep())+'</button>';
-const askButton=()=>'<button class="askBtn" data-asking title="Ask for cash (H)" '+(coop.asking(coop.seat)?'disabled':'')+'>'+(coop.asking(coop.seat)?'Asking...':'Ask')+'</button>';
+const giveButton=()=>'<button class="giveBtn" data-give title="Hold to keep giving" '+(giveStep()?'':'disabled')+'>+'+CASH(giveStep())+'</button>';
+const askButton=()=>'<button class="askBtn" data-asking title="Ask for cash" '+(coop.asking(coop.seat)?'disabled':'')+'>'+(coop.asking(coop.seat)?'Asking...':'Ask')+'</button>';
 function giveOnce(){
   if(!coop||!coop.here[1-coop.seat])return false;const n=giveStep();if(n<1)return false;
   giveLock={n:giveLock?.n||n,at:performance.now()};coop.order('give',{n});coop.gone=(coop.gone||0)+n;flyBill(false);fx(1319,1568,.05,.09,'sine');moneyRow(coop);return true
@@ -8695,8 +8701,6 @@ document.addEventListener('pointerdown',e=>{const b=e.target.closest?.('[data-gi
 // Enter or Space on a focused button arrives as a click without a pointer
 document.addEventListener('click',e=>{const b=e.target.closest?.('[data-give],[data-asking]');if(b&&!e.detail)b.hasAttribute('data-give')?giveOnce():askCash()});
 for(const e of ['pointerup','pointercancel','blur'])window.addEventListener(e,stopGiving);
-document.addEventListener('keydown',e=>{if(!coop||e.repeat||e.ctrlKey||e.metaKey||e.altKey||e.target.tagName==='INPUT'||coop.after==='done')return;if(e.code==='KeyG')startGiving();if(e.code==='KeyH')askCash()});
-document.addEventListener('keyup',e=>{if(e.code==='KeyG')stopGiving()});
 // The money at the top of the screen
 let moneyShown='';
 function moneyRow(s){
