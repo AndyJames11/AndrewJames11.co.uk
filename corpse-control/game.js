@@ -283,12 +283,48 @@ const sights={
 const bananas={graveyard:[.845,.72],beach:[.36,.8],disco:[.82,.74],camp:[.36,.76],ball:[.86,.82],pond:[.82,.6]};
 // Where the hidden bears can peek out: gaps between the HUD, above the fence.
 const bearSpots=[[.31,.62],[.36,.8],[.395,.5],[.63,.78],[.69,.55],[.75,.82],[.8,.6]],bearWaves=[4,9,14];
+// ---------- Now and then, something else happens ----------
+const eventList={
+  dark:{name:'Power cut',tip:'You have a torch. They have glowing eyes.'},
+  overtime:{name:'Overtime',tip:'25% more zombies, and 25% extra basic pay for each one.'},
+  ducks:{name:'Duck crossing',tip:'Stand near scared ducklings to get them moving.'},
+  crate:{name:'Wrong delivery',tip:'A crate is coming down. Shoot it open, or don\'t.'},
+  inspect:{name:'Structural inspection',tip:'Don\'t lose a single sandbag section.'}
+};
+// What the salesman sells. Prices are per wave unless they are flat.
+const deals={
+  glue:{kind:'fair',name:'Industrial Adhesive',rate:30,text:'Every standing sandbag section gets 35% of its health back.'},
+  rounds:{kind:'fair',name:'Questionably Fresh Ammunition',rate:25,text:'Reloads are 20% faster for the next two waves.'},
+  time:{kind:'fair',name:'Borrowed Time',rate:45,text:'Zombies walk 15% slower next wave. Bosses only 5%.'},
+  temp:{kind:'fair',name:'Temporary Employment',rate:35,text:'A very small builder patches your weakest section for the first 30 seconds of the next wave.'},
+  briefcase:{kind:'gamble',name:'Mystery Briefcase',rate:30,text:'30% chance of double your money. 35% chance of a refund. 35% chance of a photograph.'},
+  oil:{kind:'gamble',name:'Experimental Gun Oil',rate:20,text:'65% chance of shooting 30% faster next wave. 35% chance of shooting 10% slower.'},
+  cover:{kind:'gamble',name:'Barricade Insurance',rate:20,text:'The first section to break next wave is rebuilt on the spot at half health. If none do, thanks for the money.'},
+  brick:{kind:'joke',name:'An Actual Brick',flat:50,text:'It is a brick. No gameplay benefit.'},
+  air:{kind:'joke',name:'Premium Air',flat:100,text:'One jar, lightly used. No gameplay benefit.'},
+  button:{kind:'joke',name:'Emergency Duck',flat:150,text:'A big red button. Works once. No gameplay benefit.'}
+};
+const dealKeys=Object.keys(deals),boonMax={rounds:2,time:1,temp:1,oil:1,jam:1,cover:1,brick:1,air:1,button:1};
+// The whole run is planned from one number, so refreshing the page never changes what is coming.
+function makePlan(fate,boss){
+  const roll=dice(fate^0x51f15e),events=new Map(),visits=new Set(),busy=w=>boss(w)||w===6||w===11||w===17;
+  let w=7+Math.floor(roll()*3),last='';
+  while(w<400){
+    while(busy(w))w++;
+    const pool=Object.keys(eventList).filter(k=>k!==last&&(!isRush(w)||k!=='dark'&&k!=='overtime'));
+    last=pool[Math.floor(roll()*pool.length)];events.set(w,last);w+=4+Math.floor(roll()*4)
+  }
+  // He never turns up with a boss reward, or right before something else new.
+  let d=6+Math.floor(roll()*3);
+  while(d<400){while(boss(d)||events.has(d+1))d++;visits.add(d);d+=4+Math.floor(roll()*3)}
+  return {events,visits}
+}
 class Run {
   constructor(emit=()=>{}){
     this.emit=emit;this.mode='ready';this.wave=1;this.time=0;this.tier=0;this.buff=noBuff;this.wall=Array(LANES).fill(tiers[0]);
     this.dent=Array(LANES).fill(0);this.combo=0;this.best=0;this.kills=0;this.cash=0;this.earnings=0;this.shots=0;this.headshots=0;
     this.score=0;this.spent=0;this.continues=0;this.bosses=0;this.headkills=0;this.topKill=0;this.topGun=0;this.fired=0;this.revived=0;this.legacy=0;this.touched=0;this.missed=0;this.fixed=0;this.fitted=0;this.globs=[];
-    this.active={};this.gift=0;this.offer=null;this.rules={};this.daily='';this.bears=0;this.charged=[];this.chargeStep=0;this.chargeReady=0;this.seen=0;this.spared=0;this.sight=[];this.mending=-1;this.mendTime=0;this.grace=0;this.rerolls=0;this.nana=0;this.landed=0;this.mends=0;this.boomkills=0;this.duckkills=0;this.trek=0;this.clock=0;this.still=0;this.tally=Array(guns.length).fill(0);this.heat=0;this.peelCount=0;this.away={};this.interest=0;this.coins=[];this.clearField();
+    this.fate=Math.floor(Math.random()*2147483647);this.planned=null;this.boons={};this.stall=null;this.event='';this.report=null;this.active={};this.gift=0;this.offer=null;this.rules={};this.daily='';this.bears=0;this.charged=[];this.chargeStep=0;this.chargeReady=0;this.seen=0;this.spared=0;this.sight=[];this.mending=-1;this.mendTime=0;this.grace=0;this.rerolls=0;this.nana=0;this.landed=0;this.mends=0;this.boomkills=0;this.duckkills=0;this.trek=0;this.clock=0;this.still=0;this.tally=Array(guns.length).fill(0);this.heat=0;this.peelCount=0;this.away={};this.interest=0;this.coins=[];this.clearField();
     this.spins=[];this.spunUntil=-1;this.heading=0;
     this.bullets=[];this.enemies=[];this.pending=[];this.queueTime=0;
     this.done=0;this.total=waveCount(1);this.waveMoney=0;this.waveKills=0;
@@ -298,9 +334,13 @@ class Run {
     this.player={x:0,y:0,step:0,walk:0};this.aim={x:0,y:0};this.size(1440,840);
   }
   // Everything thrown, placed or parked. None of it outlives the wave.
-  clearField(){this.marks=[];this.planks=[];this.daze=0;this.safeAt=0;this.brickAt=0;this.digAt=0;this.edge=0;this.trod=0;this.laneAt=-1;this.laneFor=0;this.laneMost=0;this.razed=false;this.peels=[];this.coins=[];this.stub=null;this.stubUsed=false;this.heat=0;this.bombs=[];this.fires=[];this.mines=[];this.turrets=[];this.cars=[];this.bear=null;this.bearAt=0;this.lonely=0;this.useCool=0;this.mending=-1;this.mendTime=0;this.sight=[]}
+  clearField(){this.ducks=[];this.crate=null;this.dropped=false;this.condemned=false;this.scuffed=false;this.workFor=0;this.workTick=0;this.marks=[];this.planks=[];this.daze=0;this.safeAt=0;this.brickAt=0;this.digAt=0;this.edge=0;this.trod=0;this.laneAt=-1;this.laneFor=0;this.laneMost=0;this.razed=false;this.peels=[];this.coins=[];this.stub=null;this.stubUsed=false;this.heat=0;this.bombs=[];this.fires=[];this.mines=[];this.turrets=[];this.cars=[];this.bear=null;this.bearAt=0;this.lonely=0;this.useCool=0;this.mending=-1;this.mendTime=0;this.sight=[]}
   // A daily run has its own dice and its own twist.
-  setDaily(day,rules){this.daily=day;this.rules=rules||{};this.arsenal=this.arsenal.map(g=>this.configure(g.id,g.mods));this.gun=this.arsenal[this.gun.id];for(const g of this.arsenal)if(this.ammo[g.id]!==undefined)this.ammo[g.id]=g.mag;this.wall.fill(this.wallMax);this.total=this.count(this.wave)}
+  setDaily(day,rules){this.daily=day;this.planned=null;this.fate=Math.abs([...day].reduce((a,c)=>Math.imul(a,31)+c.charCodeAt(0)|0,23));this.rules=rules||{};this.arsenal=this.arsenal.map(g=>this.configure(g.id,g.mods));this.gun=this.arsenal[this.gun.id];for(const g of this.arsenal)if(this.ammo[g.id]!==undefined)this.ammo[g.id]=g.mag;this.wall.fill(this.wallMax);this.total=this.count(this.wave)}
+  get plan(){return this.planned||=makePlan(this.fate,w=>this.bossWave(w))}
+  luck(salt){return dice(this.fate+salt*7919|0)}
+  // What the next wave will be, if it is anything special.
+  get ahead(){return this.plan.events.get(this.done+1)||''}
   count(w){return waveCount(this.bossWave(w)?Math.ceil(w/5)*5:w)}
   bossWave(w){return isBoss(w)||!!this.rules.bosses&&w%this.rules.bosses===0}
   // The numbers for a boss wave out of turn come from the next real one.
@@ -349,7 +389,7 @@ class Run {
       for(const b of this.bullets){b.x=X(b.x);b.y*=h/oldH}
       for(const g of this.globs)g.gone=true;
       this.marks=[];
-      for(const o of [...this.peels,...this.coins,...this.planks]){o.x=X(o.x);if(o.y)o.y*=h/oldH}
+      for(const o of [...this.peels,...this.coins,...this.planks,...this.ducks,...this.crate?[this.crate]:[]]){o.x=X(o.x);if(o.y)o.y*=h/oldH}
     }
     if(this.mode==='ready'){
       p.x=this.W*.19;p.y=this.foot(3);this.aim={x:w*.564,y:this.foot(3)-70*this.scale};
@@ -376,7 +416,7 @@ class Run {
     const failed=this.mode==='over';
     if(!failed&&this.mode!=='clear'&&!(this.mode==='ready'&&(this.done>0||this.continues>0)))return null;
     const {done,wall,tier,cash,kills,earnings,shots,headshots,best,combo,gun,ammo,score,spent,continues,bosses,headkills,topKill,topGun,fired,revived,legacy,touched,missed,fixed,fitted,gift,bears,chargeStep,chargeReady,seen,spared,rerolls,nana,landed,mends,boomkills,duckkills,still,daily}=this;
-    return {v:2,failed,done,wall:[...wall],tier,cash,kills,earnings,shots,headshots,best,combo,score,spent,continues,bosses,headkills,topKill,topGun,fired,revived,legacy,touched,missed,fixed,fitted,gift,bears,chargeStep,chargeReady,seen,spared,rerolls,nana,landed,mends,boomkills,duckkills,still,daily,trek:Math.round(this.trek),clock:Math.round(this.clock),tally:[...this.tally],charged:[...this.charged],
+    return {v:2,failed,done,wall:[...wall],tier,cash,kills,earnings,shots,headshots,best,combo,score,spent,continues,bosses,headkills,topKill,topGun,fired,revived,legacy,touched,missed,fixed,fitted,gift,bears,chargeStep,chargeReady,seen,spared,rerolls,nana,landed,mends,boomkills,duckkills,still,daily,trek:Math.round(this.trek),clock:Math.round(this.clock),fate:this.fate,boons:{...this.boons},stall:this.stall?[...this.stall]:null,tally:[...this.tally],charged:[...this.charged],
       offer:this.offer?[...this.offer]:null,active:Object.fromEntries(Object.entries(this.active).map(([k,v])=>[k,Math.max(.1,Math.round(v*10)/10)])),
       gun:gun.id,mods:this.arsenal.map(g=>[...g.mods]),owned:guns.filter(g=>ammo[g.id]!==undefined).map(g=>g.id)};
   }
@@ -415,6 +455,9 @@ class Run {
     for(let k of keys)if(k!=='gun')this[k]=data[k];
     if(Array.isArray(data.tally))this.tally=this.tally.map((n,i)=>valid(data.tally[i])?data.tally[i]:0);
     this.offer=Array.isArray(data.offer)&&data.offer.length===3&&data.offer.every(k=>Object.hasOwn(prizes,k))?[...data.offer]:null;
+    if(valid(data.fate)&&!this.daily){this.fate=data.fate;this.planned=null}
+    this.boons={};if(data.boons&&typeof data.boons==='object')for(const [k,v] of Object.entries(data.boons))if(Object.hasOwn(boonMax,k)&&valid(v)&&v)this.boons[k]=Math.min(v,boonMax[k]);
+    this.stall=!this.offer&&!data.failed&&Array.isArray(data.stall)&&data.stall.length===3&&data.stall.every((k,i)=>Object.hasOwn(deals,k)&&deals[k].kind===['fair','gamble','joke'][i])?[...data.stall]:null;
     for(const [k,v] of Object.entries(data.active||{}))if(Object.hasOwn(effectNames,k)&&v>0&&v<=600)this.active[k]=v;
     this.wall=data.wall.map(h=>Math.min(h,this.wallMax));this.gun=this.arsenal[data.gun];
     for(let i of data.owned)this.ammo[i]=this.arsenal[i].mag;
@@ -436,9 +479,80 @@ class Run {
   start(){
     if(this.mode!=='ready'&&this.mode!=='clear'||this.offer)return;
     if(this.mode==='clear')this.wave++;
-    this.mode='fight';this.waveMoney=0;this.waveKills=0;this.enemies=[];this.bullets=[];this.globs=[];this.spins=[];this.spunUntil=-1;this.waveSpent=0;this.clearField();[this.pending]=this.dealt(this.wave);this.bearAt=this.wave>=(bearWaves[this.bears]??1e9)?this.time+5+Math.random()*12:0;this.total=this.pending.length;this.queueTime=this.pending[0].delay;
+    this.mode='fight';this.waveMoney=0;this.waveKills=0;this.enemies=[];this.bullets=[];this.globs=[];this.spins=[];this.spunUntil=-1;this.waveSpent=0;this.clearField();[this.pending]=this.dealt(this.wave);this.stall=null;this.report=null;this.stage();this.bearAt=this.wave>=(bearWaves[this.bears]??1e9)?this.time+5+Math.random()*12:0;this.total=this.pending.length;this.queueTime=this.pending[0].delay;
     this.reload=this.cool=this.bloom=this.settleDelay=this.kick=this.hand=0;for(let gun of this.arsenal)if(this.ammo[gun.id]!==undefined)this.ammo[gun.id]=gun.mag;
     this.emit('start',this.wave);
+  }
+  // ---------- Events ----------
+  stage(){
+    const S=this.scale,roll=this.luck(this.wave+500);this.event=this.plan.events.get(this.wave)||'';
+    if(this.event==='overtime'&&!this.bossWave(this.wave)){
+      const plain=this.pending.filter(p=>p.type!==TANK&&p.type!==SCREAMER),n=Math.round(this.pending.length*.25);
+      for(let i=0;i<n;i++)this.pending.splice(2+Math.floor(roll()*(this.pending.length-1)),0,{lane:Math.floor(roll()*LANES),type:plain[Math.floor(roll()*plain.length)].type,delay:.5+roll()*.5})
+    }
+    if(this.event==='ducks')this.ducks=Array.from({length:5},(_,i)=>({i,x:this.W*.07+roll()*(this.line-160*S-this.W*.07),y:this.foot(6)+52*S,wait:1.2+i*2.1,stops:[.25+roll()*.2,.6+roll()*.22],scared:false,back:i===2&&roll()<.6,step:0,home:false}));
+    // Too much of it is already missing to be worth his time.
+    this.standing=this.wall.map(h=>h>0);
+    if(this.event==='inspect'&&this.standing.filter(Boolean).length<4){this.event='';this.emit('refused')}
+  }
+  grant(n){this.cash+=n;this.earnings+=n;this.waveMoney+=n}
+  // Runs every tick of a fight.
+  events(dt){
+    const S=this.scale,p=this.player,w=this.wave;
+    if(this.boons.temp&&this.workFor<30){
+      this.workFor+=dt;let low=-1;this.wall.forEach((h,i)=>{if(h&&h<this.wallMax&&(low<0||h<this.wall[low]))low=i});this.workAt=low;
+      if(low>=0&&(this.workTick+=dt)>=.5){this.workTick-=.5;this.wall[low]=Math.min(this.wallMax,this.wall[low]+Math.ceil(this.wallMax*.01))}
+    }
+    for(const d of this.ducks){
+      if(d.home||(d.wait-=dt)>0)continue;
+      const from=this.foot(6)+52*S,to=this.foot(0)-this.row*.75,near=Math.hypot(p.x-d.x,p.y-d.y)<165*S,along=(from-d.y)/(from-to);
+      if(d.scared){if(!near)continue;d.scared=false;d.stops.shift();this.emit('brave',d)}
+      else if(d.stops.length&&along>=d.stops[0]){if(near)d.stops.shift();else{d.scared=true;this.emit('scared',d);continue}}
+      d.y-=(near?92:58)*S*dt;d.step+=dt*(near?13:9);
+      if(d.y<=to){
+        d.home=true;const n=10*w,all=this.ducks.every(o=>o.home);this.grant(n+(all?25*w:0));this.emit('duckling',{x:d.x,y:d.y,n:n+(all?25*w:0),all})
+      }
+    }
+    if(this.event==='crate'&&!this.dropped&&this.pending.length<=this.total*.55){
+      const roll=this.luck(w+900),lane=roll()<.5?0:6;this.dropped=true;
+      this.crate={x:this.line+(this.W-this.line)*(.34+roll()*.3),y:-70*S,lane,t:0};this.emit('parcel',this.crate)
+    }
+    if(this.crate){this.crate.t+=dt;this.crate.y=Math.min(this.foot(this.crate.lane),this.crate.y+175*S*dt)}
+  }
+  unpack(){
+    // Whatever is already in the air gets away with it.
+    this.grace=this.time+1;const o=this.crate,roll=this.luck(this.wave+1300),n=roll(),w=this.wave,out={x:o.x,y:o.y,lane:o.lane};this.crate=null;
+    if(n<.45){out.what='boost';out.key=['head','ammo','rate','aim','slow'][Math.floor(roll()*5)];this.effect(out.key,25)}
+    else if(n<.7){out.what='cash';out.n=40*w;this.grant(out.n)}
+    else if(n<.85){out.what='bags';this.wall=this.wall.map(h=>Math.min(this.wallMax,h+Math.round(this.wallMax*.25)))}
+    else if(n<.95){out.what='angry';this.summon(SPRINTER,o.lane,o.x,1.1);const z=this.enemies[this.enemies.length-1];z.parcel=true;z.hp=z.hpMax=Math.round(z.hp*1.6)}
+    else out.what='duck';
+    this.emit('unpacked',out)
+  }
+  settleEvent(){
+    const w=this.wave,e=this.event;this.event='';
+    if(e==='inspect'){const money=this.condemned?0:60*w+(this.scuffed?0:20*w);if(money)this.grant(money);this.report={event:e,ok:!this.condemned,clean:!this.scuffed,money}}
+    if(e==='ducks'){const home=this.ducks.filter(d=>d.home).length;this.report={event:e,ok:home===5,home}}
+    if(e==='crate'&&this.dropped)this.report={event:e,ok:!this.crate,refused:!!this.crate};
+    if(this.report)this.emit('report',this.report);
+    this.crate=null;this.ducks=[];
+    for(const k of ['rounds','time','temp','oil','jam','cover'])if(this.boons[k]&&!--this.boons[k])delete this.boons[k];
+    if(this.plan.visits.has(w)&&!this.offer)this.stall=this.rollStall()
+  }
+  // ---------- The salesman ----------
+  rollStall(){
+    const roll=this.luck(this.done+2100);
+    return ['fair','gamble','joke'].map(kind=>{const pool=dealKeys.filter(k=>deals[k].kind===kind&&!(kind==='joke'&&this.boons[k])&&!(k==='glue'&&!this.damage));return pool[Math.floor(roll()*pool.length)]||'brick'})
+  }
+  dealCost(key){return deals[key].flat||Math.round(deals[key].rate*(this.done+1)/10)*10}
+  buyDeal(key){
+    if(!this.stall?.includes(key)||this.dealCost(key)>this.cash)return null;
+    const cost=this.dealCost(key),n=this.luck(this.done+3300+dealKeys.indexOf(key)*401)(),b=this.boons,out={key,kind:deals[key].kind,cost,win:0,won:true};
+    if(key==='glue')this.wall=this.wall.map(h=>h?Math.min(this.wallMax,h+Math.round(this.wallMax*.35)):0);
+    else if(key==='briefcase'){out.win=n<.3?cost*2:n<.65?cost:0;out.won=n<.3;out.photo=!out.win;this.cash+=out.win}
+    else if(key==='oil'){out.won=n<.65;delete b.oil;delete b.jam;b[out.won?'oil':'jam']=1}
+    else b[key]=boonMax[key];
+    this.stall=null;this.pay(cost,'deal',key);this.emit('deal',out);return out
   }
   dropCombo(){this.combo=this.gift=this.chargeStep=0}
   get damage(){return this.wall.some(hp=>hp<this.wallMax)}
@@ -523,7 +637,7 @@ class Run {
   }
   load(){
     if(this.mode==='fight'&&!this.reload&&!this.active.ammo&&this.ammo[this.gun.id]<this.gun.mag){
-      this.reload=this.gun.reload;this.emit('loading',{left:this.ammo[this.gun.id]});
+      this.reload=this.gun.reload*(this.boons.rounds?.8:1);this.emit('loading',{left:this.ammo[this.gun.id]});
     }
   }
   pivot(){return {x:this.player.x,y:this.player.y-53*this.scale}}
@@ -540,7 +654,7 @@ class Run {
     const done=this.heat<.5?0:this.heat<=.9?1:2;this.heat=0;
     if(!this.ammo[g.id]){this.load();return}
     if(!this.active.ammo&&!g.money)this.ammo[g.id]--;
-    this.shots++;this.fired|=1<<g.id;this.kick=.115;this.cool=1/(g.rate*(this.active.rate?1.5:1)*(g.hot?1+g.hot*Math.min(10,this.combo):1));
+    this.shots++;this.fired|=1<<g.id;this.kick=.115;this.cool=1/(g.rate*(this.active.rate?1.5:1)*(this.boons.oil?1.3:this.boons.jam?.9:1)*(g.hot?1+g.hot*Math.min(10,this.combo):1));
     const barrel=this.barrel(this.hand),a=barrel.angle;
     const direction=a+(Math.random()*2-1)*this.spread();
     this.lastHand=this.hand;if(g.pair)this.hand=1-this.hand;
@@ -609,10 +723,15 @@ class Run {
         const t=segmentEllipse(b.x,b.y,dx,dy,this.bear.x,this.bear.y,19*this.scale,21*this.scale);
         if(t<=1&&t<closest){closest=t;bear=true;glob=enemy=null}
       }
+      let parcel=false;
+      if(this.crate){
+        const t=segmentEllipse(b.x,b.y,dx,dy,this.crate.x,this.crate.y-27*this.scale,31*this.scale,29*this.scale);
+        if(t<=1&&t<closest){closest=t;parcel=true;bear=false;glob=enemy=null}
+      }
       for(const o of this.planks){
         if(b.pass?.has(o))continue;
         const t=segmentEllipse(b.x,b.y,dx,dy,o.x,this.foot(o.lane)-44*this.scale,9*this.scale,47*this.scale);
-        if(t<=1&&t<closest){closest=t;plank=o;bear=false;glob=enemy=null}
+        if(t<=1&&t<closest){closest=t;plank=o;bear=parcel=false;glob=enemy=null}
       }
       const step=Math.min(1,closest);
       b.x+=dx*step;b.y+=dy*step;
@@ -629,6 +748,7 @@ class Run {
       if(bear){
         b.result={head:false};if(b.shell)b.shell.hit=true;this.bears++;this.emit('bear',{x:this.bear.x,y:this.bear.y,n:this.bears});this.bear=null;return
       }
+      if(parcel){b.result={head:false};if(b.shell)b.shell.hit=true;this.unpack();return}
       if(!enemy){
         if(b.x>this.W+2||b.x<0||b.y<0||b.y>this.H){b.result={head:false};this.lost(b)}
         return
@@ -777,6 +897,7 @@ class Run {
     this.kills++;this.waveKills++;if(how.id>=0)this.tally[how.id]++;if(how.by&&how.by!=='punch')this.boomkills++;if(this.outfit?.body==='duck')this.duckkills++;if(z.k.boss)this.bosses++;
     const pay=how.by==='item'?.6:(guns[how.id]?.pay||1)*(guns[how.id]?.money&&!how.head?.14:1);
     const bonus=comboBonus(this.combo),n=Math.max(1,Math.round(z.k.cash*killCash*(1+.06*(this.wave-1))*bonus*pay*(1+this.buff.cash)*(this.active.cash?2:1)*(this.rules.cash||1)*(z.gold?12:1)*(z.k.boss?1+this.buff.bounty:1)));
+    if(this.event==='overtime'&&!z.k.boss)this.grant(Math.max(1,Math.round(z.k.cash*killCash*(1+.06*(this.wave-1))*pay*.25)));
     this.cash+=n;this.waveMoney+=n;this.earnings+=n;this.score+=Math.round(z.k.cash*10*bonus);
     if(n>this.topKill){this.topKill=n;this.topGun=Math.max(0,how.id)}
     this.emit('cash',{x:z.x,y:this.foot(z.lane)-88*this.scale,n,head:how.head});
@@ -956,7 +1077,10 @@ class Run {
     const grit=perkAt(this.permanent,'stubborn');
     if(this.stub?.lane===i){this.dent[i]=.19;this.emit('wall',{i,broken:false,dmg:0});return}
     if(grit&&!this.stubUsed&&this.wall[i]>0&&this.wall[i]<=Math.floor(dmg)){this.stubUsed=true;this.stub={lane:i,left:grit};this.wall[i]=1;this.dent[i]=.19;this.emit('stubborn',{i});return}
+    this.scuffed=true;const stood=this.wall[i]>0;
     this.wall[i]=Math.max(0,this.wall[i]-Math.floor(dmg));
+    if(stood&&!this.wall[i]&&this.boons.cover){delete this.boons.cover;this.wall[i]=Math.round(this.wallMax/2);this.dent[i]=.19;this.emit('claim',{i});return}
+    if(stood&&!this.wall[i]&&this.standing?.[i])this.condemned=true;
     if(!this.razed&&this.wall.every(h=>!h))this.razed=true;
     this.dent[i]=.19;this.emit('wall',{i,broken:!this.wall[i],dmg});
   }
@@ -1015,7 +1139,7 @@ class Run {
     }
     for(const b of this.bullets)if(!b.result){b.life+=dt;this.advance(b,b.speed*dt)}
     this.bullets=this.bullets.filter(b=>!b.result);
-    this.field(dt);
+    this.field(dt);this.events(dt);
     this.enemies=this.enemies.filter(z=>z.hp>0);
     for(let i=0;i<LANES;i++)this.dent[i]=Math.max(0,this.dent[i]-dt);
     this.moveGlobs(dt);
@@ -1053,7 +1177,7 @@ class Run {
         }
       }else if(!z.stun&&z.x>stop){
         const legs=z.crawl&&z.type!==CRAWLER?.42:1-Math.min(.3,z.limp*(z.type===TANK?.03:.1));
-        const v=z.speed*legs*(z.rally?1.45:1)*(z.charge>0?3.6:1)*(z.type===IRON&&!z.armour?1.7:1)*(this.active.slow?.65:1)*(1-this.buff.slow);
+        const v=z.speed*legs*(z.rally?1.45:1)*(z.charge>0?3.6:1)*(z.type===IRON&&!z.armour?1.7:1)*(this.active.slow?.65:1)*(this.boons.time?z.k.boss?.95:.85:1)*(1-this.buff.slow);
         z.x=Math.max(stop,z.x-v*dt);z.phase+=dt*Math.min(150,v)*.103;
       }
       if(z.x<=0&&this.buff.nine&&!this.spared){this.spared=1;z.x=this.W-40;z.passed=false;z.limp=0;this.emit('spared',{z});continue}
@@ -1063,10 +1187,11 @@ class Run {
     if(!this.pending.length&&!this.enemies.length){
       this.bullets=[];this.globs=[];this.score+=100*this.wave;
       if(this.bossWave(this.wave))this.offer=rollOffer(this,this.daily?this.dealt(this.wave)[1]:Math.random);
+      this.done=this.wave;this.settleEvent();
       // Piggy Bank: a little on top of whatever you did not spend
       const rate=perkAt(this.permanent,'piggy');this.interest=rate?Math.min(Math.floor(this.cash*rate),this.wave*10*perkLevel(this.permanent,'piggy')):0;this.cash+=this.interest;
       this.trek+=this.trod/50;if(this.trod<1)this.still++;this.daze=0;
-      this.mode='clear';this.done=this.wave;this.reload=this.kick=0;this.emit('clear');
+      this.mode='clear';this.reload=this.kick=0;this.emit('clear');
     }
   }
   moveGlobs(dt){
@@ -2143,7 +2268,7 @@ function player(g){
       line('M-12 -56L6 -51','#ffbe48',3.6);
     }else neckwear(o.chest,bob);
     // Head
-    local(0,-86+(suit&&!suit.neck?bob*.5:bob),1,['vend','sack'].includes(o.body)?0:aim*.22,()=>{
+    local(0,-86+(suit&&!suit.neck?bob*.5:bob),1,['vend','sack','box'].includes(o.body)?0:aim*.22,()=>{
       if(suit)return suit.head(o,aim);
       if(o.style!=='bald')hairBehind(o,g.time);
       path(her?'M-26 -6 Q-27 -27 -4 -28Q26 -29 28 -9L27 2L29.5 8L25 11Q22 24 9 27H-3Q-26 23 -26 -6Z':'M-26 -6 Q-27 -27 -4 -28Q26 -29 28 -9L27 2L30 9L25 12Q24 26 9 27H-7Q-27 25 -26 -6Z',skin[0],INK,4);
@@ -2594,6 +2719,7 @@ const palNotes={
   snail:'Express will be with you shortly. Express is always with you shortly.',
   gnome:'Colin watches your back. He watches it all the time. Please make him stop.',
   duck:'Geoffrey is a real duck. He has seen what is under the pond, and he will not discuss it.',
+  ceo:'Geoffrey has asked for the tie to be described as optional. He is wearing it. He has a two o\'clock.',
   cone:'Keith was left here by the council. Nobody has come back for him.',
   hand:'It is not clear whose hand this is. It seems happy.',
   vac:'Dusty has been told that the graveyard is not a carpet.',
@@ -2604,7 +2730,7 @@ const palNotes={
 };
 const palLines={
   rock:['...'],brick:['...'],snail:['Wait up!','Nearly there.','Go on without me.'],gnome:['I saw that.','Behind you.','Hm.'],
-  duck:['Quack.','Quack?','Quack!'],cone:['...','Mind the gap.'],hand:['*wave*','*thumbs up*','*rude*'],vac:['Bzzz.','Missed a bit.','Bag full.'],cloud:['Drip.','Sorry.'],egg:['*tap tap*'],pixel:['QUACK','PRESS START'],pigeon:['Coo.','Quack. I mean coo.','Nice crumbs.']
+  duck:['Quack.','Quack?','Quack!'],ceo:['Quack. Per my last quack.','No comment.','Sell.'],cone:['...','Mind the gap.'],hand:['*wave*','*thumbs up*','*rude*'],vac:['Bzzz.','Missed a bit.','Bag full.'],cloud:['Drip.','Sorry.'],egg:['*tap tap*'],pixel:['QUACK','PRESS START'],pigeon:['Coo.','Quack. I mean coo.','Nice crumbs.']
 };
 const googly=(x,y,r,look=0)=>{dot(x,y,r,'#fff',INK,2);dot(x+r*.35,y+look,r*.45,INK)};
 const pixelDuck=['....YYY...','...YYYY...','...YYKYOO.','Y..YYYYOO.','YY.YYYY...','YYYYYYYY..','YYWWWYYY..','.YYWYYYY..','..YYYYY...','...O.O....'];
@@ -2630,6 +2756,8 @@ const palArt={
     path('M-31 -25Q-22 -20 -15 -25Q-4 -31 9 -26L10 -40Q12 -53 23 -52Q34 -50 32 -39Q30 -33 25 -31Q27 -9 7 -7Q-20 -4 -31 -25Z','#fdfcf6',INK,3.2);path('M-17 -19Q-6 -27 8 -19Q4 -9 -7 -10Q-15 -12 -17 -19Z','#dfe5ec',INK,2.4);
     path('M31 -45Q40 -46 44 -41Q41 -37 30 -38Z','#ff9a2e',INK,2.4);dot(24,-44,2.4,INK);dot(24.7,-45,.8,'#fff');path('M17 -29L9 -34L9 -24L17 -28L25 -23L25 -33Z','#e8334e',INK,2);dot(17,-28.6,2.4,'#ff7d8c',INK,1.4)
   },
+  // The same duck, with a job
+  ceo(t,step){palArt.duck(t,step);path('M12 -31L22 -31L20 -26L24 -10L17 -3L11 -10L15 -26Z','#27406b',INK,2.4);line('M14 -20L21 -16M13 -13L21 -9','#ffd257',2.2);rect(-24,-13,17,13,'#7a4a28',INK,2.6,2);path('M-19 -13V-17H-12V-13',null,INK,2.6);rect(-17,-8,3.6,3.6,'#ffd257',INK,1.2)},
   cone(){path('M-22 1L-19 -6H19L22 1Z','#e8641f',INK,3);path('M-13 -6L-3 -44Q0 -47 3 -44L13 -6Z','#ff7a2c',INK,3.2);flat('M-9.6 -18L-6.4 -30H6.4L9.6 -18Z','#fff6e6');flat('M-9 -8L-3 -38L-1 -8Z','#ffa35e90');googly(-4,-24,4.6);googly(6,-24,4.6)},
   hand(t,step){
     const s=Math.sin(step*1.4)*3;path('M-31 -6L-20 -17L-10 -15L-8 -3L-20 2L-30 0Z','#6b8fb5',INK,3);dot(-31,-3,3.4,'#f1ead6',INK,2);
@@ -2661,7 +2789,7 @@ function palSprite(kind,x,y,s,t=0,step=0,face=1){
 }
 // ---------- Following you about ----------
 const pal={x:-1,y:0,step:0,face:1,wait:0,talk:9,scale:0,kind:''};
-const palPace={duck:175,pixel:190,pigeon:165,snail:7,hand:155,vac:130,cloud:140};
+const palPace={duck:175,ceo:175,pixel:190,pigeon:165,snail:7,hand:155,vac:130,cloud:140};
 function movePal(g,dt){
   const kind=g.outfit?.pal,S=g.scale,p=g.player;if(!palArt[kind])return pal.kind='';
   const x=Math.max(28*S,p.x-62*S),y=clamp(p.y+7*S,g.top,g.end+8*S);
@@ -2677,7 +2805,7 @@ function movePal(g,dt){
   }else pal.face=1;
   if(g.mode==='fight'&&(pal.talk-=dt)<=0){
     pal.talk=(palPace[kind]?18:45)+Math.random()*22;
-    const lines=kind==='duck'&&g.outfit.body==='duck'?['Father?','Quack, sir.']:palLines[kind];
+    const lines=geoffrey(g.outfit)&&g.outfit.body==='duck'?['Father?','Quack, sir.']:palLines[kind];
     pop(pal.x,pal.y-62*S,lines[Math.floor(Math.random()*lines.length)],'#fff7da',20,1.3)
   }
 }
@@ -2855,7 +2983,7 @@ const backArt={
   },
   david(){path('M-46 -58Q-48 -26 -28 -24Q-10 -26 -11 -58Z','#7cc6e8',INK,3.4);local(-29,-47,.62,-.05,()=>{c.scale(-1,1);palArt.rock()});path('M-47 -45Q-29 -35 -10 -45L-13 -28Q-28 -20 -43 -28Z','#5aa7d0',INK,3.2);line('M-12 -56L6 -61M-12 -34L4 -30',INK,4.4);line('M-38 -33Q-28 -28 -19 -33','#c9efff',2.2)},
   house(t){
-    const k=t%9,out=k>5?Math.min(1,(k-5)*3,(9-k)*3):0,twin=game.outfit?.pal==='duck';
+    const k=t%9,out=k>5?Math.min(1,(k-5)*3,(9-k)*3):0,twin=geoffrey(game.outfit);
     rect(-24,-104,8,17,'#a8584a',INK,2.6,1);rect(-51,-73,42,48,'#fff1cf',INK,3.6,2);rect(-51,-49,42,4,'#e8c98a',INK,1.6);
     path('M-57 -71L-30 -97L-3 -71Z','#d9505a',INK,3.6);line('M-44 -77H-16','#ff8f8a',2.4);dot(-46,-90,5,'#dfe8f4',INK,2.2);line('M-46 -90L-42 -80',INK,2.4);
     dot(-30,-62,9,'#3c4a66',INK,2.8);
@@ -3004,7 +3132,7 @@ const suits={
       const w=Math.sin(t*2.2)*1.2;path('M-14 -63Q-29 -58 -26 -47Q'+(-33-w)+' -39 -27 -32Q'+(-34+w)+' -20 -28 -9L-7 -12L-2 -7L7 -12L29 -9Q'+(33-w)+' -22 26 -32Q'+(32+w)+' -40 24 -48Q27 -59 14 -63Z','#c9a877',INK,4);
       flat('M-22 -51Q-28 -40 -23 -33Q-29 -21 -24 -13L-10 -15Q-16 -36 -12 -58Z','#a5865a');line('M3 -60Q0 -36 2 -10',"#6b5132",3);
       const k=t%9,out=k>6.6?Math.min(1,(k-6.6)*4,(9-k)*4):0;
-      if(out>0){c.save();c.beginPath();c.rect(2,-60,60,46);c.clip();local(2+out*15,-35,.9,Math.sin(t*9)*.05*out,()=>{dot(0,0,11,'#ffd83a',INK,3);dot(4,-3,2.2,INK);path('M9 -1Q19 -3 21 2Q16 6 8 5Z','#ff8c28',INK,2.2)});c.restore()}
+      if(out>0){c.save();c.beginPath();c.rect(2,-64,70,52);c.clip();local(2+out*24,-46,1,Math.sin(t*9)*.05*out,()=>{dot(0,0,11,'#ffd83a',INK,3);dot(4,-3,2.2,INK);path('M9 -1Q19 -3 21 2Q16 6 8 5Z','#ff8c28',INK,2.2)});c.restore()}
       rect(-27,-37,53,7,'#8f7149',INK,2.8,2);rect(4,-39,11,11,'#ffcf45',INK,2.4,2);
       path('M-16 -65L-24 -56L-9 -50L1 -60L12 -50L22 -58L14 -65Z','#dcbb88',INK,3);for(const y of [-24,-17])dot(10,y,2,'#5a4126')
     },
@@ -3030,11 +3158,27 @@ const suits={
       dolly(o,0,-92,aim,8.4);
       if(!lottie(o)&&o.beard==='none'){const [shade,shine]=beardTone(o);path('M-10 -81Q6 -74 27 -81Q28 -67 16 -62L10 -66L4 -61L-2 -66Q-10 -70 -10 -81Z',shade,INK,2.6);line('M2 -74L4 -69M14 -74L13 -69',shine,1.8)}else line('M3 -77Q10 -72 18 -77',INK,2.8)
     },
-    head(o){c.translate(0,-15);suitHat(o,['#d9a862','#a8763c'])}}
+    head(o){c.translate(0,-15);suitHat(o,['#d9a862','#a8763c'])}},
+  box:{skin:['#c9995f','#9a6d3a','#e6c08a'],cloth:['#c9995f','#9a6d3a','#e6c08a'],leg:stumpLeg('#39404f','#8a5a32'),
+    body(o,t,aim){
+      path('M-34 -110L-47 -121L-13 -124L-2 -110Z','#b58448',INK,3.4);path('M33 -110L45 -120L16 -123L4 -110Z','#dcb077',INK,3.4);
+      rect(-36,-110,70,93,'#c9995f',INK,4,3);rect(-36,-110,13,93,'#9a6d3a',null,0,2);rect(-36,-110,70,93,null,INK,4,3);
+      rect(-3,-110,12,24,'#efe0b4b0',null);rect(-34,-47,66,10,'#efe0b4b0',null);rect(1,-62,12,45,'#efe0b480',null);
+      for(const [x,w] of [[-12,21],[12,18]]){rect(x,-97,w,19,'#2a1c10',INK,2.8,3)}
+      c.save();c.beginPath();c.rect(-12,-97,21,19);c.rect(12,-97,18,19);c.clip();dolly(o,-1,-87,aim,7.4);c.restore();
+      if(!lottie(o)&&o.beard==='none'){const [shade,shine]=beardTone(o);path('M-10 -76H29L25 -66L19 -70L13 -63L7 -69L1 -64L-4 -70L-8 -66Z',shade,INK,2.4);line('M1 -74L3 -69M15 -74L16 -68',shine,1.7)}
+      local(17,-29,1,.06,()=>{rect(-15,-8,29,16,'#fff',INK,2,1);label('FRAGILE',-.5,.5,8,'#e0402e',null)});
+      stuck.forEach(([x,y,a],i)=>local(x,y,1,a,()=>{rect(-8,-6,16,12,'#fffaf0',INK,1.7,1);line('M-5 -2H5M-5 2H2',i%2?'#3f7fb8':'#6b7a90',1.5)}));
+      const k=relabelAt<0?9:t-relabelAt;if(k>=0&&k<.9){const h=Math.sin(k/.9*PI);line('M-20 -58L'+(-20-h*6)+' '+(-58-h*13),INK,9);line('M-20 -58L'+(-20-h*6)+' '+(-58-h*13),'#ffd83a',4.6)}
+    },
+    head(o){c.translate(0,-22);suitHat(o,['#c9995f','#9a6d3a'])}}
 };
-function suitHat(o,skin){glassesOnly(o);if(o.hat==='dave'&&['vend','sack'].includes(o.body))c.translate(0,o.body==='vend'?21:15);if(o.hat!=='none')headwear({...o,style:'bald'},skin)}
+// Every reload, one more label. It has been to a lot of addresses.
+const stuck=[],labelSpots=[[-24,-60,-.2],[-13,-27,.15],[-27,-88,.1],[24,-55,-.1],[-24,-36,.3]];let relabelAt=-1;
+function relabel(){relabelAt=game.time;if(stuck.length>=labelSpots.length)stuck.length=0;stuck.push(labelSpots[stuck.length])}
+function suitHat(o,skin){glassesOnly(o);if(o.hat==='dave'&&['vend','sack','box'].includes(o.body))c.translate(0,o.body==='sack'?15:21);if(o.hat!=='none')headwear({...o,style:'bald'},skin)}
 // Glasses for the ones whose eyes are part of the body
-function glassesOnly(o){if(['vend','sack'].includes(o.body))local(o.body==='vend'?-9:-8,o.body==='vend'?10:9,.92,0,()=>glasses(o))}
+function glassesOnly(o){if(['vend','sack','box'].includes(o.body))local(o.body==='sack'?-8:-9,o.body==='vend'?10:o.body==='box'?19:9,.92,0,()=>glasses(o))}
 // ---------- Small jokes during a fight ----------
 const crisps=[];let saidAt=-99;
 function dropCrisps(g){crisps.push({x:g.player.x+(12+Math.random()*18)*g.scale,y:g.player.y,t:0,a:Math.random()*2-1,col:['#ffd257','#6fe05a','#ff7ab8','#7dd3ff'][Math.floor(Math.random()*4)]});if(crisps.length>8)crisps.shift()}
@@ -3048,6 +3192,200 @@ function suitJokes(g,dt){
 }
 // Builders have never seen a bag of sand with a gun before.
 const staring=(g,z)=>z.build>2.1&&g.outfit?.body==='sack';
+
+// ---------- trade.js ----------
+// Random events, and the gentleman in the coat.
+// ---------- Drawing the events ----------
+let shadow=null;const strays=[];let screamer=null;
+// Eyes, a torch, and not much else. Drawn small and stretched, which is quick and gives soft edges for free.
+function nightfall(g){
+  const W=g.W,H=g.H,S=g.scale,k=.25,p=g.player,prev=c;
+  if(!shadow)shadow=document.createElement('canvas');
+  const w=Math.ceil(W*k),h=Math.ceil(H*k);if(shadow.width!==w||shadow.height!==h){shadow.width=w;shadow.height=h}
+  const q=shadow.getContext('2d');q.setTransform(1,0,0,1,0,0);q.globalCompositeOperation='source-over';q.clearRect(0,0,w,h);q.fillStyle='rgba(5,8,24,.8)';q.fillRect(0,0,w,h);
+  q.setTransform(k,0,0,k,0,0);q.globalCompositeOperation='destination-out';
+  const hole=(x,y,r,a=1)=>{const f=q.createRadialGradient(x,y,0,x,y,r);f.addColorStop(0,'rgba(0,0,0,'+a+')');f.addColorStop(.55,'rgba(0,0,0,'+a*.75+')');f.addColorStop(1,'rgba(0,0,0,0)');q.fillStyle=f;q.fillRect(x-r,y-r,r*2,r*2)};
+  const b=g.barrel(0),flick=Math.sin(g.time*31)*Math.sin(g.time*2.3)>.93?.55:1;
+  for(const [half,a] of [[.3,.45],[.23,.5],[.16,.6]]){
+    const far=W*1.1,f=q.createRadialGradient(b.mx,b.my,0,b.mx,b.my,far);f.addColorStop(0,'rgba(0,0,0,'+a*flick+')');f.addColorStop(.7,'rgba(0,0,0,'+a*.8*flick+')');f.addColorStop(1,'rgba(0,0,0,0)');
+    q.fillStyle=f;q.beginPath();q.moveTo(b.mx-Math.cos(b.angle)*30*S,b.my-Math.sin(b.angle)*30*S);q.arc(b.mx,b.my,far,b.angle-half,b.angle+half);q.closePath();q.fill()
+  }
+  hole(p.x,p.y-45*S,190*S,.9);
+  for(let i=0;i<LANES;i++)hole(g.line,g.foot(i)-20*S,95*S,.45);
+  for(const m of g.marks)hole(m.x,m.y,105*S);
+  for(const o of g.globs)hole(o.x,o.y,70*S);
+  for(const z of g.enemies)if(z.dig?.s==='mound'||z.burning>0||z.x<g.line)hole(z.x,g.foot(z.lane)-40*S,110*S);
+  for(const f of g.fires)hole(f.x,f.y,240*S);
+  if(flares.length)hole(b.mx,b.my,170*S,.6);
+  c.drawImage(shadow,0,0,W,H);
+  for(const z of g.enemies){
+    if(z.hp<=0||z.x>W+20||z.dig)continue;
+    const {hx,hy,s}=g.pose(z),red=z.k.boss||z.parcel?'#ff5a4a':'#fff27a';
+    for(const dx of [-13,3]){glow(hx+dx*s,hy+2*s,15*s,red+'70');oval(hx+dx*s,hy+2*s,4.6*s,5.4*s,red);dot(hx+(dx-1)*s,hy+2*s,1.9*s,'#3a1c10')}
+  }
+  c=prev
+}
+// He is only passing through.
+function lurker(g){
+  if(g.event!=='dark'||g.wave%2)return;
+  const x=g.W*.83,y=g.top+22*g.scale;palSprite('duck',x,y,g.scale*.8,0,0,-1)
+}
+function lurkerEyes(g){
+  if(g.event!=='dark'||g.wave%2||Math.sin(g.time*.9)>.985)return;
+  const x=g.W*.83,y=g.top+22*g.scale,S=g.scale*.8;for(const dx of [-24,-17])dot(x+dx*S,y-44*S,2.6*S,'#fff27a')
+}
+function crateArt(x,y,s,o={}){
+  local(x,y,s,o.tilt||0,()=>{
+    if(o.chute){line('M-24 -50L-50 -112M24 -50L50 -112M-8 -50L-16 -108M8 -50L16 -108',INK,2.4);path('M-60 -108Q-54 -160 0 -164Q54 -160 60 -108Q45 -119 30 -108Q15 -119 0 -108Q-15 -119 -30 -108Q-45 -119 -60 -108Z','#f2ead8',INK,3.6);flat('M-30 -108Q-26 -150 0 -164Q26 -150 30 -108Q15 -119 0 -108Q-15 -119 -30 -108Z','#ff7a4a')}
+    rect(-29,-52,58,52,'#c9924f',INK,3.8,3);flat('M-26 -49H26V-41H-26Z','#e8b978');line('M-27 -34H27M-27 -17H27','#8f5f2d',2.4);rect(-29,-52,9,52,'#a87338',INK,2.4,2);rect(20,-52,9,52,'#a87338',INK,2.4,2);
+    if(!o.plain){dot(0,-26,17,'#fff7e6',INK,2.4);dot(0,-26,11.5,'#e8432e');dot(0,-26,6,'#fff7e6');dot(0,-26,2.8,'#e8432e')}
+    else{rect(-14,-37,28,20,'#fff7e6',INK,2,1.5);line('M-9 -31H9M-9 -26H6M-9 -21H3','#6b7a90',1.8)}
+  })
+}
+function tinyBuilder(x,y,s,t){
+  local(x,y,s,0,()=>{duckling(0,0,1.7);path('M-13 -16Q-3 -20 8 -15L7 -4Q-4 0 -14 -6Z','#ff8a1f',INK,2.2);line('M-9 -17L-8 -3M2 -17L2 -3','#f6ff7a',2.6);path('M-4 -31Q-3 -42 8 -41Q18 -40 18 -29Z','#ffd02e',INK,2.4);
+    local(16,-12,1,Math.sin(t*13)*.6-.3,()=>{line('M0 0L10 -13',INK,5);line('M0 0L10 -13','#a5693a',2.4);rect(5,-20,14,8,'#aab6c4',INK,2,1)})})
+}
+function inspector(g){
+  const S=g.scale,x=g.line+4*S,y=g.top-4*S,k=Math.sin(g.time*2)*.03,bad=g.condemned;
+  if(g.wave%3===1){local(x-34*S,y+2*S,S,0,()=>{duckling(0,0,1.7);path('M-4 -31Q-3 -42 8 -41Q18 -40 18 -29Z','#ffd02e',INK,2.4)})}
+  local(x,y,S,k,()=>{rect(-17,-50,34,46,'#a5693a',INK,3.2,3);rect(-13,-45,26,37,'#fffaf0',INK,1.8);rect(-7,-54,14,8,'#aab6c4',INK,2.4,2);
+    for(const [i,Y] of [-38,-29,-20].entries()){const no=bad&&i===2;line(no?'M-9 '+(Y-3)+'l5 6m0 -6l-5 6':'M-10 '+Y+'l2 3l4 -6',no?'#e0402e':'#3f9a4c',2.4);line('M-1 '+Y+'H9','#8fa0b5',2)}})
+}
+// On the grass, before anybody is drawn
+function eventGround(g){
+  if(g.boons.brick)brickArt(g.W*.05,g.foot(6)+16*g.scale,g.scale*1.25);
+  if(g.boons.air){const x=g.W*.05+46*g.scale,y=g.foot(6)+24*g.scale,S=g.scale;for(let i=0;i<3;i++){const k=(g.time*.45+i/3)%1;dot(x+Math.sin(g.time*2+i*2)*5*S,y-(12+k*44)*S,(2+k*2.6)*S,null,'#dff6ff',1.8)}local(x,y,S,0,()=>jarArt())}
+  if(g.mode!=='fight')return;
+  if(g.event==='inspect')inspector(g);
+  lurker(g);
+  if(g.boons.temp&&g.workFor<30&&g.workAt>=0)tinyBuilder(g.line-58*g.scale,g.foot(g.workAt)+4*g.scale,g.scale,g.time);
+  for(const d of g.ducks){
+    if(d.home||d.wait>0)continue;
+    const S=g.scale,x=d.x+Math.sin(d.y*.03)*9*S+(d.scared?Math.sin(g.time*50)*1.6*S:0);
+    oval(x,d.y,17*S,5*S,'#0d2d3080');duckling(x,d.y-Math.abs(Math.sin(d.step))*4*S,1.6*S,d.back);
+    if(d.scared)label('!',x+3*S,d.y-52*S+Math.sin(g.time*6)*3,27*S,'#ffe27a',INK,5)
+  }
+}
+function eventAbove(g,dt){
+  const S=g.scale;
+  if(g.crate){const o=g.crate,down=o.y>=g.foot(o.lane);oval(o.x,g.foot(o.lane),(down?34:22)*S,8*S,'#0d2d3080');crateArt(o.x,o.y,S,{chute:!down,tilt:down?0:Math.sin(o.t*2.4)*.09})}
+  for(let i=strays.length-1;i>=0;i--){const d=strays[i];d.t+=dt;if(d.t>7){strays.splice(i,1);continue}
+    const turn=d.t<2.2?Math.floor(d.t*2.2)%2:0;if(d.t>2.2)d.x+=95*S*dt;duckling(d.x,d.y-Math.abs(Math.sin(d.t*9))*(d.t>2.2?5:0)*S,1.7*S,!!turn);if(d.t<2.2)label('?',d.x,d.y-52*S,28*S,'#fff',INK,5)}
+  if(screamer){const d=screamer;d.t+=dt;d.x+=620*S*dt;d.y+=Math.sin(d.t*21)*3*S;duckling(d.x,d.y-Math.abs(Math.sin(d.t*24))*14*S,2.4*S);if(Math.floor(d.t*7)%2)label('AAAAAAA!',clamp(d.x,120,g.W-120),d.y-88*S,32*S,'#ffe27a',INK,6);if(d.x>g.W+90)screamer=null}
+  for(const z of g.enemies)if(z.parcel&&z.hp>0&&!(z.rise>0)){const {hx,hy,s}=g.pose(z);local(hx-22*s,hy+34*s,s,-.25,()=>{rect(-10,-13,20,25,'#fffaf0',INK,2.2,1);line('M-6 -7H6M-6 -2H4M-6 3H6','#6b7a90',1.8)})}
+  if(g.event==='dark'&&g.mode==='fight'){nightfall(g);lurkerEyes(g)}
+}
+function panicDuck(){
+  if(!game.boons.button||game.mode!=='fight'||screamer||overlay)return;
+  delete game.boons.button;screamer={x:-60,y:game.foot(3)+20*game.scale,t:0};for(let i=0;i<9;i++){fx(980+Math.random()*300,520,.11,.17,'sawtooth',i*.22);fx(1500,900,.04,.15,'square',i*.22+.04)}
+}
+// ---------- What they sound like ----------
+function eventNews(kind,d){
+  const S=game.scale,p=game.player;
+  switch(kind){
+    case 'refused':toast('Structural inspection','Condemned','It failed before it began');break;
+    case 'scared':fx(980,1500,.05,.1,'sine');break;
+    case 'brave':pop(d.x,d.y-50*S,'!','#b5f252',24,.6);fx(700,1100,.06,.12,'triangle');break;
+    case 'duckling':pop(d.x,d.y-34*S,'+'+CASH(d.n),'#c3ff56',26,1);burst(d.x,d.y-20*S,8,['#ffd83a','#fff489'],130);fx(720,440,.08,.1,'sawtooth');if(d.all){announce('All five safe!');[523,659,784,1047].forEach((f,i)=>fx(f,f,.06,.3,'triangle',i*.08))}break;
+    case 'parcel':announce('Delivery!');fx(1400,500,.07,1.3,'sine');break;
+    case 'unpacked':{
+      burst(d.x,d.y-26*S,26,['#c9924f','#e8b978','#8f5f2d'],270);fx(700,120,.3,.24,'noise');fx(260,110,.16,.16,'square');
+      const up=(s,col)=>pop(clamp(d.x,150,game.W-200),d.y-100*S,s,col,30,1.8);
+      if(d.what==='boost'){up(effectNames[d.key].toUpperCase()+'!','#ffe27a');fx(520,1040,.1,.25,'triangle',.1)}
+      if(d.what==='cash'){up('+'+CASH(d.n),'#c3ff56');fx(1180,1670,.08,.2,'sine',.1)}
+      if(d.what==='bags'){up('SANDBAGS PATCHED','#b5f252');fx(420,840,.1,.25,'triangle',.1)}
+      if(d.what==='angry'){up('WRONG ADDRESS!','#ff8a7a');fx(150,60,.26,.7,'sawtooth',.1)}
+      if(d.what==='duck'){up('...','#fff7da');strays.push({x:d.x,y:game.foot(d.lane),t:0});fx(640,400,.09,.13,'sawtooth',.5)}
+      break
+    }
+    case 'claim':pop(game.line-10*S,game.foot(d.i)-66*S,'CLAIM APPROVED','#ffe27a',28,1.6);ring(game.line,game.foot(d.i)-24*S,90*S,'#ffd257',.7,12);fx(520,1040,.1,.3,'triangle');fx(1040,1560,.06,.3,'sine',.12);break;
+  }
+}
+const aheadLine=()=>{const e=eventList[game.ahead];return e?'<p class="ahead"><b>Next: '+e.name+'.</b> '+e.tip+'</p>':''};
+function reportLine(){
+  const r=game.report;if(!r)return '';
+  if(r.event==='inspect')return '<p class="verdict '+(r.ok?'pass':'fail')+'"><span>'+(r.ok?'Approved':'Condemned')+'</span>'+(r.ok?'+'+CASH(r.money)+(r.clean?', with a bonus for not a single scratch.':' for a standing wall.'):'You lost a section. No reward.')+'</p>';
+  if(r.event==='ducks')return '<p>'+(r.ok?'All five ducklings made it across.':r.home+' of 5 ducklings made it across. The others found their own way.')+'</p>';
+  return r.refused?'<p>The crate was taken away unopened. Someone wrote that down.</p>':''
+}
+// ---------- Definitely Legitimate Goods Ltd ----------
+let stallNow=null;
+const crateReady=()=>stat('refused')>=3&&!stat('feat.sender');
+const notices=['Sorry we missed you, Geoffrey.','Final notice, Geoffrey. Nobody else ordered four hundred tiny trench coats.','Dear Geoffrey, we know you are in there. We can see the pond from here.'];
+function openStall(){
+  const twin=game.outfit?.body==='trench',crates=crateReady();
+  stallNow={born:performance.now(),twin,crates,read:[],result:null,phone:0,line:crates?'We\'ve been trying to deliver these to you.':twin?'':['Good afternoon. We have never met. You have never seen me. Would you like a receipt?','Good afternoon. Whoever told you about me was lying.','Psst. Everything must go. Preferably tonight.'][game.done%3]};
+  setOverlay('stall')
+}
+function stallHTML(){
+  const s=stallNow,g=game,r=s.result,d=r&&deals[r.key];
+  let right;
+  if(r){
+    const what=r.key==='briefcase'?r.photo?'It is a photograph of him. He looks very pleased with it.':r.won?'It is full of money. '+CASH(r.win)+' of it.':'It is your '+CASH(r.win)+'. He seems surprised too.':r.key==='oil'?r.won?'It works. 30% faster shooting next wave.':'It is custard. 10% slower shooting next wave.':{glue:'The sandbags are stuck back together.',rounds:'They smell odd, but they load quickly.',time:'Nobody asks who it was borrowed from.',temp:'He starts next wave. He is four inches tall.',cover:'You are covered. Terms apply. There are no terms.',brick:'You own a brick now. It is at the bottom left of the field.',air:'You can put it next to your brick.',button:'The button is next to the shop. You know what it does.'}[r.key];
+    right='<div class="sold">'+(r.photo?'<canvas data-photo></canvas>':'<canvas data-deal="'+r.key+'"></canvas>')+'<h2>'+d.name+'</h2><p>'+what+'</p>'+button('Carry on','leave','green')+'</div>'
+  }else right='<div class="deals">'+(g.stall||[]).map(k=>{const x=deals[k],cost=g.dealCost(k);return '<section class="deal '+x.kind+'"><canvas data-deal="'+k+'"></canvas><div><small>'+{fair:'Fair deal',gamble:'Gamble',joke:'Pointless'}[x.kind]+'</small><h3>'+x.name+'</h3><p>'+x.text+'</p></div>'+button(CASH(cost),'deal-'+k,'gold',cost>g.cash)+'</section>'}).join('')+'</div>';
+  const labels=s.crates?'<div class="labels">'+[0,1,2].map(i=>s.read.includes(i)?'<span>'+notices[i]+'</span>':button('Read label '+(i+1),'label-'+i)).join('')+'</div>':'';
+  return '<h1 id="panelTitle">Definitely Legitimate Goods Ltd</h1><div class="cashDisplay">'+icon('notes')+CASH(g.cash)+'</div><div class="stall"><div class="keeper"><div class="speech" id="speech">'+(s.line||'...')+'</div><canvas id="keeper"></canvas></div><div class="wares">'+labels+right+'</div></div>'+(r?'':'<div class="row">'+button('No, thank you','leave')+'<span class="small">One purchase per visit</span></div>')
+}
+function stallAction(op){
+  const s=stallNow;
+  if(op==='leave'){
+    if(!s.result){game.stall=null;announce('"I\'ll remember this. Probably."')}
+    saveRun();stallNow=null;fx(420,300,.07,.15,'triangle');return setOverlay(game.mode==='clear'?'clear':'')
+  }
+  if(op.startsWith('label-')){
+    const i=+op.slice(6);if(!s.read.includes(i))s.read.push(i);fx(900,500,.12,.12,'noise');
+    if(s.read.length===3){tracker.feat('sender');saveRun();s.line='So. You\'re not Geoffrey.'}
+  }
+  if(op.startsWith('deal-')&&!s.result){
+    const got=game.buyDeal(op.slice(5));if(!got)return;
+    s.result=got;
+    s.line=got.kind==='joke'?'I genuinely didn\'t think anyone would buy that.':got.kind==='gamble'&&got.key!=='cover'?got.won?'That\'s never happened before.':'All decisions are final. Especially yours.':'Pleasure doing entirely legal business.';
+    // Sometimes he has to report back.
+    if(got.photo)fx(3000,2000,.2,.12,'noise');
+    if(geoffrey(game.outfit)||Math.random()<.4)s.phone=performance.now()+2300;
+    saveRun()
+  }
+  renderPanel();hud()
+}
+const jarArt=()=>{rect(-13,-28,26,28,'#dff6ff66',INK,3,5);rect(-11,-35,22,8,'#c9924f',INK,2.8,2);line('M-7 -21V-9','#fff',2.6)};
+const phoneArt=(x,y,a=0,k=1)=>local(x,y,k,a,()=>{rect(-5,-9,10,18,'#2a3346',INK,2.4,2.5);rect(-3,-6,6,8,'#8fe8ff');line('M3 -9V-15',INK,2.4)});
+const dealArt={
+  glue(){path('M-15 26V-8L-7 -18H7L15 -8V26Z','#fff4d9',INK,3.5);rect(-15,0,30,16,'#e8432e',INK,2.4);label('GLUE',0,9,12,'#fff',null);path('M-6 -18L-3 -32H3L6 -18Z','#ff8a3a',INK,3)},
+  rounds(){for(const [x,a] of [[-14,-.16],[0,0],[14,.16]])local(x,8,1,a,()=>{rect(-6,-8,12,24,'#e0a83e',INK,3,2);path('M-6 -8Q-6 -24 0 -28Q6 -24 6 -8Z','#9fbf5a',INK,3)});line('M-20 -26q-4 -5 0 -9M20 -26q4 -5 0 -9','#9fdc6a',2.6)},
+  time(){dot(0,2,25,'#fffaf0',INK,4);rect(-5,-33,10,9,'#c9a03e',INK,2.8,2);line('M0 2V-13M0 2L10 8',INK,3.6);for(let i=0;i<4;i++)local(0,2,1,i*PI/2,()=>line('M0 -20V-16',INK,2.4))},
+  temp(){tinyBuilder(-3,24,1.35,.3)},
+  briefcase(){rect(-28,-12,56,36,'#8a5a32',INK,3.8,5);path('M-10 -12V-21H10V-12',null,INK,8);path('M-10 -12V-21H10V-12',null,'#c9a03e',3.4);line('M-28 2H28','#5d3a1f',3);rect(-4,-3,8,10,'#ffd257',INK,2.4,1);label('?',17,-19,24,'#ffe27a',INK,5)},
+  oil(){path('M-18 26V-4L-6 -16H18V26Z','#4fae8e',INK,3.6);rect(-2,-26,12,10,'#c8443a',INK,2.8,2);path('M0 -1Q9 10 0 17Q-9 10 0 -1Z','#1f2a3e',INK,2);line('M-12 22V0','#8fe0c4',2.8)},
+  cover(){path('M0 -30L25 -20Q26 12 0 28Q-26 12 -25 -20Z','#4f86d8',INK,4);path('M0 -23L18 -15Q19 8 0 20Z','#83b3f5');line('M-10 -1L-2 8L12 -10','#fff',5)},
+  brick(){brickArt(0,2,1.9,-.12)},
+  air(){local(0,24,1.5,0,jarArt)},
+  button(){rect(-27,4,54,22,'#ffd02e',INK,3.8,5);path('M-19 6Q-19 -18 0 -18Q19 -18 19 6Z','#e8322e',INK,3.8);flat('M-13 -1Q-12 -13 0 -13Q-6 -8 -7 -1Z','#ff8a7a');for(const x of [-17,-5,7])flat('M'+x+' 24l7 -11h5l-7 11Z','#2a2430')}
+};
+const plainOutfit=()=>({...readProfile({look:2}).outfit,survivor:'james',body:'trench',hat:'none',eyes:'none'});
+function paintDeals(){
+  for(const el of panel.querySelectorAll('[data-deal]')){const p0=c;c=setup(el,90,84,2);local(45,43,1.12,0,dealArt[el.dataset.deal]);c=p0}
+  for(const el of panel.querySelectorAll('[data-photo]')){const p0=c;c=setup(el,150,150,2);local(75,76,1,-.06,()=>{rect(-58,-66,116,132,'#fffaf0',INK,3.4,3);c.save();c.beginPath();c.rect(-49,-57,98,94);c.clip();rect(-49,-57,98,94,'#7fb0c9');keeperArt(-4,64,1.12,1);c.restore();rect(-49,-57,98,94,null,INK,2.6)});c=p0}
+}
+function keeperArt(x,y,s,t,o=plainOutfit()){player({player:{x,y,step:0,walk:0},angle:()=>0,time:t,scale:s,kick:0,reload:0,portrait:true,outfit:o})}
+function drawStall(){
+  const el=$('keeper'),s=stallNow;if(!el||!s)return;
+  const now=performance.now(),t=(now-s.born)/1000,p0=c;c=setup(el,400,330,Math.min(2,viewDpr*1.2));
+  // Under the only street light for miles
+  oval(200,300,170,26,'#0a1626','#24405e',2);c.save();c.globalAlpha=.24;path('M150 -10H250L345 300H55Z','#ffe7a0');c.restore();
+  const twin=s.twin,mate=geoffrey(game.outfit),peek=twin&&t<3.4?6.75+Math.min(2.1,t*.75):t%6.4,x=twin?270:mate?238:200;
+  if(s.crates)for(const [X,Y,z] of [[62,300,1.15],[128,304,1.05],[95,243,1]])crateArt(X,Y,z,{plain:true});
+  c.save();c.translate(x,0);c.scale(-1,1);keeperArt(0,298,1.95,peek,s.coat||=plainOutfit());c.restore();
+  if(twin)keeperArt(110,298,1.95,peek,{...game.outfit,hat:game.outfit.hat});
+  // Nobody has a phone. There is no phone.
+  const ring=s.phone&&now>s.phone&&now<s.phone+3600;
+  if(ring)phoneArt(x+6,122+Math.sin(t*5)*1.5,.2,1.5);
+  if(mate&&!twin){palSprite(game.outfit.pal,86,302,1.7,t,0,1);if(ring)phoneArt(134,236+Math.max(0,(now-s.phone-2300)/1300)*50,-.2)}
+  let say=s.line;if(twin&&!s.result&&!s.crates)say=t<3.4?'...':'I see you\'re in the industry.';if(ring)say='<i>Yes, sir. They bought it.</i>';
+  const box=$('speech');if(box.dataset.say!==say){box.dataset.say=say;box.innerHTML=say;if(ring){fx(1250,1250,.05,.09,'square');fx(1250,1250,.05,.09,'square',.15)}}
+  c=p0
+}
 
 // ---------- render.js ----------
 function bag(x,y,a,s,variant,hurt){
@@ -3268,7 +3606,7 @@ function drawScene(g,dt){
   const p=g.player,S=g.scale;
   sightArt(g,dt);bearArt(g);
   ambience(g,g.time,W,H,Array.from({length:26},(_,i)=>[((i*331)%W)+Math.cos(g.time*.5+i)*19,(i%2?g.end:g.top)+Math.sin(i*25+g.time*.65)*23]));
-  groundKit(g);warnings(g);
+  groundKit(g);warnings(g);eventGround(g);
   for(let i=0;i<LANES;i++)barricade(g,i);
   const actors=[...g.enemies,p,...g.planks].sort((a,b)=>(a===p?p.y:g.foot(a.lane))-(b===p?p.y:g.foot(b.lane)));
   oval(p.x,p.y,44*S,13*S,'#09292b80','#96fffa',3);
@@ -3314,7 +3652,7 @@ function drawScene(g,dt){
     oval(b.x,g.foot(b.lane),15*S,4*S,'#0d2d3066');glow(b.x,b.y,34*S,'#c9ff4a88');
     dot(b.x+12*S,b.y-4*S,5*S,'#8fd42a',INK,2);dot(b.x,b.y,11*S2,'#b9ef36',INK,3);dot(b.x-3*S,b.y-4*S,3.4*S,'#f5ffb8')
   }
-  flyingKit(g);effects(dt);
+  eventAbove(g,dt);flyingKit(g);effects(dt);
   c.drawImage(foreground,0,H-205,W,205);
   sceneTint(g);skyEffects(g,dt);bossBar(g);
   c.restore();
@@ -3534,9 +3872,11 @@ const feats=[
   ['sack','One of the Bags','Repair 10,000 sandbag health by hand',20,'Look after the bags with your own two hands, and one day they will think of you as family.'],
   ['trench','Nothing to See Here','Clear 25 waves as Full Duck with Geoffrey by your side',25,'Look like them. Walk with one of them. After twenty-five nights, they let you in on something.'],
   ['bounds','Out of Bounds','Walk at the left edge of the field for eight seconds',10,'There is nothing past the left edge. Keep walking at it anyway.'],
-  ['proto','Work in Progress','Clear 20 waves in the Unfinished Level',20,'Stay somewhere that is not ready yet, until you are not ready either.']
+  ['proto','Work in Progress','Clear 20 waves in the Unfinished Level',20,'Stay somewhere that is not ready yet, until you are not ready either.'],
+  ['conflict','Conflict of Interest','Buy five things from the salesman with Geoffrey beside you',10,'Somebody runs Definitely Legitimate Goods Ltd. Bring him along when you go shopping there.'],
+  ['sender','Return to Sender','Leave three wrong deliveries unopened, then read the labels',15,'Not everything that falls out of the sky is for you. Leave it alone, three times.']
 ].map(([id,name,text,cred,clue=''])=>({id,name,text,cred:+cred,clue}));
-const featPages=[[0,12,'1 – 12'],[12,24,'13 – 24'],[24,36,'Elite'],[36,41,'Locations'],[41,53,'Secrets'],[53,61,'Menu'],[61,67,'Silly'],[67,76,'Fieldwork'],[76,81,'Disguises']];
+const featPages=[[0,12,'1 – 12'],[12,24,'13 – 24'],[24,36,'Elite'],[36,41,'Locations'],[41,53,'Secrets'],[53,61,'Menu'],[61,67,'Silly'],[67,76,'Fieldwork'],[76,83,'Disguises']];
 const dressedFor={
   beach:o=>o.eyes==='goggles'&&o.arms==='float'&&o.legs==='shorts'&&o.top==='bare',
   disco:o=>o.eyes==='star'&&o.legs==='disco'&&o.shoes==='skates',
@@ -3605,6 +3945,8 @@ function enterBoards(p,run,at){
   return placed;
 }
 // ---------- Watches a run and turns its events into stats and feats ----------
+// With or without the tie, it is still him.
+const geoffrey=o=>o?.pal==='duck'||o?.pal==='ceo';
 class Tracker {
   constructor(){this.log={};this.dirty=true;this.streak=0;this.newWave()}
   newWave(){this.wave={shots:0,hits:0,miss:0,kills:0,heads:0,hurt:false,lastKill:-9,older:-9,inside:0,reloads:0,rush:[],hands:[],down:0,up:6,room:-1,rooms:0,from:new Set(),fixed:new Set()}}
@@ -3654,7 +3996,13 @@ class Tracker {
         if(d.what==='mod'){this.add('mods');if(g.gun.mods.length>=6)this.feat('tuned')}
         if(d.what==='gun'&&guns.filter(x=>g.ammo[x.id]!==undefined).length>=9)this.feat('arsenal');
         break;
-      case 'clear':this.clear(g);break;
+      case 'deal':
+        this.add('deals');this.add('dealspent',d.cost);if(d.kind==='joke')this.add('useless');if(d.key==='briefcase'){this.add('gambled',d.cost);this.add('gamblewon',d.win)}
+        if(geoffrey(g.outfit)){this.add('geodeals');if((this.total?.('geodeals')||this.log.geodeals)>=5)this.feat('conflict')}break;
+      case 'duckling':this.add('ducklings');break;
+      case 'unpacked':this.add('unpacked');this.add('hits');w.hits++;break;
+      case 'report':if(d.refused)this.add('refused');if(d.event==='inspect'&&d.ok)this.add('approved');break;
+      case 'clear':if(g.stall)this.add('visits');this.clear(g);break;
       case 'over':this.add('lost');break;
     }
   }
@@ -3709,7 +4057,7 @@ class Tracker {
     if(t===10&&!z.screamed)this.feat('mute');
     if(t===9&&z.shield>0)this.feat('shield');
     if(g.outfit?.hat==='duck'){this.add('duck');if(this.log.duck>=100||(this.total?.('duck')||0)>=100)this.feat('duck');
-      if(g.outfit.pal==='duck'){this.add('ducked');if(this.log.ducked>=250||(this.total?.('ducked')||0)>=250)this.feat('ascend')}
+      if(geoffrey(g.outfit)){this.add('ducked');if(this.log.ducked>=250||(this.total?.('ducked')||0)>=250)this.feat('ascend')}
     }
   }
   clear(g){
@@ -3735,7 +4083,7 @@ class Tracker {
     if(isRush(n)&&!g.bossWave(n)&&g.laneMost<=3)this.feat('lava');
     if(g.razed&&g.wall.every(h=>h>0))this.feat('manager');
     if(g.spent>=50000)this.feat('snack');
-    if(g.outfit?.body==='duck'&&g.outfit.pal==='duck'){this.add('flock');if((this.total?.('flock')||this.log.flock)>=25)this.feat('trench')}
+    if(g.outfit?.body==='duck'&&geoffrey(g.outfit)){this.add('flock');if((this.total?.('flock')||this.log.flock)>=25)this.feat('trench')}
     if(g.outfit?.place==='glitch'){this.add('offmap');if((this.total?.('offmap')||this.log.offmap)>=20)this.feat('proto')}
     if(n>=30)this.feat('dawn');
     if(n>=15&&dressedFor.beach(g.outfit||{}))this.feat('beach');
@@ -3796,11 +4144,11 @@ const wardrobe={
   knees:['Knees',['none','No pads'],['pads','Knee pads',C],['riot','Riot guards',R],['neon','Neon pads',U],['tape','Duct tape','secret',0,'screw']],
   shoes:['Footwear',['white','Plain trainers'],['boots','Trail boots',C],['heels','High heels',R],['wellies','Wellies',C],['smart','Smart shoes',C],['skates','Roller skates',L],['kicks','High-tops',U]],
   back:['Back',['none','Nothing'],['pack','Backpack',C],['sport','Sports bag',U],['ruck','Military rucksack',U],['spare','Spare gun',R],['katana','Katana',R],['pouch','Duck in a pouch',E],['case','Emotional baggage',E],['sword','Sword and shield',L],['exit','Emergency exit',L],['house','Duck penthouse','mythic'],['david','Dave\'s son, David','mythic']],
-  body:['Costume',['none','Own clothes'],['duck','Full Duck','secret',0,'ascend'],['vend','Vending Machine','secret',0,'snack'],['sack','Human Sandbag','secret',0,'sack'],['trench','Totally One Person','secret',0,'trench'],['proto','Unfinished Survivor','secret',0,'proto']]
+  body:['Costume',['none','Own clothes'],['duck','Full Duck','secret',0,'ascend'],['vend','Vending Machine','secret',0,'snack'],['sack','Human Sandbag','secret',0,'sack'],['trench','Totally One Person','secret',0,'trench'],['proto','Unfinished Survivor','secret',0,'proto'],['box','Not At This Address','secret',0,'sender']]
 };
 // Things you see while playing rather than wear. A location can be bought, or won with its feat.
 const extras={
-  pal:['Companion',['none','Nobody'],['rock','Dave the Rock',C],['snail','Express the Snail',U],['gnome','Colin the Gnome',R],['duck','Geoffrey the Duck',E],['cone','Keith the Cone',C],['hand','Fingers',U],['vac','Dusty the Vacuum',R],['cloud','Personal raincloud',R],['egg','Suspicious egg',L],['brick','Brick','mythic'],['pixel','Pixel duck','secret',0,'parcel'],['pigeon','Beans','secret',0,'beans']],
+  pal:['Companion',['none','Nobody'],['rock','Dave the Rock',C],['snail','Express the Snail',U],['gnome','Colin the Gnome',R],['duck','Geoffrey the Duck',E],['cone','Keith the Cone',C],['hand','Fingers',U],['vac','Dusty the Vacuum',R],['cloud','Personal raincloud',R],['egg','Suspicious egg',L],['brick','Brick','mythic'],['pixel','Pixel duck','secret',0,'parcel'],['pigeon','Beans','secret',0,'beans'],['ceo','Geoffrey, CEO','secret',0,'conflict']],
   place:['Location',['graveyard','Graveyard'],['beach','Zombie Beach',E,0,'beach'],['disco','Dead Disco',E,0,'disco'],['camp','Boot Camp',E,0,'camp'],['ball','Black Tie Ball',E,0,'ball'],['pond','Duck Pond',E,0,'pond'],['glitch','Unfinished Level','secret',0,'bounds']],
   walk:['Movement',['classic','On foot'],['penguin','Penguin',C],['tiptoe','Tiptoe',C],['board','Skateboard',U],['ball','Bouncy ball',U],['moonwalk','Moonwalk',R],['pogo','Pogo stick',R],['trolley','Shopping trolley',E],['chair','Office chair',E],['steed','Trevor the horse',L],['duck','Giant duck','secret',0,'lava']],
   burst:['Headshots',['classic','Classic'],['confetti','Confetti',C],['hearts','Hearts',U],['stars','Seeing stars',U],['ducks','Rubber ducks',R],['skulls','Little ghosts','',11],['fireworks','Fireworks','',23]],
@@ -5160,7 +5508,7 @@ function keepFeats(){
   persist()
 }
 // Finding something hidden pays, once.
-const secretBits={bears:1000,lastone:1000,maxed:10000,charged:500,storm:1500,moon:500,overtime:250,sight:250,vandal:1500,gold:250,sets:3000,parcel:300,beans:300,screw:150,lights:150,doze:150,dave:300,loading:150,ascend:1000,handsup:500,breakfast:500,assets:500,fiveaday:500,space:500,fashion:300,snack:500,sack:500,trench:1000,bounds:500,proto:500};
+const secretBits={bears:1000,lastone:1000,maxed:10000,charged:500,storm:1500,moon:500,overtime:250,sight:250,vandal:1500,gold:250,sets:3000,parcel:300,beans:300,screw:150,lights:150,doze:150,dave:300,loading:150,ascend:1000,handsup:500,breakfast:500,assets:500,fiveaday:500,space:500,fashion:300,snack:500,sack:500,trench:1000,bounds:500,proto:500,conflict:500,sender:1000};
 function checkRecords(){
   if(rankFor(career.lifetime).level>shownRank)noteRank();
   if(!tracker.dirty)return;
@@ -5233,7 +5581,7 @@ function challengesHTML(){
   }).join('')+'</div>'
 }
 // The collecting ones say how far along you are.
-const tallies={sack:['mended',10000],trench:['flock',25],proto:['offmap',20]};
+const tallies={sack:['mended',10000],trench:['flock',25],proto:['offmap',20],conflict:['geodeals',5],sender:['refused',3]};
 const tallyOf=(id,on)=>on?'':tallies[id]&&stat(tallies[id][0])?' ('+fmt(Math.floor(stat(tallies[id][0])))+' / '+fmt(tallies[id][1])+')':id==='space'&&stat('close')?' ('+fmt(stat('close'))+' / 50)':id==='fiveaday'?' ('+Object.keys(bananas).filter(k=>stat('banana.'+k)).length+' of 5)':id==='ascend'&&stat('ducked')?' ('+fmt(stat('ducked'))+' / 250)':id==='sets'?' ('+outfitSets.filter(s=>stat('set.'+s.key)).length+' found)':id==='vandal'?' ('+Object.keys(sights).filter(k=>k!=='glitch'&&stat('sight.'+k)).length+' found)':'';
 function featsHTML(){
   const got=feats.filter(f=>stat('feat.'+f.id)).length;
@@ -5261,7 +5609,7 @@ function statsHTML(){
   if(statTab==='buys'){
     const label=k=>{
       const [,a,b,c]=k.split('.');
-      if(a==='kit')return 'Power-ups';if(a==='repair')return 'Sandbag repairs';if(a==='wall')return 'Sandbag upgrades';
+      if(a==='kit')return 'Power-ups';if(a==='repair')return 'Sandbag repairs';if(a==='wall')return 'Sandbag upgrades';if(a==='deal')return 'From the salesman';
       if(a==='mod')return ({...Object.fromEntries([...sharedMods,...specials].map(m=>[m[0],m[1]]))})[b]||b;
       if(a==='locker'){const piece=catalog[b]?.find(i=>i.key===c);return (piece?pieceName(b,piece):c)+' ('+(b==='dye'?'Colours':b==='perk'?'Perk':b==='paint'?'Gun skin':kinds2[b]?.[0]||'Outfit')+')';}
       return gunNames[+a.slice(3)]||a
@@ -5305,7 +5653,7 @@ function recordsHTML(){
 
 // ---------- menu.js ----------
 // The main menu, the settings screen and the living title picture behind them.
-const version='0.14.0';
+const version='0.15.0';
 let askReset=false;
 function menuHTML(){
   const g=game,live=g.mode!=='ready'||g.done||g.continues,free=freeTokens(),rank=rankFor(career.lifetime);
@@ -5803,6 +6151,7 @@ function shotSound(id,done){
 }
 function eventFX(kind,d){
   tracker.on(kind,d,game);
+  eventNews(kind,d);
   switch(kind){
     case 'shot':
       flashShot(d);shotSound(d.g.id,d.done);
@@ -5814,7 +6163,7 @@ function eventFX(kind,d){
       hitEffect(game,d);if(!d.first&&!d.kill)break;
       fx(900,180,.2,.115,'noise');if(d.shield||d.plate)fx(1900,900,.07,.09,'square');else if(d.helmet)fx(1310,348,.13,.26);else if(d.head)fx(790,366,.1,.12);break;
     case 'cash':pop(d.x,d.y,'+'+CASH(d.n),'#c3ff56',30);if(once('cash',45))fx(1180,1670,.055,.12,'sine',.045);break;
-    case 'loading':fx(900,100,.18,.135,'noise');if(game.outfit.body==='duck')quack(.12);if(game.outfit.body==='trench')for(let i=0;i<3;i++)quack(.1+i*.11,.8+i*.15);if(game.outfit.body==='vend'){dropCrisps(game);fx(260,120,.16,.12,'square',.15);fx(900,500,.1,.1,'noise',.22)}break;
+    case 'loading':fx(900,100,.18,.135,'noise');if(game.outfit.body==='duck')quack(.12);if(game.outfit.body==='trench')for(let i=0;i<3;i++)quack(.1+i*.11,.8+i*.15);if(game.outfit.body==='box'){relabel();fx(1700,500,.16,.1,'noise',.2)}if(game.outfit.body==='vend'){dropCrisps(game);fx(260,120,.16,.12,'square',.15);fx(900,500,.1,.1,'noise',.22)}break;
     case 'equip':case 'loaded':if(kind==='equip')saveRun();fx(3200,720,.14,.095,'noise');fx(1600,480,.18,.11,'noise',.07);break;
     case 'wall':
       fx(500,45,.48,.28,'noise');fx(96,38,.16,.21);shake=d.broken?5:2;
@@ -5824,7 +6173,9 @@ function eventFX(kind,d){
     case 'buy':saveRun();fx(860,1430,.09,.22);fx(1600,1990,.04,.19,'sine',.09);break;
     case 'start':
       fx(190,60,.24,.28,'triangle');fx(760,130,.28,.23,'noise');
-      announce(game.bossWave(d)?'Boss wave!':isRush(d)?'Stampede!':debut[d]?zombieNames[debut[d]]+' incoming!':'Wave '+d);
+      announce(game.event?eventList[game.event].name+'!':game.bossWave(d)?'Boss wave!':isRush(d)?'Stampede!':debut[d]?zombieNames[debut[d]]+' incoming!':'Wave '+d);
+      if(game.event==='dark'){fx(320,40,.3,.7,'sawtooth');fx(120,60,.2,.9,'square',.1)}
+      if(game.event&&!stat('ev.'+game.event)){tracker.add('ev.'+game.event);toast('Something is up',eventList[game.event].name,eventList[game.event].tip)}
       if(!game.bossWave(d)&&newcomers[debut[d]]&&!stat('met.'+debut[d])){tracker.add('met.'+debut[d]);toast('New zombie',...newcomers[debut[d]])}
       break;
     case 'boss':announce(d.z.k.name+'!');shake=5;fx(95,38,.34,1.1,'sawtooth');fx(300,60,.3,.8,'noise');break;
@@ -5897,7 +6248,7 @@ function eventFX(kind,d){
       if(kind==='over'){fx(230,35,.26,.81,'triangle');fx(500,60,.37,.5,'noise')}
       else fx(474,1370,.105,.3,'triangle');
       scoreDaily();checkTasks();
-      setOverlay(kind==='clear'&&game.offer?'reward':kind);calmClicks(600);break
+      if(kind==='clear'&&game.stall)openStall();else setOverlay(kind==='clear'&&game.offer?'reward':kind);calmClicks(600);break
   }
 }
 function usedKit({key,x,y}){
@@ -5960,7 +6311,7 @@ function hud(){
   if(gun!==activeGun||gun.charged&&once('sheen',70)||liveSkins[gun.paint]&&once('live',900)){
     activeGun=gun;gunArt($('weaponArt'),gun);$('load').classList.toggle('charged',!!gun.charged);
   }
-  mendPrompt();
+  mendPrompt();$('panic').hidden=!g.boons.button||g.mode!=='fight';
   put('round',g.wave);put('start','Start wave '+g.wave);put('count',g.waveKills+' / '+g.total);put('balance',CASH(g.cash));
   const percent=(100*g.waveKills/g.total).toFixed(2)+'%';
   if($('progress').dataset.p!==percent){$('progress').dataset.p=percent;$('progress').style.width=percent}
@@ -6060,15 +6411,17 @@ function renderPanel(){
       '<p><b>Left thumb moves.</b> Touch anywhere on the left half and slide. <b>Right thumb shoots.</b> Tap, hold or drag over your targets. Tap your weapon to reload, or a power-up to use it.</p>':
       '<div class="keys"><span><kbd>Arrows / WASD</kbd>Move</span><span><kbd>Mouse</kbd>Aim &amp; fire</span><span><kbd>R</kbd>Reload</span><span><kbd>B</kbd>Shop</span><span><kbd>Wheel / 1–9</kbd>Switch gun</span><span><kbd>F</kbd>Repair</span><span><kbd>E</kbd>Use power-up</span><span><kbd>Q</kbd>Next power-up</span><span><kbd>Esc</kbd>Pause</span></div>')+'</div><div class="row">'+button('Got it','close','green')+'</div>';
   if(overlay==='restart')html=splash+'<h1 id="panelTitle">End this run?</h1><p>Collect '+bits(payout(g).total)+' Brain Bits now. Your cash, weapons and barricade will reset. All Customisation purchases stay.</p><div class="row">'+button('Cancel','close')+button('End &amp; bank','bank','pink')+'</div>';
-  if(overlay==='clear')html=splash+'<h1 id="panelTitle">Wave '+g.wave+' <em>cleared!</em></h1>'+stats([['Kills',g.waveKills],['Earned',CASH(g.waveMoney)],['Combo','×'+g.combo],['Score',fmt(g.score)]])+'<p>'+(g.damage?g.wall.filter(n=>n<g.wallMax).length+' of 7 sections damaged.':'All seven sections are intact.')+(g.interest?' Your piggy bank added <b>'+CASH(g.interest)+'</b>.':'')+' You have <b>'+CASH(g.cash)+'</b>.</p><div class="row">'+button('$ Shop','shop','gold')+button('Main menu','home')+button('Start wave '+(g.wave+1),'start','green')+'</div><button class="padOption bank" data-op="restart">End run &amp; bank '+bits(payout(g).total)+'</button>';
+  if(overlay==='clear')html=splash+'<h1 id="panelTitle">Wave '+g.wave+' <em>cleared!</em></h1>'+stats([['Kills',g.waveKills],['Earned',CASH(g.waveMoney)],['Combo','×'+g.combo],['Score',fmt(g.score)]])+'<p>'+(g.damage?g.wall.filter(n=>n<g.wallMax).length+' of 7 sections damaged.':'All seven sections are intact.')+(g.interest?' Your piggy bank added <b>'+CASH(g.interest)+'</b>.':'')+' You have <b>'+CASH(g.cash)+'</b>.</p>'+reportLine()+aheadLine()+'<div class="row">'+button('$ Shop','shop','gold')+button('Main menu','home')+button('Start wave '+(g.wave+1),'start','green')+'</div><button class="padOption bank" data-op="restart">End run &amp; bank '+bits(payout(g).total)+'</button>';
   if(overlay==='over')html=overHTML(g);
   if(overlay==='summary')html=summaryHTML(g);
   if(overlay==='records')html=recordsHTML();
   if(overlay==='reward')html=rewardHTML();
+  if(overlay==='stall')html=stallHTML();
   if(overlay==='daily')html=dailyHTML();
   if(overlay==='codes')html=codesHTML();
   panel.innerHTML=html;
   if(overlay==='locker')paintPreviews();
+  if(overlay==='stall'){paintDeals();drawStall()}
   for(const canvas of panel.querySelectorAll('canvas[data-gun]'))gunArt(canvas,g.arsenal[+canvas.dataset.gun]);
 }
 function release(){fireHeld=queued=mendHeld=false;rightPointer=null;liftStick()}
@@ -6096,6 +6449,7 @@ function setOverlay(next,back=false){
 function start(){
   if(game.mode!=='ready'&&game.mode!=='clear')return;
   if(game.offer)return setOverlay('reward');
+  if(game.stall&&overlay!=='clear')return openStall();
   audioInit();setOverlay('');game.start();hud()
 }
 function reset(fight=false,day=''){
@@ -6115,6 +6469,7 @@ function play(){
   audioInit();
   if(game.mode==='over')setOverlay('over');
   else if(game.offer)setOverlay('reward');
+  else if(game.stall)openStall();
   else if(game.mode==='clear')setOverlay('clear');
   else if(game.mode==='fight'||game.done||game.continues)setOverlay('');
   else start()
@@ -6141,6 +6496,7 @@ panel.addEventListener('click',e=>{
   if(op==='swap'&&overlay==='reward'){if(game.reroll()){saveRun();fx(700,1100,.1,.16,'triangle');fx(1100,700,.08,.16,'triangle',.1);renderPanel()}return}
   if(op.startsWith('take-')&&overlay==='reward')return takePrize(op.slice(5));
   if(['settings','help','codes'].includes(op))return setOverlay(op);
+  if(overlay==='stall')return stallAction(op);
   if(overlay==='codes')return codeAction(op);
   if(overlay==='settings')return settingAction(op);
   if(overlay==='locker')return storeAction(op);
@@ -6164,6 +6520,7 @@ panel.addEventListener('click',e=>{
 $('shade').onclick=e=>{if(e.target===$('shade'))closePanel()};
 $('start').onclick=start;$('shop').onclick=shop;$('pauseBtn').onclick=pause;$('audio').onclick=toggleAudio;
 $('menuBtn').onclick=()=>setOverlay('menu');
+$('panic').onclick=panicDuck;
 $('help').onclick=()=>setOverlay('help');
 $('load').onclick=()=>{if(game.mode==='ready')shop();else game.load()};
 function toggleScreen(){
@@ -6325,6 +6682,7 @@ function frame(t){
     if(game.mode==='fight')tracker.log.time=(tracker.log.time||0)+dt;
     hud();
   }else{if(overlay!=='menu')dt=0;bank=0}
+  if(overlay==='stall'&&once('stall',33))drawStall();
   checkRecords();placeNotice();music.tick();
   // Charged guns keep shimmering in the shop.
   if(overlay==='shop'&&once('shine',50))for(const el of panel.querySelectorAll('canvas[data-gun]'))if(game.arsenal[+el.dataset.gun].charged)gunArt(el,game.arsenal[+el.dataset.gun]);

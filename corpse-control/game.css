@@ -674,6 +674,30 @@ h3{font-size:30rem;-webkit-text-stroke:4rem var(--ink)}
 .place .samples.many .sample canvas{height:46rem}.place .samples.many{grid-template-rows:repeat(4,minmax(0,1fr))}.place .samples.many .sample{min-height:0;padding:4rem 0 6rem}
 .touch .sets{height:440rem}
 
+/* 0.15: the salesman, event notes */
+#panel.stall,.touch #panel:not(.shop).stall{width:1130rem;padding-bottom:24rem}
+#panel.stall h1{font-size:44rem;text-align:left}#panel.stall .cashDisplay{position:absolute;right:34rem;top:30rem}
+#panel .stall{display:grid;grid-template-columns:400rem 1fr;gap:22rem;margin-top:12rem;text-align:left}
+.keeper{position:relative;height:440rem;border-radius:22rem;background:linear-gradient(#0c1730,#1a2c46);border:3rem solid #0a1628;overflow:hidden}
+.keeper canvas{position:absolute;left:0;bottom:0;width:394rem;height:325rem}
+.speech{position:absolute;z-index:1;left:16rem;right:16rem;top:14rem;min-height:70rem;display:grid;place-content:center;text-align:center;background:#fffaf0;color:#1b2436;border:3rem solid #0b1424;border-radius:16rem;padding:9rem 14rem;font:800 20rem/1.25 Nunito}
+.speech:after{content:'';position:absolute;left:52%;bottom:-13rem;width:20rem;height:20rem;background:#fffaf0;border:solid #0b1424;border-width:0 3rem 3rem 0;transform:rotate(45deg)}
+.wares{display:flex;flex-direction:column;gap:10rem;min-width:0}.deals{display:grid;gap:12rem;flex:1}
+.deal{display:grid;grid-template-columns:92rem 1fr 138rem;align-items:center;gap:14rem;background:#1b2d45;border:3rem solid #0a1628;border-left:9rem solid #6fbf5a;border-radius:18rem;padding:8rem 14rem 8rem 8rem}
+.deal.gamble{border-left-color:#c77dff}.deal.joke{border-left-color:#ff8a3a}
+.deal canvas{width:90rem;height:84rem}.deal small{font:800 15rem/1 Nunito;color:#9fb3cc}.deal h3{font-size:27rem;margin:3rem 0 4rem}#panel .deal p{margin:0;font:700 18rem/1.25 Nunito;color:#dbe8f7}
+#panel .deal button{height:58rem;font-size:27rem;padding:0 6rem 4rem;width:100%}
+.sold{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12rem;background:#1b2d45;border:3rem solid #0a1628;border-radius:22rem;padding:18rem;text-align:center}
+.sold canvas{width:135rem;height:126rem}.sold canvas[data-photo]{width:190rem;height:190rem}.sold h2{font-size:34rem}#panel .sold p{margin:0 0 8rem;font-size:23rem}#panel .sold button{min-width:230rem}
+.labels{display:grid;gap:6rem}.labels span{background:#fffaf0;color:#1b2436;border-radius:9rem;padding:7rem 12rem;font:800 17rem/1.2 Nunito}#panel .labels button{height:36rem;font-size:19rem;padding:0 12rem 3rem;border-width:3rem;border-radius:9rem}
+.wares:has(.labels) .deal canvas{width:64rem;height:60rem}.wares:has(.labels) .deal{padding:2rem 12rem 2rem 6rem;grid-template-columns:70rem 1fr 130rem}.wares:has(.labels) .deals{gap:7rem}#panel .wares:has(.labels) .deal p{font-size:16rem}#panel .wares:has(.labels) .deal button{height:48rem}
+#panel.stall>.row{margin-top:14rem;align-items:center}#panel.stall .small{font:700 18rem Nunito;color:#9fb3cc}
+#panel .ahead{margin-top:10rem;color:#cfe0f5}#panel .ahead b{color:var(--gold)}
+#panel .verdict{display:flex;align-items:center;justify-content:center;gap:16rem;margin-top:10rem}.verdict span{font:italic 700 32rem/1 Barlow;text-transform:uppercase;border:4rem solid;border-radius:8rem;padding:5rem 13rem 7rem;transform:rotate(-4deg)}.verdict.pass span{color:#9be05a}.verdict.fail span{color:#ff7460}
+#panic{width:52rem;height:52rem;min-width:0;padding:0;margin-left:12rem;border-radius:50%;background:radial-gradient(circle at 38% 30%,#ff8a7a,#e8322e 55%,#a81c1c);box-shadow:0 0 0 5rem #ffd02e,0 0 0 9rem var(--ink)}#panic[hidden]{display:none}
+.touch #panic{width:64rem;height:64rem}
+#panel .sold button{height:62rem;flex:none}
+
 /* Sits behind the game, so it is only ever seen if the game has not started */
 #loading{position:fixed;inset:0;display:grid;place-content:center;justify-items:center;gap:12px;padding:24px;font:700 18px/1.4 sans-serif;text-align:center;color:#c7d6eb}
 #loading a{color:#b5f252;padding:8px;touch-action:auto}
