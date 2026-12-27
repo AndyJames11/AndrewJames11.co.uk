@@ -6387,7 +6387,7 @@ function recordsHTML(){
 
 // ---------- menu.js ----------
 // The main menu, the settings screen and the living title picture behind them.
-const version='0.18.0';
+const version='0.18.1';
 let askReset=false;
 function menuHTML(){
   const g=game,live=g.mode!=='ready'||g.done||g.continues,free=freeTokens(),rank=rankFor(career.lifetime);
@@ -7916,7 +7916,9 @@ function gunCard(id){
     return '<div class="card mystery"><header><h3>???</h3><span>Secret weapon</span></header><div class="unknown">?</div><p>'+f.clue+'</p></div>'
   }
   const label=active?'Upgrade':owns?'Equip':CASH(gun.cost);
-  return '<div class="card '+(active?'equipped':'')+(gun.charged?' charged':'')+'"><header><h3>'+gun.name+'</h3><span>'+(gun.charged?'Charged':gun.mods.length?gun.mods.length+' of 6 fitted':active?'Equipped':gun.type)+'</span></header><main><canvas data-gun="'+id+'"></canvas>'+button(label,active?'mods':'gun'+id,'act '+(owns?'green':'gold'),!owns&&g.cash<gun.cost)+'</main><div class="stats"><span>DMG <b>'+(gun.pellets?gun.pellets+'×':'')+Number(gun.dmg.toFixed(1))+'</b></span><span>'+(gun.money?'Shot <b>'+CASH(g.fee):'Mag <b>'+gun.mag)+'</b></span><span><b>'+Number(gun.rate.toFixed(2))+'</b>/s</span><span>Cash <b>×'+gun.pay+'</b></span></div></div>'
+  // A gun you own but are not holding can be picked up by clicking anywhere on its card.
+  const full=gun.mods.length>5;
+  return '<div class="card '+(active?'equipped':owns?'mine':'')+(gun.charged?' charged':'')+'"'+(owns&&!active?' data-op="gun'+id+'"':'')+'><header><h3>'+gun.name+'</h3><span>'+(gun.charged?'Charged':full?active?'Equipped':'Max':gun.mods.length?gun.mods.length+' of 6 fitted':active?'Equipped':gun.type)+'</span></header><main><canvas data-gun="'+id+'"></canvas>'+(active&&full?'<b class="maxed">Max</b>':button(label,active?'mods':'gun'+id,'act '+(owns?'green':'gold'),!owns&&g.cash<gun.cost))+'</main><div class="stats"><span>DMG <b>'+(gun.pellets?gun.pellets+'×':'')+Number(gun.dmg.toFixed(1))+'</b></span><span>'+(gun.money?'Shot <b>'+CASH(g.fee):'Mag <b>'+gun.mag)+'</b></span><span><b>'+Number(gun.rate.toFixed(2))+'</b>/s</span><span>Cash <b>×'+gun.pay+'</b></span></div></div>'
 }
 // Before and after for one upgrade, worked out from the real gun rather than written by hand.
 const sustained=g=>g.dmg*(g.pellets||1)*(g.splash?1.3:1)*g.mag/(g.mag/g.rate+g.reload);

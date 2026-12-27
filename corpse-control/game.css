@@ -797,6 +797,8 @@ h3{font-size:30rem;-webkit-text-stroke:4rem var(--ink)}
 .duoTop{display:grid;grid-template-columns:repeat(4,1fr);gap:14rem;margin:14rem 0}.duoTop>div{padding:14rem;border-radius:14rem;background:#0e1e31;text-align:center}.duoTop b{display:block;font:italic 700 44rem/1 Barlow;color:#ffd257}.duoTop span{font:700 19rem Nunito;color:#b4c4d8}.boards.duoBoard{grid-template-columns:1fr}
 #panel.coop .coFoot{margin-top:4rem;flex-wrap:nowrap}#panel.coop .coFoot .padOption{margin:0;padding:8rem 0;font-size:21rem;white-space:nowrap}#panel.coop #lineUp{height:180rem;width:258rem}
 .menuList{gap:7rem}.menuList .wide{height:51rem;font-size:30rem;padding-bottom:4rem}.menuList .play{height:82rem;font-size:47rem}.menuList .two button{height:51rem}.menuList .wide>svg{height:39rem}.menuList .day{width:39rem;height:39rem;font-size:22rem;line-height:45rem}.menuList .wide .bits{padding-block:4rem;font-size:26rem}
+.card .maxed{min-width:108rem;text-align:center;font:italic 700 28rem/1 Barlow;color:var(--green);text-transform:uppercase}
+.card.mine{cursor:pointer}.card.mine:hover{border-color:#6f93b8;background:#1b2d46}
 
 /* Sits behind the game, so it is only ever seen if the game has not started */
 #loading{position:fixed;inset:0;display:grid;place-content:center;justify-items:center;gap:12px;padding:24px;font:700 18px/1.4 sans-serif;text-align:center;color:#c7d6eb}
