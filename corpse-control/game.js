@@ -155,13 +155,15 @@ const kinds=[
   // Bosses: one every fifth wave
   // They fight alone, so they are built to last.
   ['Chef Cleaver',1250,46,48,230,2.05], ['Mother Maggot',1150,29,44,400,2.1],
-  ['Ironskull',1700,33,64,620,2.2], ['The Gravekeeper',2300,34,52,900,2]
-].map(([name,hp,speed,dmg,cash,size],id)=>({id,name,hp,speed,dmg,cash,size,boss:id>10}));
-const WALKER=0,SPRINTER=1,TANK=5,CRAWLER=6,SPITTER=7,BLOATER=8,RIOT=9,SCREAMER=10,CHEF=11,MOTHER=12,IRON=13,KEEPER=14;
+  ['Ironskull',1700,33,64,620,2.2], ['The Gravekeeper',2300,34,52,900,2],
+  // Trouble: each of these gives you a reason to be somewhere else
+  ['Delinquent',120,62,11,15,.98],['Builder',180,50,15,21,1.04],['Burrower',115,64,12,23,.95]
+].map(([name,hp,speed,dmg,cash,size],id)=>({id,name,hp,speed,dmg,cash,size,boss:id>10&&id<15}));
+const WALKER=0,SPRINTER=1,TANK=5,CRAWLER=6,SPITTER=7,BLOATER=8,RIOT=9,SCREAMER=10,CHEF=11,MOTHER=12,IRON=13,KEEPER=14,THUG=15,BUILDER=16,MOLE=17;
 // These can be shot down to a crawl.
-const legged=new Set([0,1,2,4,7,9,10]);
+const legged=new Set([0,1,2,4,7,9,10,15,16,17]);
 const tiers=[125,210,330,500,725,1050], tierPrice=[900,2800,7500,18000,42000];
-const debut={3:1,4:6,6:2,7:7,9:8,11:3,12:9,14:5,16:10,17:4};
+const debut={3:1,4:6,6:15,7:7,9:8,11:16,12:9,14:5,16:10,17:17};
 const hpScale=w=>1+.055*(w-1)+.0055*(w-1)**2;
 const speedScale=w=>1+Math.min(1.45,.034*(w-1));
 const biteScale=w=>1+.045*(w-1);
@@ -182,13 +184,14 @@ const waveCount=w=>crowd(w)+bossesFor(w).length;
 // type, first wave, starting weight, growth per wave, heaviest weight
 const mix=[
   [1,3,14,3,32],[6,4,12,2,24],[2,6,12,2,24],[7,7,7,1,14],[8,9,7,.8,13],
-  [3,11,8,1.2,20],[9,12,8,1.2,20],[5,14,2.5,.5,9],[10,16,3,.4,6],[4,17,10,2,30]
+  [3,11,8,1.2,20],[9,12,8,1.2,20],[5,14,2.5,.5,9],[10,16,3,.4,6],[4,17,10,2,30],[15,6,11,1.2,24],[16,11,6,.6,11],[17,17,6,.6,11]
 ];
 function pickKind(w,counts,rnd){
   const pool=[[0,Math.max(14,100-7*(w-1))]];
   for(const [type,from,start,grow,most] of mix){
     if(w<from)continue;
     if(type===TANK&&(counts[TANK]||0)>=1+Math.floor((w-14)/6))continue;
+    if((type===BUILDER||type===MOLE)&&(counts[type]||0)>=2+Math.floor((w-11)/8))continue;
     if(type===SCREAMER&&(counts[SCREAMER]||0)>=1+Math.floor((w-16)/10))continue;
     pool.push([type,Math.min(most,start+grow*(w-from))]);
   }
@@ -276,7 +279,7 @@ const sights={
   ball:[[.625,.36,.2,3],[.775,.36,.2,3]],pond:[[.605,.86,.1,1],[.645,.86,.1,1],[.7,.86,.1,1],[.745,.86,.1,1]]
 };
 // Lost fruit, one piece per location
-const bananas={graveyard:[.75,.82],beach:[.36,.8],disco:[.82,.74],camp:[.36,.76],ball:[.86,.82],pond:[.82,.6]};
+const bananas={graveyard:[.845,.72],beach:[.36,.8],disco:[.82,.74],camp:[.36,.76],ball:[.86,.82],pond:[.82,.6]};
 // Where the hidden bears can peek out: gaps between the HUD, above the fence.
 const bearSpots=[[.31,.62],[.36,.8],[.395,.5],[.63,.78],[.69,.55],[.75,.82],[.8,.6]],bearWaves=[4,9,14];
 class Run {
@@ -284,7 +287,7 @@ class Run {
     this.emit=emit;this.mode='ready';this.wave=1;this.time=0;this.tier=0;this.buff=noBuff;this.wall=Array(LANES).fill(tiers[0]);
     this.dent=Array(LANES).fill(0);this.combo=0;this.best=0;this.kills=0;this.cash=0;this.earnings=0;this.shots=0;this.headshots=0;
     this.score=0;this.spent=0;this.continues=0;this.bosses=0;this.headkills=0;this.topKill=0;this.topGun=0;this.fired=0;this.revived=0;this.legacy=0;this.touched=0;this.missed=0;this.fixed=0;this.fitted=0;this.globs=[];
-    this.active={};this.gift=0;this.offer=null;this.rules={};this.daily='';this.bears=0;this.charged=[];this.chargeStep=0;this.chargeReady=0;this.seen=0;this.spared=0;this.sight=[];this.mending=-1;this.mendTime=0;this.grace=0;this.rerolls=0;this.nana=0;this.heat=0;this.peelCount=0;this.away={};this.interest=0;this.coins=[];this.clearField();
+    this.active={};this.gift=0;this.offer=null;this.rules={};this.daily='';this.bears=0;this.charged=[];this.chargeStep=0;this.chargeReady=0;this.seen=0;this.spared=0;this.sight=[];this.mending=-1;this.mendTime=0;this.grace=0;this.rerolls=0;this.nana=0;this.landed=0;this.mends=0;this.boomkills=0;this.duckkills=0;this.trek=0;this.clock=0;this.still=0;this.tally=Array(guns.length).fill(0);this.heat=0;this.peelCount=0;this.away={};this.interest=0;this.coins=[];this.clearField();
     this.spins=[];this.spunUntil=-1;this.heading=0;
     this.bullets=[];this.enemies=[];this.pending=[];this.queueTime=0;
     this.done=0;this.total=waveCount(1);this.waveMoney=0;this.waveKills=0;
@@ -294,7 +297,7 @@ class Run {
     this.player={x:0,y:0,step:0,walk:0};this.aim={x:0,y:0};this.size(1440,840);
   }
   // Everything thrown, placed or parked. None of it outlives the wave.
-  clearField(){this.trod=0;this.laneAt=-1;this.laneFor=0;this.laneMost=0;this.razed=false;this.peels=[];this.coins=[];this.stub=null;this.stubUsed=false;this.heat=0;this.bombs=[];this.fires=[];this.mines=[];this.turrets=[];this.cars=[];this.bear=null;this.bearAt=0;this.lonely=0;this.useCool=0;this.mending=-1;this.mendTime=0;this.sight=[]}
+  clearField(){this.marks=[];this.planks=[];this.daze=0;this.safeAt=0;this.brickAt=0;this.digAt=0;this.trod=0;this.laneAt=-1;this.laneFor=0;this.laneMost=0;this.razed=false;this.peels=[];this.coins=[];this.stub=null;this.stubUsed=false;this.heat=0;this.bombs=[];this.fires=[];this.mines=[];this.turrets=[];this.cars=[];this.bear=null;this.bearAt=0;this.lonely=0;this.useCool=0;this.mending=-1;this.mendTime=0;this.sight=[]}
   // A daily run has its own dice and its own twist.
   setDaily(day,rules){this.daily=day;this.rules=rules||{};this.arsenal=this.arsenal.map(g=>this.configure(g.id,g.mods));this.gun=this.arsenal[this.gun.id];for(const g of this.arsenal)if(this.ammo[g.id]!==undefined)this.ammo[g.id]=g.mag;this.wall.fill(this.wallMax);this.total=this.count(this.wave)}
   count(w){return waveCount(this.bossWave(w)?Math.ceil(w/5)*5:w)}
@@ -344,7 +347,8 @@ class Run {
       for(const z of this.enemies)z.x=X(z.x);
       for(const b of this.bullets){b.x=X(b.x);b.y*=h/oldH}
       for(const g of this.globs)g.gone=true;
-      for(const o of [...this.peels,...this.coins]){o.x=X(o.x);if(o.y)o.y*=h/oldH}
+      this.marks=[];
+      for(const o of [...this.peels,...this.coins,...this.planks]){o.x=X(o.x);if(o.y)o.y*=h/oldH}
     }
     if(this.mode==='ready'){
       p.x=this.W*.19;p.y=this.foot(3);this.aim={x:w*.564,y:this.foot(3)-70*this.scale};
@@ -358,9 +362,10 @@ class Run {
     const k=kinds[type],w=this.wave,cycle=k.boss?1+1.3*Math.max(0,Math.floor((w/5-1)/4)):1,rules=this.rules;
     const hp=Math.round(k.hp*hpScale(w)*cycle*(rules.hp||1));
     const z={lane,type,k,x,hp,hpMax:hp,speed:k.speed*(.94+Math.random()*.12)*(k.boss?1+(speedScale(w)-1)*.4:speedScale(w))*(rules.speed||1),
-      helmet:type===2||type===4,phase:Math.random()*6.28,look:Math.floor(Math.random()*4),attack:0,flash:0,stun:0,steady:0,
+      helmet:type===2||type===4||type===BUILDER,lift:0,build:0,dig:null,phase:Math.random()*6.28,look:Math.floor(Math.random()*4),attack:0,flash:0,stun:0,steady:0,
       passed:false,biting:false,swing:0,crawl:type===CRAWLER,limp:0,legDamage:0,legsOnly:true,shield:0,special:1.6+Math.random(),
       windup:0,charge:0,fade:0,rise:0,parked:false,rally:false,frozen:0,burning:0,cleaver:2.2};
+    if(type===THUG)z.special=.3+Math.random()*.9;
     if(type===RIOT)z.shield=z.shieldMax=Math.round(hp*.9);
     if(type===IRON)z.armour=z.armourMax=Math.round(hp*.45);
     return z;
@@ -369,15 +374,15 @@ class Run {
     // A snapshot is only made between waves, or when a wave has just been lost.
     const failed=this.mode==='over';
     if(!failed&&this.mode!=='clear'&&!(this.mode==='ready'&&(this.done>0||this.continues>0)))return null;
-    const {done,wall,tier,cash,kills,earnings,shots,headshots,best,combo,gun,ammo,score,spent,continues,bosses,headkills,topKill,topGun,fired,revived,legacy,touched,missed,fixed,fitted,gift,bears,chargeStep,chargeReady,seen,spared,rerolls,nana,daily}=this;
-    return {v:2,failed,done,wall:[...wall],tier,cash,kills,earnings,shots,headshots,best,combo,score,spent,continues,bosses,headkills,topKill,topGun,fired,revived,legacy,touched,missed,fixed,fitted,gift,bears,chargeStep,chargeReady,seen,spared,rerolls,nana,daily,charged:[...this.charged],
+    const {done,wall,tier,cash,kills,earnings,shots,headshots,best,combo,gun,ammo,score,spent,continues,bosses,headkills,topKill,topGun,fired,revived,legacy,touched,missed,fixed,fitted,gift,bears,chargeStep,chargeReady,seen,spared,rerolls,nana,landed,mends,boomkills,duckkills,still,daily}=this;
+    return {v:2,failed,done,wall:[...wall],tier,cash,kills,earnings,shots,headshots,best,combo,score,spent,continues,bosses,headkills,topKill,topGun,fired,revived,legacy,touched,missed,fixed,fitted,gift,bears,chargeStep,chargeReady,seen,spared,rerolls,nana,landed,mends,boomkills,duckkills,still,daily,trek:Math.round(this.trek),clock:Math.round(this.clock),tally:[...this.tally],charged:[...this.charged],
       offer:this.offer?[...this.offer]:null,active:Object.fromEntries(Object.entries(this.active).map(([k,v])=>[k,Math.max(.1,Math.round(v*10)/10)])),
       gun:gun.id,mods:this.arsenal.map(g=>[...g.mods]),owned:guns.filter(g=>ammo[g.id]!==undefined).map(g=>g.id)};
   }
   resume(data){
     if(!data||this.mode!=='ready'||tiers[data.tier]===undefined)return false;
     // Older checkpoints have no score, continues or records.
-    const extra=['score','spent','continues','bosses','headkills','topKill','topGun','fired','revived','legacy','touched','missed','fixed','fitted','gift','bears','chargeStep','chargeReady','seen','spared','rerolls','nana'];
+    const extra=['score','spent','continues','bosses','headkills','topKill','topGun','fired','revived','legacy','touched','missed','fixed','fitted','gift','bears','chargeStep','chargeReady','seen','spared','rerolls','nana','landed','mends','boomkills','duckkills','still','trek','clock'];
     data={...data};if(data.v===undefined)data.legacy=1;
     // Up to 0.7 the gun in hand was called active. That name now holds the timed effects.
     if(typeof data.active==='number'){data.gun=data.active;data.active={}}
@@ -407,6 +412,7 @@ class Run {
       this.arsenal=data.mods.map((mods,id)=>this.configure(id,mods));
     }else this.arsenal=this.arsenal.map(g=>this.configure(g.id,g.mods));
     for(let k of keys)if(k!=='gun')this[k]=data[k];
+    if(Array.isArray(data.tally))this.tally=this.tally.map((n,i)=>valid(data.tally[i])?data.tally[i]:0);
     this.offer=Array.isArray(data.offer)&&data.offer.length===3&&data.offer.every(k=>Object.hasOwn(prizes,k))?[...data.offer]:null;
     for(const [k,v] of Object.entries(data.active||{}))if(Object.hasOwn(effectNames,k)&&v>0&&v<=600)this.active[k]=v;
     this.wall=data.wall.map(h=>Math.min(h,this.wallMax));this.gun=this.arsenal[data.gun];
@@ -454,7 +460,7 @@ class Run {
     this.mendTime-=pace;
     const add=Math.min(this.wallMax-this.wall[lane],Math.round(10+this.wallMax*.03)),cost=Math.max(1,Math.round(add*(.42+this.tier*.05)*.5*this.repairFactor*(1-this.buff.shop)));
     if(cost>this.cash){this.mending=-1;this.emit('mend',{lane,broke:true});return}
-    this.wall[lane]+=add;this.cash-=cost;this.spent+=cost;this.fixed=1;
+    this.wall[lane]+=add;this.cash-=cost;this.spent+=cost;this.fixed=1;this.mends++;
     this.emit('mend',{lane,add,cost,done:this.wall[lane]>=this.wallMax})
   }
   repair(i){
@@ -563,6 +569,7 @@ class Run {
   // Every part a round can hit, front to back.
   zones(z){
     const {x,y,s,hx,hy}=this.pose(z),part=(name,cx,cy,rx,ry)=>({name,cx,cy,rx:rx*s,ry:ry*s});
+    if(z.dig?.s==='mound')return [part('body',x,y-9*s,36,18)];
     if(z.crawl)return [part('head',hx,hy,25,23),part('body',x+13*s,y-13*s,32,14)];
     const list=z.shield>0?[part('shield',x-33*s,y-32*s,9,35)]:[];
     list.push(part('head',hx,hy,30,28));
@@ -580,14 +587,14 @@ class Run {
       const h=segmentEllipse(b.x,b.y,dx,dy,p.cx,p.cy,p.rx,p.ry);
       if(h<=1&&h<t){t=h;name=p.name}
     }
-    return [t,name==='body'&&!z.crawl&&t<=1&&b.y+dy*t>this.legLine(z)?'legs':name];
+    return [t,name==='body'&&!z.crawl&&!z.dig&&t<=1&&b.y+dy*t>this.legLine(z)?'legs':name];
   }
   advance(b,d){
     this.graze(b,d);
     // A sniper round that kills carries on through, so one step can meet several zombies.
     while(d>0&&!b.result){
       const dx=d*b.dx,dy=d*b.dy;
-      let closest=2,enemy,zone='',glob,bear=false;
+      let closest=2,enemy,zone='',glob,bear=false,plank=null;
       for(let z of this.enemies){
         if(z.hp<=0||z.fade>0||b.pass?.has(z)||z.x>this.W+32||Math.abs(z.x-b.x)>d+85*z.k.size)continue;
         const [t,part]=this.meet(z,b,dx,dy);
@@ -601,10 +608,22 @@ class Run {
         const t=segmentEllipse(b.x,b.y,dx,dy,this.bear.x,this.bear.y,19*this.scale,21*this.scale);
         if(t<=1&&t<closest){closest=t;bear=true;glob=enemy=null}
       }
+      for(const o of this.planks){
+        if(b.pass?.has(o))continue;
+        const t=segmentEllipse(b.x,b.y,dx,dy,o.x,this.foot(o.lane)-44*this.scale,9*this.scale,47*this.scale);
+        if(t<=1&&t<closest){closest=t;plank=o;bear=false;glob=enemy=null}
+      }
       const step=Math.min(1,closest);
       b.x+=dx*step;b.y+=dy*step;
+      if(plank){
+        // Not a miss, so the combo is safe
+        if(b.shell)b.shell.hit=true;this.chip(plank,b.dmg,b.x,b.y,b.id);
+        if(b.pass){b.pass.add(plank);b.past++;d*=1-step;continue}
+        if(b.splash&&!b.burst){b.burst=true;this.boom(b.x,b.y,{r:b.splash*this.scale,dmg:b.dmg*b.splashDmg,id:b.id,by:'splash'})}
+        b.result={head:false};return
+      }
       if(glob){
-        glob.gone=true;b.result={head:false};if(b.shell)b.shell.hit=true;this.emit('splash',{x:b.x,y:b.y,shot:true,id:b.id,cleaver:glob.cleaver});return
+        glob.gone=true;b.result={head:false};if(b.shell)b.shell.hit=true;this.emit('splash',{x:b.x,y:b.y,shot:true,id:b.id,cleaver:glob.cleaver||glob.brick,brick:glob.brick});return
       }
       if(bear){
         b.result={head:false};if(b.shell)b.shell.hit=true;this.bears++;this.emit('bear',{x:this.bear.x,y:this.bear.y,n:this.bears});this.bear=null;return
@@ -616,6 +635,10 @@ class Run {
       this.strike(b,enemy,zone);
       d*=1-step;
     }
+  }
+  chip(o,dmg,x,y,id=-1){
+    o.hp-=dmg;o.flash=.1;const down=o.hp<=0;if(down)this.planks=this.planks.filter(p=>p!==o);
+    this.emit('plank',{x,y,down,id,at:o})
   }
   // The hidden targets are part of the view, so a round that hits one carries on. It is not a miss.
   graze(b,d){
@@ -676,6 +699,7 @@ class Run {
       if(!z.crawl&&z.hp>0&&legged.has(z.type)&&z.legDamage>=z.hpMax*.4){z.crawl=true;z.shield=0;this.emit('cripple',{z})}
     }
     if(head)this.headshots++;
+    if((!shell||!shell.hit)&&!b.past)this.landed++;
     if(shell&&head)shell.heads.add(z);
     const kill=z.hp<=0,through=b.through,credit=head||!!shell&&(shell.heads.has(z)||kill&&this.centred(shell,z));
     // Only the first pellet of a blast counts as the hit, and only the first head as the headshot.
@@ -688,12 +712,12 @@ class Run {
     this.emit('impact',data);
     if(kill)this.award(z,{head:credit,zone,id:b.id,last:b.last,spun:b.spun,through,safe});
     if(b.peel&&!z.k.boss){b.peel=false;this.peels.push({lane:z.lane,x:z.x,t:0,by:z});if(this.peels.length>7)this.peels.shift()}
-    if(b.punch&&!kill&&!z.k.boss&&!shield)this.shove(z,b);
+    if(b.punch&&!kill&&!z.k.boss&&!shield&&!z.dig)this.shove(z,b);
     if(b.splash&&!b.burst){b.burst=true;this.boom(b.x,b.y,{r:b.splash*this.scale,dmg:b.dmg*b.splashDmg,id:b.id,by:'splash',skip:z})}
     if(b.jumps&&!b.burst){b.burst=true;this.zap(z,b)}
   }
   // Knocked back along the lane. Whoever it lands on feels it too.
-  shove(z,b){const heavy=[3,TANK,RIOT].includes(z.type);z.push=b.punch*(heavy?.37:1)*this.scale;z.pushDmg=b.dmg*.6;z.bumped=new Set([z]);z.biting=false;z.windup=0}
+  shove(z,b){const heavy=[3,TANK,RIOT].includes(z.type);z.push=b.punch*(heavy?.37:1)*this.scale;z.lift=0;z.build=0;z.pushDmg=b.dmg*.6;z.bumped=new Set([z]);z.biting=false;z.windup=0}
   slide(z,dt){
     const S=this.scale,go=Math.min(z.push,1150*S*dt),i=z.lane;z.push=z.push-go<.5?0:z.push-go;
     const inside=z.x<this.line;z.x=Math.min(this.W+30,z.x+go);
@@ -733,6 +757,7 @@ class Run {
   boom(x,y,{r,dmg,id=-1,by,skip,boss=.5}){
     let kills=0;
     this.emit('blast',{x,y,r,by,id});
+    for(const o of [...this.planks])if(Math.hypot(o.x-x,this.foot(o.lane)-44*this.scale-y)<r)this.chip(o,dmg*1.5,o.x,this.foot(o.lane)-44*this.scale,id);
     for(const o of [...this.enemies]){
       if(o===skip||o.hp<=0||o.fade>0)continue;
       const [ox,oy]=this.middle(o);
@@ -744,9 +769,9 @@ class Run {
   // through or hit another zombie. Splash kills leave it alone.
   award(z,how){
     if(!how.blast){
-      if(how.head){this.combo++;this.headkills++;this.best=Math.max(this.combo-this.gift,this.best);this.spark(how.id);if(this.buff.mend)this.pat()}else if(!how.through&&!how.safe)this.dropCombo();
+      if(how.head){this.combo++;this.headkills++;this.best=Math.max(this.combo-this.gift,this.best);this.spark(how.id);if(this.buff.mend)this.pat()}else if(!how.through&&!how.safe&&z.dig?.s!=='mound')this.dropCombo();
     }
-    this.kills++;this.waveKills++;if(z.k.boss)this.bosses++;
+    this.kills++;this.waveKills++;if(how.id>=0)this.tally[how.id]++;if(how.by&&how.by!=='punch')this.boomkills++;if(this.outfit?.body==='duck')this.duckkills++;if(z.k.boss)this.bosses++;
     const pay=how.by==='item'?.6:(guns[how.id]?.pay||1)*(guns[how.id]?.money&&!how.head?.14:1);
     const bonus=comboBonus(this.combo),n=Math.max(1,Math.round(z.k.cash*killCash*(1+.06*(this.wave-1))*bonus*pay*(1+this.buff.cash)*(this.active.cash?2:1)*(this.rules.cash||1)*(z.gold?12:1)*(z.k.boss?1+this.buff.bounty:1)));
     this.cash+=n;this.waveMoney+=n;this.earnings+=n;this.score+=Math.round(z.k.cash*10*bonus);
@@ -837,7 +862,7 @@ class Run {
       case 'car':{const lane=clamp(Math.floor((y-this.top)/this.row),0,6);this.cars.push({lane,x:-150*S,hit:new Set()});break}
       case 'nuke':
         for(const z of [...this.enemies])if(z.hp>0&&!(z.fade>0))this.hurt(z,z.k.boss?z.hpMax/3+(z.armour||0):1e9,{by:'item',id:-1});
-        for(const z of [...this.enemies])if(z.hp>0&&!z.k.boss)this.hurt(z,1e9,{by:'item',id:-1});
+        this.planks=[];for(const z of [...this.enemies])if(z.hp>0&&!z.k.boss)this.hurt(z,1e9,{by:'item',id:-1});
         break;
       default:return false
     }
@@ -867,14 +892,17 @@ class Run {
       }
     }
     this.fires=this.fires.filter(f=>f.left>0);
+    for(const o of this.planks){o.born+=dt;o.flash=Math.max(0,o.flash-dt)}
+    // A brick that will never land takes its circle with it.
+    this.marks=this.marks.filter(m=>m.thrown?!m.glob.gone:m.z.hp>0&&m.z.lift>0);
     for(const p of this.peels){
-      p.t+=dt;const z=p.t>.25&&this.enemies.find(z=>z.hp>0&&z!==p.by&&z.lane===p.lane&&!z.k.boss&&!z.crawl&&!(z.slip>0)&&!(z.push>0)&&!(z.fade>0)&&!(z.rise>0)&&Math.abs(z.x-p.x)<17*S);
+      p.t+=dt;const z=p.t>.25&&this.enemies.find(z=>z.hp>0&&z!==p.by&&z.lane===p.lane&&!z.k.boss&&!z.crawl&&!(z.slip>0)&&!(z.push>0)&&!(z.fade>0)&&!(z.rise>0)&&!z.dig&&Math.abs(z.x-p.x)<17*S);
       if(z){p.gone=true;z.slip=z.slipMax=[3,TANK].includes(z.type)?.5:1.5;z.biting=false;this.emit('slip',{z})}
     }
     this.peels=this.peels.filter(p=>!p.gone);
     for(const o of this.coins){
       o.t=Math.min(1,o.t+dt*2.2);o.left-=dt;
-      if(o.t>=1&&Math.abs(o.x-this.player.x)<48*S&&Math.abs(o.y-this.player.y)<40*S){o.left=0;this.cash+=o.n;this.earnings+=o.n;this.waveMoney+=o.n;this.emit('coin',o)}
+      if(o.t>=1&&Math.abs(o.x-this.player.x)<48*S&&Math.abs(o.y-this.player.y)<40*S){o.left=0;this.cash+=o.n;if(!o.mine){this.earnings+=o.n;this.waveMoney+=o.n}this.emit('coin',o)}
     }
     this.coins=this.coins.filter(o=>o.left>0);
     // Spare Hands: a gun that stays put away long enough fills itself up.
@@ -900,7 +928,7 @@ class Run {
     }
     this.turrets=this.turrets.filter(t=>t.left>0);
     for(const v of this.cars){
-      v.x+=1050*S*dt;
+      v.x+=1050*S*dt;for(const o of [...this.planks])if(o.lane===v.lane&&Math.abs(o.x-v.x)<70*S)this.chip(o,1e9,o.x,this.foot(o.lane)-40*S);
       for(const z of [...this.enemies])if(z.hp>0&&!(z.fade>0)&&!v.hit.has(z)&&Math.abs(z.lane-v.lane)<=(z.k.boss?1:0)&&Math.abs(z.x-v.x)<95*S){v.hit.add(z);this.hurt(z,z.k.boss?z.hpMax*.22+(z.armour||0)*.5:900*power,{by:'item',id:-1})}
     }
     this.cars=this.cars.filter(v=>v.x<this.W+220*S);
@@ -936,6 +964,8 @@ class Run {
     this.time+=dt;
     if(this.mode==='ready'){for(let z of this.enemies)z.phase+=dt*1.35;return}
     if(this.mode!=='fight')return;
+    this.clock+=dt;
+    const dazed=this.daze>0;if(dazed){this.daze=Math.max(0,this.daze-dt);if(!this.daze)this.safeAt=this.time+1.2;input={x:0,y:0,fire:false,mend:false}}
     let p=this.player,mag=Math.hypot(input.x,input.y);
     p.walk=clamp(p.walk+(mag?1:-1)*dt*12,0,1);
     p.step+=mag*dt*11;
@@ -959,7 +989,7 @@ class Run {
       if(!this.reload){this.ammo[this.gun.id]=this.gun.mag;this.emit('loaded')}
     }
     input.mend?this.mend(dt):(this.mending=-1,this.mendTime=0);
-    if(this.gun.toast){
+    if(dazed);else if(this.gun.toast){
       // Held down it toasts, let go it serves. Leave it too long and it pops by itself.
       if(this.reload||this.mending>=0)this.heat=0;
       else if(!this.ammo[this.gun.id]&&input.fire)this.load();
@@ -1030,6 +1060,7 @@ class Run {
       if(this.bossWave(this.wave))this.offer=rollOffer(this,this.daily?this.dealt(this.wave)[1]:Math.random);
       // Piggy Bank: a little on top of whatever you did not spend
       const rate=perkAt(this.permanent,'piggy');this.interest=rate?Math.min(Math.floor(this.cash*rate),this.wave*10*perkLevel(this.permanent,'piggy')):0;this.cash+=this.interest;
+      this.trek+=this.trod/50;if(this.trod<1)this.still++;this.daze=0;
       this.mode='clear';this.done=this.wave;this.reload=this.kick=0;this.emit('clear');
     }
   }
@@ -1039,14 +1070,73 @@ class Run {
       g.t=Math.min(1,g.t+dt/g.time);
       g.x=g.x0+(g.x1-g.x0)*g.t;g.y=g.y0+(g.y1-g.y0)*g.t-150*this.scale*4*g.t*(1-g.t)*.55;
       if(g.t>=1){
-        g.gone=true;this.emit('splash',{x:g.x,y:g.y});
+        g.gone=true;
+        if(g.brick){
+          const p=this.player,S=this.scale,hit=((p.x-g.mark.x)/(54*S))**2+((p.y-g.mark.y)/(33*S))**2<1&&this.time>=this.safeAt&&!this.daze;
+          if(hit){this.daze=1;this.spill()}this.emit('bricked',{x:g.mark.x,y:g.mark.y,hit});continue
+        }
+        this.emit('splash',{x:g.x,y:g.y});
         if(this.wall[g.lane])this.bite(g.lane,g.dmg);
       }
     }
     this.globs=this.globs.filter(g=>!g.gone);
   }
+  // A brick knocks some money out of your pocket. It is still yours if you go and get it.
+  spill(){
+    const lost=Math.min(Math.round(this.cash*.12),150*this.wave),S=this.scale,p=this.player;if(lost<9)return;
+    this.cash-=lost;
+    for(let i=0;i<3;i++){
+      const a=-1.2+i*1.2+Math.random()*.5+(this.here>3?Math.PI/2+1.2:0),r=(120+Math.random()*70)*S;
+      this.coins.push({x:clamp(p.x+Math.cos(a+1.6)*r*1.2,60*S,this.line-95*S),y:clamp(p.y+Math.sin(a+1.6)*r,this.foot(0),this.foot(6)),n:i<2?Math.floor(lost/3):lost-2*Math.floor(lost/3),mine:true,left:9,x0:p.x,y0:p.y-60*S,t:0})
+    }
+  }
+  // The Delinquent, the Builder and the Burrower
+  nuisance(z,dt){
+    const S=this.scale,type=z.type;
+    if(z.lift>0){
+      z.phase+=dt;z.lift-=dt;if(z.lift>0)return true;
+      const m=this.marks.find(m=>m.z===z&&!m.thrown),p=this.pose(z);z.lift=0;z.swing=1;if(!m)return true;
+      const g={brick:true,mark:m,lane:z.lane,x:p.hx-6*S,y:p.hy-44*S,x0:p.hx-6*S,y0:p.hy-44*S,x1:m.x,y1:m.y-8*S,t:0,time:1};
+      m.thrown=true;m.glob=g;this.globs.push(g);this.emit('lob',{x:g.x,y:g.y});return true
+    }
+    if(z.build>0){
+      z.phase+=dt;z.build-=dt;
+      if(z.build<=0){z.build=0;const hp=Math.round(170*hpScale(this.wave)*(this.rules.hp||1));this.planks.push({plank:true,lane:z.lane,x:z.x-62*S,hp,max:hp,flash:0,born:0});this.emit('built',{x:z.x-62*S,y:this.foot(z.lane)})}
+      return true
+    }
+    if(z.passed||z.crawl||z.biting||z.x>this.W-60)return false;
+    if((z.special-=dt)>0)return false;
+    if(type===THUG&&z.x>this.line+90*S&&this.time>=this.brickAt&&this.marks.length<(this.wave<22?2:3)&&!this.daze&&this.time>=this.safeAt){
+      // The spot is fixed from the start, so walking away always works.
+      z.special=Math.max(3.8,8-(this.wave-6)*.18);z.lift=1;this.brickAt=this.time+1.5;this.marks.push({x:this.player.x,y:this.player.y,z,thrown:false});this.emit('lift',{z});return true
+    }
+    if(type===BUILDER&&z.x>this.line+230*S&&z.x<this.W*.88&&this.planks.length+this.enemies.filter(o=>o.build>0).length<(this.wave<22?2:3)&&!this.planks.some(o=>o.lane===z.lane&&Math.abs(o.x-z.x+62*S)<120*S)){
+      z.special=9;z.build=3;this.emit('hammer',{z});return true
+    }
+    if(type===MOLE&&!z.dug&&z.x>this.line+150*S&&z.x<this.W*.82&&this.time>=this.digAt&&!this.enemies.some(o=>o.dig)){
+      z.dug=true;this.digAt=this.time+10;z.dig={s:'in',t:.7,trail:[],mark:z.x};this.emit('dig',{z});return true
+    }
+    return false
+  }
+  // Underground nobody can touch him. The mound can be shot, and so can he once he is out.
+  tunnel(z,dt){
+    const S=this.scale,d=z.dig;d.t-=dt;
+    if(d.s==='in'){z.phase+=dt*9;if(d.t<=0){d.s='run';z.fade=1}return true}
+    if(d.s==='run'){
+      z.fade=1;const p=this.player;let to=this.line-96*S;
+      if(Math.abs(p.x-to)<85*S&&Math.abs(p.y-this.foot(z.lane))<this.row*.9)to-=150*S;
+      z.x=Math.max(to,z.x-230*S*dt);
+      if(d.mark-z.x>34*S){d.mark=z.x;d.trail.push([z.x,this.foot(z.lane)-1,Math.sin(z.x)]);if(d.trail.length>18)d.trail.shift()}
+      // Never on top of a brick in the face
+      if(z.x<=to&&!this.daze){d.s='mound';d.t=3;z.fade=0;z.passed=true;this.emit('mound',{z})}
+      return true
+    }
+    if(d.t<=0){z.dig=null;z.rise=.55;this.emit('climb',{z})}
+    return true
+  }
   // Extra behaviour. Returning true skips the usual walking and biting this tick.
   special(z,dt){
+    if(z.dig)return this.tunnel(z,dt);
     if(z.fade>0){
       z.fade=Math.max(0,z.fade-dt);
       if(z.fade<=.3&&z.next!==undefined){z.lane=z.next;z.next=undefined}
@@ -1070,6 +1160,7 @@ class Run {
       z.cleaver=2.6;z.swing=1;const p=this.pose(z);
       this.globs.push({cleaver:true,lane:z.lane,x:p.hx-20*p.s,y:p.hy,x0:p.hx-20*p.s,y0:p.hy,x1:this.line+14,y1:this.foot(z.lane)-30*scale,t:0,time:1.05,dmg:26*biteScale(this.wave)});this.emit('spit',{x:p.hx,y:p.hy,cleaver:true})
     }
+    if(type>KEEPER)return this.nuisance(z,dt);
     if(type<SCREAMER||z.biting)return false;
     if(z.windup>0){
       z.windup=Math.max(0,z.windup-dt);
@@ -1585,6 +1676,7 @@ function star(x,y,r,col,edge=INK){
   c.beginPath();for(let i=0;i<10;i++){let a=PI*i/5,t=r*(i%2?.53:1);c.lineTo(x+Math.sin(a)*t,y-Math.cos(a)*t)}c.closePath();paint(col,edge,1.2)
 }
 function helmet(type){
+  if(type===16){path('M-33 -6Q-34 -34 -2 -37Q31 -37 33 -8L36 1L-37 2Z','#ffc42e',INK,4);flat('M-30 -11Q-25 -31 -6 -33Q-16 -24 -17 -8Z','#ffe58a');path('M-7 -37Q2 -41 10 -37L12 -9L-6 -8Z','#ffab1f',INK,2.8);path('M-41 -5Q-10 -13 37 -6Q42 0 36 3Q-4 -4 -38 4Z','#ffd257',INK,3.2);return}
   const army=type===4;
   path('M-33 -6 Q-34 -33 -2 -35 Q30 -37 33 -10 L35 1 L22 5 L19 -4 L-30 0Z',army?'#859955':'#416492',INK,4);
   flat('M-31 -13Q-23 -37 4 -32Q-16 -30 -20 -15Z',army?'#cbdb75':'#80c0e9');
@@ -1643,6 +1735,15 @@ function paintHead(z){
   if(z.look===0||z.look===2)line('M7 -23L14 -16L20 -17M10 -17L14 -21M17 -14L18 -18',deep,1.7);
   if(big){line('M-22 27L-20 31L-4 31L6 27',INK,5);path('M-20 23L-23 14L-14 23ZM-6 22L2 12L0 23Z','#fff5c8',INK,1.7)}
   if(z.helmet)helmet(z.type);
+  if(type===15){
+    // A mohawk he did himself, and a bandana
+    path('M-17 -24L-23 -45L-10 -36L-6 -52L4 -38L14 -48L16 -33L26 -35L20 -20Q0 -31 -17 -24Z','#ff5aa8',INK,3);flat('M-13 -27L-14 -36L-7 -31L-3 -41L1 -30Z','#ffb0d6');
+    path('M-28 8Q-8 1 26 6Q27 19 14 25Q0 35 -17 30Q-29 24 -28 8Z','#2f6fb5',INK,3);for(const [x,y] of [[-19,14],[-8,11],[3,14],[14,12],[-13,22],[0,23]])dot(x,y,1.7,'#dcebfa');line('M24 8L33 3M25 11L34 13',INK,5);line('M24 8L33 3M25 11L34 13','#2f6fb5',2.4)
+  }
+  if(type===17){
+    path('M-30 -15Q-2 -25 30 -14L29 -7Q0 -18 -29 -8Z','#5a4330',INK,2.8);dot(-7,-21,8.6,'#b8c1cc',INK,3);dot(-7,-21,5,'#fff3a8');dot(-9,-23,1.6,'#fff');
+    for(const [x,y,s] of [[14,8,3],[-17,14,2.4],[18,-2,2],[4,17,2.4],[-27,6,2]])dot(x,y,s,'#7a5534')
+  }
   if(type===7){
     // Cheeks full of acid
     path('M-2 9Q16 2 20 13Q22 27 6 27Q-6 27 -2 9Z','#b7e02e',INK,2.6);flat('M2 13Q9 8 14 13Q7 13 4 19Z','#eaff8c');
@@ -1712,7 +1813,7 @@ function claw(x,y,a,skin,shadow,color,far,size){
   })
 }
 // Everything that differs between bodies: cloth, shade, trousers, boots.
-const outfits={7:['#6f8f3f','#4b642f'],8:['#7c5a9c','#573c77'],9:['#33415e','#222c44'],10:['#eef0ea','#a9b3bd'],11:['#fbf7ec','#cdc3b2'],12:['#e36ba3','#a63f79'],13:['#5b6d80','#3d4a5c'],14:['#4a3f78','#2d264f']};
+const outfits={7:['#6f8f3f','#4b642f'],8:['#7c5a9c','#573c77'],9:['#33415e','#222c44'],10:['#eef0ea','#a9b3bd'],11:['#fbf7ec','#cdc3b2'],12:['#e36ba3','#a63f79'],13:['#5b6d80','#3d4a5c'],14:['#4a3f78','#2d264f'],15:['#c2474f','#7d2a38'],16:['#ff9a2e','#c9661a'],17:['#8a6a48','#5d452e']};
 function crawling(g,z){
   const {x,y,s,b,hx,hy}=g.pose(z),t=z.phase,armour=z.type===2||z.type===4;
   const [skin,shadow,deep]=z.gold?goldSkin:skinOf[z.type]||skins[z.look],[cloth,shade]=z.gold?goldCloth:dresses(z.type)&&placeCloth[placeOf()]?.[z.look]||outfits[z.type]||shirts[armour?(z.type===2?4:5):z.type===1?1:z.type===6?(z.look+2)%4:z.look];
@@ -1746,6 +1847,10 @@ function bossGear(z,near){
   })
 }
 function zombie(g,z){
+  if(z.dig){
+    if(z.dig.s==='run')return;if(z.dig.s==='mound')return moundArt(g,z);
+    const y=g.foot(z.lane),s=g.scale;oval(z.x,y,36*s,10*s,'#3d3a2b',INK,2.5);c.save();c.beginPath();c.rect(z.x-90*s,y-190*s,180*s,190*s);c.clip();c.translate(0,(1-z.dig.t/.7)*125*s);standing(g,z);c.restore();for(let i=-2;i<3;i++)pebble(z.x+i*13*s,y+4,.7*s,true);return
+  }
   if(z.fade>0){c.save();c.globalAlpha*=Math.abs(z.fade-.3)/.3;glow(z.x,g.foot(z.lane)-70*g.scale,130*g.scale,'#59efff66')}
   if(z.rise>0){
     // Climb out of the ground
@@ -1769,6 +1874,7 @@ function zombie(g,z){
     const w=(z.type===5?74:49)*s,up=z.type===10?50:44;
     rect(hx-w/2,hy-up*s,w,7*s,INK,null,0,3);rect(hx-w/2+1.7,hy-up*s+1.6,Math.max(0,(w-3.4)*z.hp/z.hpMax),7*s-3.2,z.type===5?'#ff7c39':'#ff5a50',null,0,2)
   }
+  if(z.lift>0)local(hx+30*s,hy-40*s,1,0,()=>label('!',0,0,40,'#ff8a3a',INK,8));
   if(z.windup>0)local(hx,hy-104*s,1,0,()=>label('!',0,0,64,'#ff5a3c',INK,10));
 }
 function standing(g,z){
@@ -1780,7 +1886,7 @@ function standing(g,z){
   if(place)[cloth,shade]=placeCloth[place][z.look];
   if(z.gold)[cloth,shade]=goldCloth;
   if(type===5){cloth='#995752';shade='#673c49'}
-  const step=g.mode==='ready'?.55*Math.cos(z.lane*2):z.biting||z.parked||z.windup>0?0:Math.sin(t),swing=z.windup>0?1.1:z.biting?.9*Math.sin(z.swing*TAU):.15*Math.cos(t);
+  const step=g.mode==='ready'?.55*Math.cos(z.lane*2):z.biting||z.parked||z.windup>0||z.lift>0||z.build>0?0:Math.sin(t),swing=z.windup>0||z.lift>0?1.1:z.build>0?.55+.6*Math.sin(g.time*17):z.biting?.9*Math.sin(z.swing*TAU):.15*Math.cos(t);
   local(x,y,s,0,()=>{
     if(z.windup>0)c.translate(Math.sin(z.windup*70)*1.6,0);
     leg(-7,-27,-step,true,type===10||type===12?shadow:'#303852','#48363a');
@@ -1836,6 +1942,10 @@ function standing(g,z){
     }else if(type===7){
       flat('M-14 -52L-9 -34L-1 -50Z','#dff27a');
       flat('M-16 -38L-10 -42L-8 -30L-4 -36L-2 -25L-8 -23L-16 -29Z','#a7ee2c')
+    }else if(type===16){
+      flat('M-13 -53L-9 -31L0 -51Z','#e8eef6');line('M-14 -50L-13 -28M8 -53L10 -26','#fff6b0',4);line('M-16 -35H16','#fff6b0',4.4)
+    }else if(type===17){
+      line('M-12 -52L-8 -30M8 -54L10 -28','#3c4a66',4.4);rect(-14,-39,26,13,'#4a5a7c',INK,2,2);dot(-10,-36,1.6,'#ffd257');dot(8,-36,1.6,'#ffd257')
     }else if(!place){
       flat('M-13 -53L-7 -32L0 -49Z','#f9e6b8');
       path('M-13 -48L-8 -47L-11 -34L-15 -31L-16 -35Z','#e94338',INK,1.6);
@@ -1843,8 +1953,8 @@ function standing(g,z){
     }
     if(place)dressBody(z,place,wide);
     c.restore();
-    const ax=wide?16:10,aa=(fast?.43:type===14?.1:-.19)-(z.windup>0?-1.1:swing),as=big?1.2:1;
-    const hand=()=>{if(boss)local(ax,-43,as,aa,()=>bossGear(z,true));claw(ax,-43,aa,skin,shadow,cloth,false,as)};
+    const ax=wide?16:10,aa=(fast?.43:type===14?.1:-.19)-(z.windup>0||z.lift>0?-1.25:z.build>0?-swing:swing),as=big?1.2:1;
+    const hand=()=>{if(boss)local(ax,-43,as,aa,()=>bossGear(z,true));if(z.build>0)local(ax,-43,1,aa,()=>local(-40,0,1,-.2,()=>{rect(-4,-3,8,24,'#8a5a32',INK,2.6,2);rect(-13,-12,24,12,'#aeb9c8',INK,3,2)}));claw(ax,-43,aa,skin,shadow,cloth,false,as);if(z.lift>0)brickArt(-15,-116+Math.sin(g.time*20)*1.4,1.15,.1)};
     if(!(boss&&(z.windup>0||type===14)))hand();
     c.save();c.translate(-8,-78+b*.34);c.rotate(.055*Math.sin(t)-.057+(type===10&&z.swing>0?.12*Math.sin(z.swing*30):0));
     if(type===7&&z.parked&&z.special<.35)c.scale(1.08,1.08);
@@ -2742,6 +2852,81 @@ const rideOf=o=>rides[o.walk];
 // Legs that suit the ride, or the ordinary walk.
 function stepsFor(o,t,w){const r=rideOf(o);return r?.legs?r.legs(t,w):[-w*Math.sin(t),w*Math.sin(t),0]}
 
+// ---------- trouble.js ----------
+// Three zombies who make you move, and what they leave lying about.
+// Each warning has its own shape: a circle for a brick, a box for a wall, a triangle for a hole.
+function brickArt(x,y,s,a=0){local(x,y,s,a,()=>{rect(-13,-7,26,14,'#c9593f',INK,3,2);rect(-10,-5,18,3.4,'#ec8a68');rect(-8,1.6,4,3,'#8f3a2c');rect(3,1.6,4,3,'#8f3a2c')})}
+// Drawn on the grass, under everyone
+function warnings(g){
+  const S=g.scale;
+  for(const m of g.marks){
+    const left=m.thrown?.5*(1-(m.glob?.t||0)):.5+.5*Math.max(0,m.z.lift),pulse=.5+.5*Math.sin(g.time*14);
+    oval(m.x,m.y,52*S,30*S,'#ff7a2c'+(m.thrown?'55':'33'));oval(m.x,m.y,52*S,30*S,null,INK,6*S);oval(m.x,m.y,52*S,30*S,null,'#ff8a3a',3*S);
+    oval(m.x,m.y,(8+112*left)*S,(5+64*left)*S,null,pulse>.4?'#fff1c4':'#ffb45e',3.4*S)
+  }
+  for(const z of g.enemies){
+    if(z.build>0){
+      const x=z.x-62*S,y=g.foot(z.lane),k=1-z.build/3;
+      c.save();c.setLineDash([9*S,7*S]);rect(x-13*S,y-92*S,26*S,94*S,'#ffe08a22','#ffd257',3.4*S,3);c.restore();
+      rect(x-11*S,y-90*S*k,22*S,90*S*k,'#d9a25a99',null)
+    }
+    if(z.dig&&z.dig.s!=='in'){
+      const y=g.foot(z.lane),t=g.time;
+      for(const p of z.dig.trail)oval(p[0],p[1],(11+p[2]*3)*S,4.6*S,'#6b4a2c',INK,2);
+      if(z.dig.s==='run'){oval(z.x,y-3*S,24*S,10*S,'#7a5534',INK,3);for(let i=0;i<4;i++){const k=(t*2.4+i*.25)%1;dot(z.x+(i*13-20)*S,y-(6+k*22)*S,(3.4-k*2)*S,'#8a6238',INK,1.4)}}
+    }
+  }
+}
+function moundArt(g,z){
+  const S=g.scale,y=g.foot(z.lane),shake=Math.sin(g.time*34)*1.6*S,left=z.dig.t/3;
+  oval(z.x,y+1,40*S,11*S,'#0d2d3080');
+  local(z.x+shake,y,S,0,()=>{path('M-37 1Q-28 -17 -13 -20Q-3 -29 11 -21Q28 -17 37 1Q0 7 -37 1Z','#8a6238',INK,3.6);flat('M-28 -3Q-20 -15 -7 -17Q0 -23 8 -18Q-8 -12 -12 -2Z','#b58450');for(const [x,Y,r] of [[-18,-5,3],[6,-8,3.6],[21,-4,2.6]])dot(x,Y,r,'#5d4024',INK,1.4);
+    if(z.flash>0)path('M-37 1Q-28 -17 -13 -20Q-3 -29 11 -21Q28 -17 37 1Q0 7 -37 1Z','#fff6b080',null);
+    if(left<.45)for(const k of [-1,1])local(k*11,-20+left*16,1,k*.2,()=>{path('M-5 6V-5Q-6 -13 -2 -13L0 -7L2 -13L4 -7Q8 -11 6 -4L5 6Z','#a5cf67',INK,2.2)})});
+  // A triangle that fills up as time runs out
+  const X=z.x,Y=y-64*S+Math.sin(g.time*7)*3*S;
+  local(X,Y,S,0,()=>{path('M0 -25L25 17H-25Z','#5a1420',INK,7);c.save();c.beginPath();c.rect(-30,-26+43*left,60,60);c.clip();path('M0 -25L25 17H-25Z','#ff3b3b',null);c.restore();path('M0 -25L25 17H-25Z',null,'#ffd0b8',2.6);label('!',0,3,27,'#fff',INK,4)});
+  if(z.hp<z.hpMax){rect(z.x-25*S,y+8*S,50*S,6*S,INK,null,0,3);rect(z.x-23.5*S,y+9.4*S,47*S*z.hp/z.hpMax,3.2*S,'#ff5a50')}
+}
+function plankArt(g,p){
+  const S=g.scale,y=g.foot(p.lane),f=p.hp/p.max,hidden=g.enemies.some(z=>z.hp>0&&z.lane===p.lane&&z.x>p.x-6*S&&z.x<p.x+100*S);
+  oval(p.x+4*S,y+1,24*S,6*S,'#0d2d3080');
+  c.save();if(hidden)c.globalAlpha*=.6;
+  local(p.x+(p.flash>0?Math.sin(g.time*70)*2:0),y,S,p.born<.2?(.2-p.born)*2:0,()=>{
+    line('M15 0L7 -46',INK,8);line('M15 0L7 -46','#8a5a32',3.6);
+    for(const [i,Y] of [0,1,2,3].entries()){if(f<.72&&i===3||f<.45&&i===1)continue;const top=-92+Y*23;rect(-12,top,23,21,['#d9a25a','#c98e48','#dfae69','#c08443'][i],INK,3,2);line('M-7 '+(top+7)+'H5M-4 '+(top+14)+'H7','#94632f',1.8);dot(-8,top+4,1.4,INK);dot(7,top+17,1.4,INK)}
+    if(f<.72)path('M-11 -20L-5 -13L-9 -7L-2 -1',null,INK,2.4);if(f<.45)path('M9 -88L3 -80L8 -74',null,INK,2.4);
+    if(p.flash>0)rect(-12,-92,23,92,'#fff8d055')
+  });
+  c.restore()
+}
+function daze(g){
+  if(!(g.daze>0))return;
+  const S=g.scale,p=g.player;
+  for(let i=0;i<4;i++){const a=g.time*7+i*PI/2;star(p.x+Math.cos(a)*31*S,p.y-(132-Math.sin(a)*7)*S,7*S,'#ffe14d')}
+}
+const newcomers={15:['The Delinquent','Step out of the circle'],16:['The Builder','Shoot round his walls'],17:['The Burrower','Watch behind you']};
+// ---------- What kind of run was that? ----------
+// Rarest first. The first one that fits is the one you get.
+const runTitles=[
+  ['duck','Waterfowl of Mass Destruction','500 kills dressed as a duck',g=>g.duckkills>=500],
+  ['pistol','Budget Cuts','Wave 15 with only a pistol',g=>g.done>=15&&g.fired===1],
+  ['money','The Accountant','$100,000 left in the bank',g=>g.cash>=100000],
+  ['still','Part of the Furniture','Ten waves without taking a step',g=>g.done>=10&&g.still>=g.done],
+  ['sharp','Professionally Unpleasant','Over 95% accuracy',g=>g.shots>=100&&g.landed/g.shots>=.95],
+  ['landlord','Landlord','Ten waves and not one repair',g=>g.done>=10&&!g.fixed],
+  ['boom','Planning Permission Denied','100 kills with explosives',g=>g.boomkills>=100],
+  ['brick','Qualified Bricklayer','50 bags patched by hand',g=>g.mends>=50],
+  ['miss','A Warning Shot Enthusiast','Under 25% accuracy',g=>g.shots>=100&&g.landed/g.shots<.25],
+  ['short','Briefly Employed','Lost on wave 1',g=>!g.done],
+  ['walk','Getting Your Steps In','Never stood still for long',g=>g.trek>=1200],
+  ['heads','Not a Body Person','Nine in ten kills to the head',g=>g.kills>=60&&g.headkills/g.kills>=.9],
+  ['spend','Shopaholic','Not a dollar left to your name',g=>g.done>=5&&g.cash<20],
+  ['deep','Still Here','Past wave 25',g=>g.done>=25],
+  ['some','Survivor','You were there. It counts',()=>true]
+];
+const titleFor=g=>runTitles.find(t=>t[3](g));
+
 // ---------- render.js ----------
 function bag(x,y,a,s,variant,hurt){
   const kind=lookOf('bags');if(bagSkins[kind])return skinBag(x,y,a,s,variant,hurt,kind);
@@ -2876,7 +3061,7 @@ function flashShot({x,y,a,g}){
   particles.push({x:x-Math.cos(a)*g.length*.56,y:y-Math.sin(a)*g.length*.56,a:0,t:.3,kind:'case',vx:-Math.sign(Math.cos(a))*120,vy:-120});
 }
 // A zombie that dies to a blast still needs its tumble.
-function drop(g,z){fallen.push({x:z.x,y:g.foot(z.lane),z:{...z,hp:z.hpMax,flash:0,fade:0,rise:0,windup:0,rally:false},life:.32})}
+function drop(g,z){fallen.push({x:z.x,y:g.foot(z.lane),z:{...z,hp:z.hpMax,flash:0,fade:0,rise:0,windup:0,lift:0,build:0,dig:null,rally:false},life:.32})}
 function hitEffect(g,{x,y,head,helmet:hat,plate,shield,zone,dmg,kill,z,first,id}){
   // Pellets land together, so show them as one number.
   const pellet=guns[id]?.pellets;
@@ -2961,12 +3146,12 @@ function drawScene(g,dt){
   const p=g.player,S=g.scale;
   sightArt(g,dt);bearArt(g);
   ambience(g,g.time,W,H,Array.from({length:26},(_,i)=>[((i*331)%W)+Math.cos(g.time*.5+i)*19,(i%2?g.end:g.top)+Math.sin(i*25+g.time*.65)*23]));
-  groundKit(g);
+  groundKit(g);warnings(g);
   for(let i=0;i<LANES;i++)barricade(g,i);
-  const actors=[...g.enemies,p].sort((a,b)=>(a===p?p.y:g.foot(a.lane))-(b===p?p.y:g.foot(b.lane)));
+  const actors=[...g.enemies,p,...g.planks].sort((a,b)=>(a===p?p.y:g.foot(a.lane))-(b===p?p.y:g.foot(b.lane)));
   oval(p.x,p.y,44*S,13*S,'#09292b80','#96fffa',3);
   oval(p.x,p.y,41*S,10*S,null,'#27ccca',2.2);
-  for(let z of actors)if(z!==p&&z.x<W+90){
+  for(let z of actors)if(z!==p&&!z.plank&&!(z.dig&&z.dig.s!=='in')&&z.x<W+90){
     const s=z.k.size*S;oval(z.x+2,g.foot(z.lane),34*s,9*s,'#0d2d3091');
     if(z.x<g.line){
       const y=g.foot(z.lane);
@@ -2977,7 +3162,8 @@ function drawScene(g,dt){
   for(const t of g.turrets)turretArt(g,t);
   if(g.mode==='fight'||g.mode==='ready')aimGuide(g);
   for(let z of actors){
-    if(z===p){if(pal.y<=p.y)drawPal(g);player(g);if(pal.y>p.y)drawPal(g)}
+    if(z===p){if(pal.y<=p.y)drawPal(g);player(g);daze(g);if(pal.y>p.y)drawPal(g)}
+    else if(z.plank)plankArt(g,z);
     else if(z.x<W+90)zombie(g,z)
   }
   for(const v of g.cars)carArt(g,v);
@@ -2996,6 +3182,7 @@ function drawScene(g,dt){
     local(b.x,b.y,1,Math.atan2(b.dy,b.dx),()=>bulletArt(b,length))
   }
   for(const b of g.globs){
+    if(b.brick){brickArt(b.x,b.y,S*1.15,-b.t*13);continue}
     if(b.cleaver){
       oval(b.x,g.foot(b.lane),15*S,4*S,'#0d2d3066');
       local(b.x,b.y,S*1.15,-b.t*17,()=>{rect(-3,2,7,17,'#8b4d2f',INK,2.6,2);path('M-15 -15H14V4H-11Q-17 -4 -15 -15Z','#c8d6e2',INK,3);flat('M-13 -13H12V-8H-13Z','#f7fcff');dot(10,-10,2,INK)});
@@ -3070,7 +3257,7 @@ function showFps(){
 // ---------- records.js ----------
 // Lifetime stats, challenges, feats, Cred tokens and the local leaderboards.
 // Stats are one flat map of name -> number, so saving, merging and adding new ones stays simple.
-const zombieNames=['Walkers','Sprinters','Security','Bruisers','Soldiers','Tanks','Crawlers','Spitters','Bloaters','Riot zombies','Screamers','Chef Cleaver','Mother Maggot','Ironskull','The Gravekeeper'];
+const zombieNames=['Walkers','Sprinters','Security','Bruisers','Soldiers','Tanks','Crawlers','Spitters','Bloaters','Riot zombies','Screamers','Chef Cleaver','Mother Maggot','Ironskull','The Gravekeeper','Delinquents','Builders','Burrowers'];
 const gunNames=['Pistol','Vector','Desert Eagle','Huntsman','AK-47','M4A1','M700','M249','Minigun','Shotgun','AA-12','Crossbow','Ray Gun','Arc Welder','Quack Cannon','Sawn-Off','Lever-Action','Ranch Rifle','Finger Guns','Toaster','Money Gun','Banana Blaster','Boxing Glove'];
 const isMax=k=>k.startsWith('max.');
 const cleanStats=raw=>{
@@ -3111,8 +3298,8 @@ const challengeList=[
   ['Money','spend','Retail Therapy','Spend $#','spent',[8000,40000,200000,800000,3000000]],
   ['Money','fix','Handyman','Repair the sandbags # times','buy.repair',[20,80,250,700,1500]],
   ['Money','fit','Gunsmith','Fit # weapon upgrades','mods',[10,40,120,300,700]],
-  ...[0,1,6,2,7,8,3,9,5,10,4].map((type,i)=>['Zombies','z'+type,
-    ['Dead Man Walking','Speed Limit','Pest Control','You\'re Fired','Say It, Don\'t Spray It','Pop Goes the Zombie','Heavy Lifting','Riot Act','Tank Buster','Quiet, Please','At Ease'][i],
+  ...[0,1,6,2,7,8,3,9,5,10,4,15,16,17].map((type,i)=>['Zombies','z'+type,
+    ['Dead Man Walking','Speed Limit','Pest Control','You\'re Fired','Say It, Don\'t Spray It','Pop Goes the Zombie','Heavy Lifting','Riot Act','Tank Buster','Quiet, Please','At Ease','Not in My Back Yard','Under Construction','Hole in One'][i],
     'Kill # '+zombieNames[type].toLowerCase(),'z'+type,
     type===0?[500,1500,3500,7000,12000]:type===5||type===10?[10,40,120,300,700]:[50,200,600,1500,3000]]),
   ...weaponTitles().map(([gun,title])=>['Weapons','g'+gun,title,'Kill # zombies with the '+gunNames[gun],'g'+gun+'.kills',
@@ -3216,9 +3403,12 @@ const feats=[
   ['running','Running Repairs','Repair five different sections by hand in one wave',10],
   ['flyer','Frequent Flyer','Get a kill from every one of the seven lanes in one wave',15],
   ['lava','The Floor Is Lava','Clear a stampede without staying in one lane for more than 3 seconds',20],
-  ['manager','Under New Management','Lose all seven sections, rebuild every one, and still clear the wave',25]
+  ['manager','Under New Management','Lose all seven sections, rebuild every one, and still clear the wave',25],
+  ['dodge','Not the Face','Dodge or shoot down 25 bricks',10],
+  ['planning','Demolition Crew','Break 15 of the Builder\'s walls',10],
+  ['whack','Whack-a-Mole','Kill a Burrower while he is still under his mound',10]
 ].map(([id,name,text,cred,clue=''])=>({id,name,text,cred:+cred,clue}));
-const featPages=[[0,12,'1 – 12'],[12,24,'13 – 24'],[24,36,'Elite'],[36,41,'Locations'],[41,53,'Secrets'],[53,61,'More secrets'],[61,67,'Silly secrets'],[67,73,'Footwork']];
+const featPages=[[0,12,'1 – 12'],[12,24,'13 – 24'],[24,36,'Elite'],[36,41,'Locations'],[41,53,'Secrets'],[53,61,'More secrets'],[61,67,'Silly secrets'],[67,76,'Fieldwork']];
 const dressedFor={
   beach:o=>o.eyes==='goggles'&&o.arms==='float'&&o.legs==='shorts'&&o.top==='bare',
   disco:o=>o.eyes==='star'&&o.legs==='disco'&&o.shoes==='skates',
@@ -3307,12 +3497,14 @@ class Tracker {
         if(d.first&&!d.past){this.streak=d.head?this.streak+1:0;this.top('max.streak',this.streak)}
         this.add('damage',Math.round(d.dmg));break;
       case 'splash':
-        if(d.shot){this.add('hits');this.add('g'+d.id+'.hits');this.add('globs');w.hits++;if(!d.cleaver)this.feat('spitback')}break;
+        if(d.shot){this.add('hits');this.add('g'+d.id+'.hits');this.add('globs');w.hits++;if(!d.cleaver)this.feat('spitback');if(d.brick)this.brick()}break;
+      case 'bricked':if(d.hit)this.add('bonked');else this.brick();break;
+      case 'plank':if(d.id>=0){this.add('hits');this.add('g'+d.id+'.hits');w.hits++}if(d.down){this.add('planks');if((this.total?.('planks')||this.log.planks)>=15)this.feat('planning')}break;
       case 'bear':this.add('hits');w.hits++;if(d.n>=3)this.feat('bears');break;
       case 'secret':this.feat(d);break;
       case 'charged':this.add('charges');this.feat('charged');if(d.n>=3)this.feat('storm');break;
       case 'banana':this.add('banana.'+d.place);if(Object.keys(bananas).filter(k=>(this.total?.('banana.'+k)||0)>0||this.log['banana.'+k]).length>=5)this.feat('fiveaday');break;
-      case 'slip':this.add('slips');break;case 'bump':this.add('bumps');if(d.both)this.add('bumped2');break;case 'coin':this.add('coins');break;
+      case 'slip':this.add('slips');break;case 'bump':this.add('bumps');if(d.both)this.add('bumped2');break;case 'coin':if(!d.mine)this.add('coins');break;
       case 'gold':this.add('gold');this.feat('gold');break;
       case 'graze':this.add('hits');w.hits++;break;
       case 'sight':{
@@ -3338,8 +3530,10 @@ class Tracker {
       case 'over':this.add('lost');break;
     }
   }
+  brick(){this.add('dodged');if((this.total?.('dodged')||this.log.dodged)>=25)this.feat('dodge')}
   kill(d,g){
     const {z}=d,w=this.wave,t=z.type,id=d.id;
+    if(z.dig?.s==='mound')this.feat('whack');
     this.add('kills');this.add('z'+t);w.kills++;
     if(id>=0){this.add('g'+id+'.kills');this.add('g'+id+'.k'+t)}
     this.add('cash',d.cash);this.top('max.kill',d.cash);this.top('max.combo',g.best);
@@ -3719,7 +3913,7 @@ const tiles={
   melon(S){rect(0,0,S,S,'#f4586c');rect(0,S-9,S,9,'#3f9a4a');rect(0,S-11,S,3,'#d9f2b0');for(const [x,y] of [[6,6],[18,4],[30,8],[12,15],[25,17]])local(x,y,1,0,()=>flat('M0 -3Q2.6 1 0 2.6Q-2.6 1 0 -3Z','#2b1c28'))},
   eggs(S){rect(0,0,S,S,'#4aa9ea');for(const [x,y] of [[10,10],[27,26]])wrap(S,x,y,()=>{flat('M-8 -2Q-7 -9 0 -7Q8 -9 8 0Q10 7 2 6Q-4 9 -8 4Q-10 1 -8 -2Z','#fff');dot(0,0,3.4,'#ffb92e');dot(-1,-1,1,'#fff3c4')})},
   card(S){rect(0,0,S,S,'#c99a62');for(let y=2;y<S;y+=5)rect(0,y,S,.8,'#b3844e');rect(0,12,S,8,'#e6cfa0');rect(6,23,24,10,'#f7f1e2');rect(7.5,24.5,21,7,'#d9433a');label('FRAGILE',18,28.2,5.4,'#fff',null)},
-  news(S){rect(0,0,S,S,'#ece7d8');label('BRAINS!',18,6,8.4,'#22252f',null);for(let y=13;y<34;y+=4){rect(2,y,14,1.6,'#6d6f78');rect(20,y,y<25?0:14,1.6,'#6d6f78')}rect(20,12,14,11,'#565a66');dot(27,17,3.4,'#b9c0a8')},
+  news(S){rect(0,0,S,S,'#ece7d8');label('DUCK DENIES ALL',18,6,5,'#22252f',null);for(let y=13;y<34;y+=4){rect(2,y,14,1.6,'#6d6f78');rect(20,y,y<25?0:14,1.6,'#6d6f78')}rect(20,12,14,11,'#565a66');dot(27,17,3.4,'#b9c0a8')},
   lava(S){rect(0,0,S,S,'#2a2430');for(const [w,f] of [[4,'#ff5a1f'],[1.7,'#ffd257']])line('M-2 10L8 6L15 14L26 8L38 10M15 14L12 25L20 36M20 0L26 8M12 25L-2 30M26 8L30 24L38 30M30 24L20 36M20 0V-3',f,w)},
   galaxy(S,a,b,l,f){const g=c.createLinearGradient(0,0,0,S);['#2a1b5e','#6a2f9c','#26206b','#2a1b5e'].forEach((v,i)=>g.addColorStop(i/3,v));rect(0,0,S,S,g);wrap(S,12,14,()=>glow(0,0,14,'#ff6fd077'));wrap(S,28,28,()=>glow(0,0,12,'#4fd0ff77'));[[5,5],[17,9],[30,5],[24,18],[8,24],[33,31],[16,31]].forEach(([x,y],i)=>dot(x,y,(i+f)%4?1:1.9,'#fff'))},
   ducks(S){rect(0,0,S,S,'#57c4ee');for(const [x,y] of [[9,14],[27,30]])wrap(S,x,y,()=>duckling(0,0,.62))},
@@ -4281,7 +4475,7 @@ function saveRun(change){
 function bankRun(){
   syncCareer();
   receipt=settle(career,game,runNumber);
-  if(receipt){commitKit();commitLog();persist();shownRank=receipt.toRank;checkTasks()}
+  if(receipt){mergeStats(tracker.log,{['title.'+titleFor(game)[0]]:1});commitKit();commitLog();persist();shownRank=receipt.toRank;checkTasks()}
 }
 function carryOn(){
   const cost=continueCost(game.continues);
@@ -4310,16 +4504,27 @@ function summaryHTML(g){
   const promotion=r&&r.fromRank<r.toRank?'<div class="promotion">Rank '+r.toRank+' reached'+
     (prizes.length?' · '+prizes.map(rewardText).join(' · '):'')+'</div>':'';
   const places=r?boards.filter(b=>r.placed[b.key]).map(b=>'<span'+(r.placed[b.key]===1?' class="first"':'')+'>#'+r.placed[b.key]+' '+b.name+'</span>').join(''):'';
-  return splash+'<h1 id="panelTitle">'+(retired?'Run complete!':'Run over')+'</h1>'+
-    stats([['Cleared',g.done],['Kills',g.kills],['Best combo','×'+g.best],['Score',fmt(g.score)]])+
+  const best=g.tally.reduce((a,n,i)=>n>g.tally[a]?i:a,0),title=titleFor(g),pctOf=(a,b)=>b?Math.round(100*Math.min(a,b)/b)+'%':'–',rank=rankFor(career.lifetime);
+  const facts=[['Headshot kills',pctOf(g.headkills,g.kills)],['Accuracy',pctOf(g.landed,g.shots)],['Favourite gun',g.tally[best]?gunNames[best]:'None'],['Cash earned',CASH(g.earnings)],['Bosses',g.bosses],['Bags patched',fmt(g.mends)],['Walked',fmt(Math.round(g.trek+g.trod/50))+' m'],['Time',clock(g.clock)]];
+  const news=r?canAfford(career.bits)-canAfford(career.bits-r.total):0;
+  return '<h1 id="panelTitle">'+(retired?'Run complete!':'Run over')+'</h1><div class="runTitle"><small>Your title</small><b>'+title[1]+'</b><span>'+title[2]+'</span></div>'+
+    stats([['Cleared',g.done],['Kills',fmt(g.kills)],['Best combo','×'+g.best],['Score',fmt(g.score)]])+
+    '<div class="runFacts">'+facts.map(([a,b])=>'<div>'+a+'<b>'+b+'</b></div>').join('')+'</div>'+
     (g.daily?'<div class="places"><span>Daily run · '+twistOf(g.daily).name+'</span></div>':places?'<div class="places">'+places+'</div>':'')+
     (r?'<section class="receipt"><header>Brain Bits earned '+bits(r.total)+'</header>'+
-    '<div>Waves cleared × 12<b>+'+r.waves+'</b></div><div>Zombies killed × 0.75<b>+'+r.kills+'</b></div>'+
-    (r.bosses?'<div>Bosses killed × 25<b>+'+r.bosses+'</b></div>':'')+
-    '<div>Best combo bonus (+'+r.percent+'%)<b>+'+r.bonus+'</b></div></section>':
+    '<div class="how"><span>Waves <b>+'+r.waves+'</b></span><span>Kills <b>+'+r.kills+'</b></span>'+(r.bosses?'<span>Bosses <b>+'+r.bosses+'</b></span>':'')+'<span>Combo <b>+'+r.bonus+'</b></span></div></section>':
     '<p>This run was already banked in another tab.</p>')+
-    promotion+'<div class="endBalance">'+(localOnly?'Session only · Storage unavailable':'New balance')+bits(career.bits)+'</div>'+
+    promotion+'<div class="endBalance">'+(localOnly?'Session only · Storage unavailable':'New balance')+bits(career.bits)+'</div><p class="next">'+(news>0?news+' more thing'+(news>1?'s':'')+' you can afford · ':'')+'Rank '+(rank.level+1)+' is '+Math.floor(100*(career.lifetime-rank.start)/(rank.next-rank.start))+'% done</p>'+
     '<div class="row">'+button('Main menu','home')+button('Play again','again','green')+'</div>'
+}
+// How many things in Customisation this many Bits would buy, one at a time
+function canAfford(n){
+  let have=0;
+  for(const [slot,items] of Object.entries(catalog))for(const i of items){
+    if(slot==='perk'){const lv=perkLevel(career.unlocks,i.key);if(lv<3&&perkCost(i,lv+1)<=n)have++}
+    else if(i.cost&&i.cost<=n&&!owns(career,slot,i))have++
+  }
+  return have+dyePatterns.filter(i=>i.cost<=n&&!career.unlocks.includes('dye.'+i.key)).length
 }
 let perkPage=0,storeDye=false,dyePick='';
 let storeTab='perks',storeSlot='survivor',storeGun=0,previewItem='',notice='';
@@ -4831,7 +5036,7 @@ const big=n=>n>=1e6?Number((n/1e6).toFixed(n>=1e7?1:2))+'M':n>=1e5?Math.round(n/
 const percent=(a,b)=>b?Number((100*a/b).toFixed(1))+'%':'–';
 function challengesHTML(){
   const groups=[...new Set(challengeList.map(c=>c.group))];
-  return subTabs(groups.map(g=>[g,g]),recGroup,'group')+'<div class="recGrid'+(recGroup==='Weapons'?' four':'')+'">'+challengeList.filter(c=>c.group===recGroup).map(ch=>{
+  return subTabs(groups.map(g=>[g,g]),recGroup,'group')+'<div class="recGrid'+(['Weapons','Zombies'].includes(recGroup)?' four':'')+'">'+challengeList.filter(c=>c.group===recGroup).map(ch=>{
     const v=stat(ch.stat),lv=levelOf(ch,v),done=lv===5,goal=ch.goals[Math.min(4,lv)];
     return '<section class="feat '+(done?'done':'')+(ch.group==='Skill'?' elite':'')+'"><div class="medal m'+lv+'">'+(roman[lv]||'–')+'</div><div class="body"><h3>'+ch.name+'</h3><p>'+ch.text.replace('#',fmt(goal))+'</p>'+
       '<div class="recTrack"><i style="width:'+(done?100:100*v/goal)+'%"></i></div><div class="tally"><span>'+big(Math.min(v,done?v:goal))+' / '+big(goal)+'</span><b>'+(done?'Complete':'+'+ch.cred[lv]+' Cred')+'</b></div></div></section>'
@@ -4860,7 +5065,7 @@ function statsHTML(){
   const head=subTabs([['overview','Overview'],['guns','Guns'],['kills','Kills by gun'],['buys','Purchases']],statTab,'stat');
   if(statTab==='guns')return head+'<table class="recTable long"><tr><th>Gun</th><th>Fired</th><th>Hit</th><th>Accuracy</th><th>Headshots</th><th>Kills</th><th>Bought</th></tr>'+knownGuns().map(i=>{
     const n=gunNames[i],g=k=>s('g'+i+'.'+k);return '<tr><td>'+n+'</td><td>'+big(g('shots'))+'</td><td>'+big(g('hits'))+'</td><td>'+percent(g('hits'),g('shots'))+'</td><td>'+big(g('heads'))+'</td><td>'+big(g('kills'))+'</td><td>'+(i?fmt(s('buy.gun'+i)):'–')+'</td></tr>'}).join('')+'</table>';
-  if(statTab==='kills')return head+'<table class="recTable tight"><tr><th>Zombie</th>'+knownGuns().map(i=>'<th>'+['Pistol','Vector','Eagle','Hunt','AK','M4','M700','M249','Mini','Shotgun','AA-12','Bow','Ray','Arc','Quack','Sawn','Lever','Ranch'][i]+'</th>').join('')+'<th>All</th></tr>'+[0,1,6,2,7,8,3,9,5,10,4,11,12,13,14].map(t=>
+  if(statTab==='kills')return head+'<table class="recTable tight"><tr><th>Zombie</th>'+knownGuns().map(i=>'<th>'+['Pistol','Vector','Eagle','Hunt','AK','M4','M700','M249','Mini','Shotgun','AA-12','Bow','Ray','Arc','Quack','Sawn','Lever','Ranch','Finger','Toast','Money','Banana','Glove'][i]+'</th>').join('')+'<th>All</th></tr>'+[0,1,6,2,7,8,3,9,5,10,4,15,16,17,11,12,13,14].map(t=>
     '<tr><td>'+zombieNames[t]+'</td>'+knownGuns().map(i=>{const n=s('g'+i+'.k'+t);return '<td'+(n?'':' class="nil"')+'>'+big(n)+'</td>'}).join('')+'<td><b>'+big(s('z'+t))+'</b></td></tr>').join('')+'</table>';
   if(statTab==='buys'){
     const label=k=>{
@@ -4909,7 +5114,7 @@ function recordsHTML(){
 
 // ---------- menu.js ----------
 // The main menu, the settings screen and the living title picture behind them.
-const version='0.12.0';
+const version='0.13.0';
 let askReset=false;
 function menuHTML(){
   const g=game,live=g.mode!=='ready'||g.done||g.continues,free=freeTokens(),rank=rankFor(career.lifetime);
@@ -4969,7 +5174,7 @@ function wipeCareer(data){
 const menuBack=document.createElement('canvas'),menuFront=document.createElement('canvas');
 let menuSize='',menuTime=0,parade=[],hero=null;
 const calm=matchMedia('(prefers-reduced-motion:reduce)');
-const paradeKinds=[0,2,1,8,6,3,7,10,9,4,5];
+const paradeKinds=[0,2,1,15,8,6,16,3,7,10,17,9,4,5];
 function paradeZombie(i,x){
   const type=paradeKinds[i%paradeKinds.length],z=game.makeZombie(0,type,x);
   return Object.assign(z,{x,row:[.0,.62,.3,.9][i%4],speed:20+Math.random()*16,down:0,order:i,look:i%4,hp:z.hpMax})
@@ -5429,10 +5634,22 @@ function eventFX(kind,d){
     case 'start':
       fx(190,60,.24,.28,'triangle');fx(760,130,.28,.23,'noise');
       announce(game.bossWave(d)?'Boss wave!':isRush(d)?'Stampede!':debut[d]?zombieNames[debut[d]]+' incoming!':'Wave '+d);
+      if(!game.bossWave(d)&&newcomers[debut[d]]&&!stat('met.'+debut[d])){tracker.add('met.'+debut[d]);toast('New zombie',...newcomers[debut[d]])}
       break;
     case 'boss':announce(d.z.k.name+'!');shake=5;fx(95,38,.34,1.1,'sawtooth');fx(300,60,.3,.8,'noise');break;
     case 'roar':fx(150,52,.24,.75,'sawtooth');fx(420,90,.2,.5,'noise');break;
     case 'scream':ring(d.x,d.y,300*game.scale,'#ff6f8e',.7,8);ring(d.x,d.y,190*game.scale,'#ffd0dc',.5,5);fx(820,1650,.07,.5,'sawtooth');fx(1240,2100,.04,.45,'square',.04);break;
+    case 'lift':fx(300,520,.12,.25,'square');fx(620,700,.05,.1,'square',.2);break;
+    case 'lob':fx(420,190,.12,.3,'triangle');fx(1500,500,.12,.18,'noise');break;
+    case 'bricked':
+      burst(d.x,d.y,12,['#c9593f','#ec8a68','#8f3a2c'],220);fx(900,120,.28,.18,'noise');
+      if(d.hit){shake=5;pop(d.x,d.y-140*game.scale,'BONK!','#ffb45e',34,.9);if(game.coins.some(o=>o.mine))pop(d.x,d.y-112*game.scale,'Pick it up!','#b5f252',19,1.3);fx(210,60,.3,.3,'triangle');fx(1100,700,.07,.5,'sine',.05)}else if(Math.hypot(game.player.x-d.x,game.player.y-d.y)<150*game.scale)pop(game.player.x,game.player.y-130*game.scale,'DODGED','#b5f252',22,.7);break;
+    case 'hammer':for(let i=0;i<6;i++)fx(1700,900,.05,.05,'square',i*.45);break;
+    case 'built':burst(d.x,d.y-40,10,['#d9a25a','#94632f'],160);fx(260,110,.2,.16,'square');fx(900,200,.18,.14,'noise');break;
+    case 'plank':burst(d.x,d.y,d.down?22:4,['#d9a25a','#c08443','#94632f'],d.down?260:150);if(d.down){pop(d.at.x,game.foot(d.at.lane)-104*game.scale,'TIMBER!','#ffd257',24,.8);fx(300,60,.24,.3,'noise');fx(200,70,.14,.2,'square')}else if(once('plank',50))fx(620,240,.12,.07,'square');break;
+    case 'dig':fx(700,90,.2,.6,'noise');pop(d.z.x,game.foot(d.z.lane)-90*game.scale,'GOING DOWN','#e0b27a',20,.8);break;
+    case 'mound':fx(150,320,.16,.35,'square');fx(740,740,.09,.12,'square',.35);fx(740,740,.09,.12,'square',.6);pop(d.z.x,game.foot(d.z.lane)-104*game.scale,'BEHIND YOU!','#ff8a7a',26,1.3);break;
+    case 'climb':burst(d.z.x,game.foot(d.z.lane),16,['#8a6238','#b58450','#5d4024'],230);fx(500,140,.24,.3,'noise');break;
     case 'spit':if(d.cleaver){fx(700,260,.09,.2,'triangle');fx(2400,700,.1,.2,'noise');break}fx(520,190,.12,.2,'triangle');fx(1500,300,.1,.16,'noise');break;
     case 'splash':burst(d.x,d.y,10,d.cleaver?['#fff','#c8d6e2','#8b4d2f']:['#c9ff4a','#8fd42a','#f3ffb0'],150);if(d.shot){hitmark=.15;markColor=d.cleaver?'#dfe8f4':'#d8ff6a';pop(d.x,d.y-20,d.cleaver?'DEFLECTED!':'NOT TODAY!',markColor,22,.6)}if(d.cleaver)fx(2300,700,.12,.22,'square');else fx(1300,220,.17,.2,'noise');break;
     case 'blast':{

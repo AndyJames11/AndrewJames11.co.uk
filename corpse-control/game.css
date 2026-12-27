@@ -639,6 +639,23 @@ h3{font-size:30rem;-webkit-text-stroke:4rem var(--ink)}
 .pal .samples.heaps{grid-template-columns:repeat(4,minmax(0,1fr));grid-template-rows:repeat(4,minmax(0,1fr));gap:7rem}
 .pal .samples.heaps .sample{padding:3rem 0 5rem;font-size:17rem;justify-content:space-between;min-height:0;white-space:nowrap}.pal .samples.heaps .sample canvas{height:56rem;margin:0}
 
+/* 0.13: the end of a run */
+.runTitle{margin:9rem auto 0;display:flex;flex-direction:column;align-items:center;gap:3rem}
+.runTitle small{font:700 18rem/1 Barlow;text-transform:uppercase;letter-spacing:1.6rem;color:#a8f3ff}
+.runTitle b{font:italic 700 45rem/1 Barlow;text-transform:uppercase;color:var(--green);text-shadow:0 4rem var(--ink)}
+.runTitle span{font:700 18rem/1.1 Nunito;color:#c7d6eb}
+#panel.summary{width:820rem;padding:20rem 32rem 26rem}.touch #panel.summary{width:860rem}
+#panel.summary .panelStats{margin:14rem auto 10rem}
+.runFacts{display:grid;grid-template-columns:repeat(4,1fr);gap:7rem;margin-bottom:12rem}
+.runFacts div{background:#101e33;border-radius:11rem;padding:7rem 6rem 8rem;font:700 16.5rem/1.1 Barlow;text-transform:uppercase;color:#a9bad0}
+.runFacts b{display:block;font:italic 700 25rem/1.1 Barlow;color:#fff9e3;white-space:nowrap}
+#panel.summary .places{margin:0 0 11rem}
+.receipt .how{gap:12rem;font-size:19rem}.receipt .how b{color:#ffb8d5}
+#panel.summary .endBalance{margin:11rem 0 2rem}#panel.summary .next{margin:0 0 13rem;font-size:18rem;color:#ffd98a}
+.recTable.tight{table-layout:auto}.recTable.tight th{font-size:12.5rem;padding-left:2rem;padding-right:2rem;letter-spacing:0}.recTable.tight td{font-size:14.5rem;padding-left:2rem;padding-right:2rem}.recTable.tight td:first-child{white-space:nowrap}
+#panel.summary .panelStats div{padding:8rem 8rem 9rem}#panel.summary .panelStats{margin:11rem auto 8rem}#panel.summary h1{font-size:44rem}
+.runTitle{margin-top:4rem}.receipt{padding-top:9rem;padding-bottom:9rem}#panel.summary .endBalance{margin-top:8rem}#panel.summary .next{margin-bottom:9rem}.touch #panel.summary .panelStats div{font-size:22rem}#panel.summary .promotion{margin-top:8rem}
+
 /* Sits behind the game, so it is only ever seen if the game has not started */
 #loading{position:fixed;inset:0;display:grid;place-content:center;justify-items:center;gap:12px;padding:24px;font:700 18px/1.4 sans-serif;text-align:center;color:#c7d6eb}
 #loading a{color:#b5f252;padding:8px;touch-action:auto}
