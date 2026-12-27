@@ -2120,7 +2120,7 @@ function zombie(g,z){
   if(z.fade>0)c.restore();
   if(z.frozen>0||z.burning>0)afflicted(g,z);
   const {hx,hy,s}=g.pose(z);
-  if(z.flash>0){local(hx,hy,s,0,()=>{dot(0,0,28,'#fffbe956')})}
+  if(z.flash>0&&settings.calm==='off'){local(hx,hy,s,0,()=>{dot(0,0,28,'#fffbe956')})}
   if(!z.k.boss&&(z.hp<z.hpMax||z.type===5)){
     const w=(z.type===5?74:49)*s,up=z.type===15?74:z.type===10?50:44;
     rect(hx-w/2,hy-up*s,w,7*s,INK,null,0,3);rect(hx-w/2+1.7,hy-up*s+1.6,Math.max(0,(w-3.4)*z.hp/z.hpMax),7*s-3.2,z.type===5?'#ff7c39':'#ff5a50',null,0,2)
@@ -4074,7 +4074,7 @@ function pop(x,y,str,col,size=28,life=.8){
 }
 function flashShot({x,y,a,g}){
   const id=g.id,tint=g.charged?chargeTone(lookOf('trail')):{11:0,12:'#7dffcf',13:'#8fd3ff',14:'#ffe14d',18:0,19:0,20:0,21:0,22:0}[id];
-  if(tint!==0)flares.push({x,y,a,t:.065,tint});
+  if(tint!==0&&settings.calm==='off')flares.push({x,y,a,t:.065,tint});
   if(id>=5)shake=Math.max(shake,{6:3,9:3,10:1.8,11:.5,12:.6,13:.5,14:3,15:3.4,16:1.6,18:.3,19:1.4,20:.5,21:.5,22:2}[id]||1);
   if(id>10&&id<15||id>17||g.charged)return;
   particles.push({x:x-Math.cos(a)*g.length*.56,y:y-Math.sin(a)*g.length*.56,a:0,t:.3,kind:'case',vx:-Math.sign(Math.cos(a))*120,vy:-120});
@@ -4243,37 +4243,42 @@ try{
     localStorage.removeItem(key)
   }
 }catch{}
-// Player settings. Every row on the settings screen comes from this list.
+// Player settings: what each one is called and what it can be. The screen is laid out in settingGroups.
+const onOff=[['on','On'],['off','Off']];
 const settingList=[
-  ['sound','Sound',[['on','On'],['off','Off']]],
-  ['volume','Volume',null],
-  ['music','Music',null],
-  ['shake','Screen shake',[['full','Full'],['low','Low'],['off','Off']]],
-  ['numbers','Hit numbers',[['on','On'],['off','Off']]],
-  ['progress','Challenge progress',[['corner','Bottom left'],['player','Above player'],['off','Off']]],
-  ['toasts','Unlock pop-ups',[['on','On'],['off','Off']]],
-  ['hints','Key hints',[['on','On'],['off','Off']]],
-  ['cross','Crosshair size',[['small','Small'],['medium','Medium'],['large','Large']]],
-  ['colour','Crosshair colour',[['cream','Cream'],['green','Green'],['pink','Pink'],['cyan','Cyan']]],
+  ['shake','Screen shake',[['full','Full'],['low','Reduced'],['off','Off']]],
+  ['calm','Reduce flashing',onOff],
+  ['fps','FPS counter',onOff],
+  ['numbers','Damage numbers',onOff],
+  ['progress','Challenge tracker',[['corner','Corner'],['player','Above you'],['off','Off']]],
+  ['toasts','Unlock notifications',onOff],
+  ['hints','Control hints',onOff],
+  ['blur','Auto-pause',onOff,'when you click away'],
   ['touch','Touch controls',[['auto','Auto'],['on','On'],['off','Off']]],
-  ['blur','Pause when you click away',[['on','On'],['off','Off']]],
-  ['fps','Show FPS',[['on','On'],['off','Off']]],
-  ['screen','Fullscreen',null]
+  ['cross','Size',[['small','Small'],['medium','Medium'],['large','Large']]],
+  ['colour','Colour',[['cream','White'],['green','Green'],['cyan','Cyan'],['pink','Pink'],['red','Red']]],
+  ['sfxMute','',onOff],['musicMute','',onOff]
 ];
-const crossColours={cream:'#fffde7',green:'#a6ff4d',pink:'#ff7fb8',cyan:'#6ff2ff'};
-const settings={volume:100,music:40,shake:'full',numbers:'on',progress:'corner',toasts:'on',hints:'on',cross:'medium',colour:'cream',touch:'auto',blur:'on',fps:'off'};
+const levels3=[['master','Master volume'],['volume','Sound effects'],['music','Music']];
+const settingGroups=[[['Audio',['master','volume','music']],['Crosshair',['cross','colour','preview']]],[['Display',['screen','shake','calm','fps']],['Gameplay',['numbers','progress','toasts','hints','blur','touch']]]];
+const crossColours={cream:'#fffde7',green:'#a6ff4d',pink:'#ff7fb8',cyan:'#6ff2ff',red:'#ff6a5c'};
+const freshSettings={master:100,volume:100,music:40,sfxMute:'off',musicMute:'off',calm:'off',shake:'full',numbers:'on',progress:'corner',toasts:'on',hints:'on',cross:'medium',colour:'cream',touch:'auto',blur:'on',fps:'off'};
+const settings={...freshSettings};
 try{
   const saved=JSON.parse(localStorage.getItem('corpsecontrol.settings.v1'))||{};
   for(const [key,,choices] of settingList){
     if(choices?.some(c=>c[0]===saved[key]))settings[key]=saved[key];
   }
-  for(const key of ['volume','music'])if(Number.isInteger(saved[key]))settings[key]=Math.max(0,Math.min(100,saved[key]));
+  for(const key of ['master','volume','music'])if(Number.isInteger(saved[key]))settings[key]=Math.max(0,Math.min(100,saved[key]));
 }catch{}
 function saveSettings(){try{localStorage.setItem('corpsecontrol.settings.v1',JSON.stringify(settings))}catch{}}
 function wantsTouch(){
   if(settings.touch!=='auto')return settings.touch==='on';
   return matchMedia('(pointer:coarse)').matches||navigator.maxTouchPoints>0
 }
+// How loud each channel is right now, from 0 to 1, with its own mute and the master taken in
+const loud=key=>settings[key+'Mute']==='on'||key==='volume'&&settings.sfxMute==='on'?0:settings[key]/100*settings.master/100;
+const canTouch=()=>matchMedia('(any-pointer:coarse)').matches||navigator.maxTouchPoints>0;
 let fpsFrames=0,fpsSince=0;
 function showFps(){
   const el=$('perf'),now=performance.now();fpsFrames++;
@@ -6410,7 +6415,7 @@ function recordsHTML(){
 
 // ---------- menu.js ----------
 // The main menu, the settings screen and the living title picture behind them.
-const version='0.18.3';
+const version='0.18.4';
 let askReset=false;
 function menuHTML(){
   const g=game,live=g.mode!=='ready'||g.done||g.continues,free=freeTokens(),rank=rankFor(career.lifetime);
@@ -6428,35 +6433,84 @@ function menuHTML(){
     (live&&g.mode!=='over'?button('End run &amp; bank '+bits(payout(g).total),'restart','padOption'):'')+'</div>'+
     (matchMedia('(pointer:coarse)').matches?'<div class="wip">Mobile version is WIP. Expect bugs</div>':'')+'<div class="menuCorner">'+button('Report a bug','bug','bugBtn')+'<div class="version">Version '+version+'</div></div>'
 }
+const channelMuted=key=>key==='master'?muted:settings[key==='volume'?'sfxMute':'musicMute']==='on';
+const channelOff=key=>channelMuted(key)||!settings[key];
 function settingsHTML(){
-  const value=key=>key==='sound'?(muted?'off':'on'):settings[key];
-  const row=([key,name,choices])=>{
-    let control;
-    if(key==='volume'||key==='music')control=button('−','set-'+key+'-down','step',settings[key]<=0)+'<b>'+(key==='music'&&!settings.music?'Off':settings[key]+'%')+'</b>'+button('+','set-'+key+'-up','step',settings[key]>=100);
-    else if(key==='screen')control=button(document.fullscreenElement?'Leave':'Enter','set-screen-go','',!document.fullscreenEnabled);
-    else control=choices.map(([v,label])=>button((key==='colour'?'<i class="swatch" style="background:'+crossColours[v]+'"></i>':'')+(key==='colour'?'<span class="sr">'+label+'</span>':label),'set-'+key+'-'+v,value(key)===v?'gold':'')).join('');
-    return '<div class="setting"><span>'+name+'</span><div>'+control+'</div></div>'
+  const flip=(key,on,label,off)=>'<button class="switch'+(on?' on':'')+'" role="switch" aria-checked="'+on+'" aria-label="'+label+'" data-op="set-'+key+'-'+(on?'off':'on')+'"'+(off?' disabled':'')+'><i></i></button>';
+  const row=key=>{
+    const level=levels3.find(l=>l[0]===key);
+    if(level)return '<label class="setting level'+(channelOff(key)?' mute':'')+'" data-row="'+key+'">'+'<button class="speaker" data-op="set-mute-'+key+'" aria-label="Mute '+level[1].toLowerCase()+'" aria-pressed="'+channelMuted(key)+'">'+icon(channelOff(key)?'mute':'sound')+'</button><span>'+level[1]+'</span><input type="range" min="0" max="100" step="5" value="'+settings[key]+'" data-level="'+key+'" aria-label="'+level[1]+'" style="--v:'+settings[key]+'%"><b>'+settings[key]+'%</b></label>';
+    if(key==='preview')return '<div class="aimPreview"><canvas id="aimPreview" aria-hidden="true"></canvas></div>';
+    if(key==='touch'&&!canTouch())return '';
+    if(key==='screen')return '<div class="setting"><span>Fullscreen</span><div>'+flip('screen',!!document.fullscreenElement,'Fullscreen',!document.fullscreenEnabled)+'</div></div>';
+    const [,name,choices,note]=settingList.find(s=>s[0]===key);
+    const control=choices===onOff?flip(key,settings[key]==='on',name):'<div class="seg">'+choices.map(([v,label])=>button(key==='colour'?'<i class="swatch" style="background:'+crossColours[v]+'"></i><span class="sr">'+label+'</span>':label,'set-'+key+'-'+v,settings[key]===v?'gold':'')).join('')+'</div>';
+    return '<div class="setting"><span>'+name+(note?'<small>'+note+'</small>':'')+'</span><div>'+control+'</div></div>'
   };
-  return closeButton+'<h1 id="panelTitle">Settings</h1><div class="settingGrid">'+settingList.map(row).join('')+'</div><div class="wipe">'+
-    (askReset?'<span>Erase all Bits, unlocks, stats and records? This cannot be undone.</span>'+button('Keep them','keep','act green')+button('Erase','wipe','act red'):button('Save codes','codes','act gold')+button('Reset all progress','reset','padOption'))+'</div>'
+  return closeButton+'<h1 id="panelTitle">Settings</h1><div class="settingCols">'+settingGroups.map(col=>'<div>'+col.map(([title,keys])=>'<section><h2>'+title+'</h2>'+keys.map(row).join('')+'</section>').join('')+'</div>').join('')+'</div><div class="wipe">'+
+    (askReset?'<span>This erases <b>every</b> unlock, Bit, stat, record and saved run. Type RESET to go ahead.</span><input id="resetBox" maxlength="5" autocomplete="off" spellcheck="false" aria-label="Type RESET">'+button('Erase','wipe','act red',true)+button('Keep everything','keep','act green'):
+      button('Transfer save','codes','act blue')+button('Restore defaults','defaults','act')+'<i class="gap"></i>'+button('Reset progress','reset','act danger'))+'</div>'
 }
+// Sliders move without redrawing the page, or the handle would be pulled out from under your finger.
+function showLevels(){
+  for(const el of panel.querySelectorAll('[data-row]')){
+    const key=el.dataset.row,off=channelOff(key),input=el.querySelector('input');el.classList.toggle('mute',off);input.style.setProperty('--v',settings[key]+'%');el.querySelector('b').textContent=settings[key]+'%';
+    const b=el.querySelector('.speaker');b.innerHTML=icon(off?'mute':'sound');b.setAttribute('aria-pressed',channelMuted(key))
+  }
+}
+function setMute(key,on){
+  if(key==='master'){if(muted!==on)toggleAudio()}else settings[key==='volume'?'sfxMute':'musicMute']=on?'on':'off'
+}
+const panelBox=document.getElementById('panel');
+panelBox.addEventListener('input',e=>{
+  if(e.target.id==='resetBox'){panelBox.querySelector('[data-op=wipe]').disabled=e.target.value.trim().toUpperCase()!=='RESET';return}
+  const key=e.target.dataset?.level;if(!levels3.some(l=>l[0]===key))return;
+  settings[key]=clamp(Math.round(+e.target.value)||0,0,100);if(settings[key])setMute(key,false);saveSettings();showLevels()
+});
+// Let go of a slider and you hear it. Usually a reload. Not always.
+panelBox.addEventListener('change',e=>{
+  const key=e.target.dataset?.level;if(!key||key==='music')return;
+  audioInit();if(Math.random()<.2)quack();else{fx(1500,700,.07,.07,'noise');fx(900,1900,.08,.09,'noise',.13)}
+});
+document.addEventListener('fullscreenchange',()=>{if(overlay==='settings')renderPanel()});
 function settingAction(op){
   const [action,key,v]=op.split('-');
   if(action==='reset')askReset=true;
   if(action==='keep')askReset=false;
-  if(action==='wipe'&&askReset){askReset=false;wipeCareer({});return}
+  if(action==='wipe'&&askReset){if($('resetBox')?.value.trim().toUpperCase()!=='RESET')return;askReset=false;wipeCareer({});return}
+  if(action==='defaults'){Object.assign(settings,freshSettings);setMute('master',false);saveSettings();touch=wantsTouch();resize();fx(600,700,.05,.1)}
   if(action==='set'){
-    if(key==='sound'){if((v==='off')!==muted)toggleAudio()}
-    else if(key==='volume'||key==='music')settings[key]=clamp(settings[key]+(v==='up'?10:-10),0,100);
-    else if(key==='screen'){toggleScreen();return}
-    else if(settingList.some(s=>s[0]===key&&s[2]?.some(c=>c[0]===v)))settings[key]=v;
+    if(key==='mute'){if(!levels3.some(l=>l[0]===v))return;const on=!channelMuted(v);setMute(v,on);if(!on&&!settings[v])settings[v]=freshSettings[v];saveSettings();if(!on&&v!=='music')fx(780,1100,.12,.16);renderPanel();return}
+    if(key==='screen'){toggleScreen();return}
+    if(settingList.some(s=>s[0]===key&&s[2].some(c=>c[0]===v)))settings[key]=v;
     saveSettings();
     if(key==='touch'){touch=wantsTouch();resize()}
     if(key==='progress'&&v!=='off'){$('progressNote').className=v}
-    if(key!=='sound'&&key!=='volume'&&key!=='music')fx(600,700,.05,.1);else if(key!=='music')fx(780,1100,.12,.16);
-    priorMode=''
+    fx(600,700,.05,.1);priorMode=''
   }
-  renderPanel();hud()
+  renderPanel();hud();if(askReset)$('resetBox')?.focus()
+}
+// A corner of the graveyard to try the crosshair on. With everything muted, somebody else turns up.
+let aimZombie=null,aimClock=0,deafFor=0;
+function drawAim(dt){
+  const el=$('aimPreview');if(!el)return;aimClock+=dt;
+  const w=590,h=205,prev=c;c=setup(el,w,h,Math.min(2,devicePixelRatio||1));
+  const [a,b]=placeShot('graveyard');const k=a.width/1100;c.drawImage(a,0,205*k,1100*k,382*k,0,0,w,h);
+  if(!aimZombie){aimZombie=game.makeZombie(3,0,0);aimZombie.helmet=false}
+  const z=aimZombie;z.x=w*.7;z.phase=aimClock*2.6;const view=Object.create(game,{scale:{value:1.05},mode:{value:'fight'},foot:{value:()=>h-14}});
+  oval(z.x,h-14,36,8,'#0d2d3080');zombie(view,z);
+  crossArt(w*.7-7+Math.sin(aimClock*.9)*46,h-96+Math.sin(aimClock*1.7)*8,15*({small:.72,medium:1,large:1.4})[settings.cross]*1.2,crossColours[settings.colour]);
+  const silent=channelOff('master')||channelOff('volume')&&channelOff('music');deafFor=clamp(deafFor+(silent?dt:-dt)*3,0,1);
+  if(deafFor){
+    const up=1-(1-deafFor)**3;
+    local(96,h+8+(1-up)*120,1.7,0,()=>{
+      palArt.duck(aimClock,0);
+      path('M3 -44Q3 -66 19 -66Q35 -66 35 -46',null,INK,8);path('M3 -44Q3 -66 19 -66Q35 -66 35 -46',null,'#5b6b86',4);
+      oval(12,-44,8.5,11,'#ff6a3d',INK,2.6);oval(12,-44,4,6.5,'#c9401d')
+    });
+    local(214,h-34+(1-up)*140,1,-.05,()=>{rect(-4,0,8,60,'#a56b3b',INK,3);rect(-62,-50,124,62,'#fff4d6',INK,4,8);label('I CAN STILL',0,-33,19,'#2a2f45',null);label('HEAR THEM',0,-9,19,'#c8352d',null)})
+  }
+  c=prev
 }
 // Replace the saved career outright. The higher run number stops another open tab
 // from saving the old progress back.
@@ -6836,11 +6890,11 @@ const music=(()=>{
     tunes,play,use(context,out){ac=context;gain=out},
     // Called every frame. Notes are booked a moment ahead so a slow frame never trips the beat.
     tick(){
-      if(!ac||muted||!settings.music||ac.state!=='running'){if(gain&&level){gain.gain.setTargetAtTime(0,ac.currentTime,.08);level=0}now='';return}
+      if(!ac||muted||!loud('music')||ac.state!=='running'){if(gain&&level){gain.gain.setTargetAtTime(0,ac.currentTime,.08);level=0}now='';return}
       if(!gain){gain=ac.createGain();gain.gain.value=0;gain.connect(master)}
       const name=pick(),t=ac.currentTime;
       // Quieter while something is open on top of the fight
-      wanted=settings.music/100*(name==='menu'?2.2:overlay&&overlay!=='clear'&&overlay!=='reward'?.55:1.1);
+      wanted=loud('music')*(name==='menu'?2.2:overlay&&overlay!=='clear'&&overlay!=='reward'?.55:1.1);
       if(Math.abs(wanted-level)>.001){gain.gain.setTargetAtTime(wanted,t,.25);level=wanted}
       if(name!==now){now=name;step=0;at=t+.12}
       if(at<t-.3)at=t+.05;
@@ -7671,7 +7725,7 @@ function audioInit(){
 // Phones stop the sound for calls and the lock screen, and only start it again when asked.
 function wakeAudio(){if(ac&&!muted&&ac.state!=='running')ac.resume()?.catch?.(()=>{})}
 function fx(freq,end,level,duration,type='sine',delay=0){
-  level*=settings.volume/100;
+  level*=loud('volume');
   if(!ac||muted||!level)return;
   // Anything started while it is stopped would all play at once later.
   if(ac.state!=='running'&&ac.currentTime>0)return;
@@ -7826,12 +7880,12 @@ function usedKit({key,x,y}){
 function chargeUp({name}){
   const p=game.player,S=game.scale,x=p.x+30*S,y=p.y-55*S,tone=chargeTone(lookOf('trail'));
   lightning([[x+60,-20],[x-26,y*.35],[x+18,y*.7],[x,y]],tone,.5);lightning([[x-90,-20],[x+30,y*.4],[x,y]],'#7dffcf',.38);
-  ring(x,y,190*S,tone,.8,18);ring(x,y,110*S,'#7dffcf',.6,10);burst(x,y,46,[tone,'#7dffcf','#ffffff'],420);flares.push({x,y,t:.16,big:90*S});shake=Math.max(shake,8);
+  ring(x,y,190*S,tone,.8,18);ring(x,y,110*S,'#7dffcf',.6,10);burst(x,y,46,[tone,'#7dffcf','#ffffff'],420);glowUp(x,y,90*S);shake=Math.max(shake,8);
   announce('Grave charged! '+name);
   fx(70,34,.5,1.5,'sawtooth');fx(3000,90,.6,1.3,'noise');[196,233,294,392,587,784].forEach((f,i)=>fx(f,f*1.5,.09,.32,'sawtooth',.12+i*.07));fx(2400,3600,.05,.9,'sine',.6)
 }
 // The flash in the middle of an explosion
-function glowUp(x,y,r){flares.push({x,y,t:.16,big:r})}
+function glowUp(x,y,r){if(settings.calm==='on')return;flares.push({x,y,t:.16,big:r})}
 let game,coop=null;
 // Bonuses first: the sandbags were saved with them in place. A daily run brings its own rules.
 function openRun(){
@@ -8227,7 +8281,7 @@ $('mend').addEventListener('pointerdown',e=>{e.preventDefault();mendHeld=true});
 for(const ev of ['pointerup','pointercancel','pointerleave'])$('mend').addEventListener(ev,()=>{mendHeld=false});
 field.oncontextmenu=e=>e.preventDefault();
 window.addEventListener('keydown',e=>{
-  if(e.altKey||e.ctrlKey||e.metaKey||['TEXTAREA','INPUT'].includes(e.target.tagName))return;
+  const slider=e.target.type==='range';if(e.altKey||e.ctrlKey||e.metaKey||!slider&&['TEXTAREA','INPUT'].includes(e.target.tagName)||slider&&e.code!=='Escape'&&e.code!=='KeyM')return;
   const k=e.code;
   if(k==='Space'&&e.target.tagName==='BUTTON'&&e.target.matches(':focus-visible')&&overlay)return;
   if(k.startsWith('Arrow')||k==='Space')e.preventDefault();
@@ -8306,6 +8360,7 @@ function frame(t){
   // Charged guns keep shimmering in the shop.
   if(overlay==='shop'&&once('shine',50))for(const el of panel.querySelectorAll('canvas[data-gun]'))if(game.arsenal[+el.dataset.gun].charged)gunArt(el,game.arsenal[+el.dataset.gun]);
   // The title screen stays alive. Every other panel sits over a still picture.
+  if(overlay==='settings')drawAim(dt);
   if(overlay==='menu')drawMenu(dt);
   else if(!frozen){if(home&&!coop)drawMenu(0);else{movePal(game,dt);drawScene(game,dt)}frozen=!!overlay&&!coop}
   showFps();
