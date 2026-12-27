@@ -250,7 +250,12 @@ function segmentEllipse(x,y,dx,dy,cx,cy,rx,ry){
   return t<=1?t:2;
 }
 // ---------- Timed effects ----------
-const effectNames={head:'2× headshot damage',cash:'2× cash',ammo:'Endless ammo',rate:'Rapid fire',aim:'Perfect aim',slow:'Slow zombies',wall:'Tough sandbags'};
+// What is in the power-up pack, by how far the run has come
+const packFor=w=>w>=35?[{nuke:1,turret:1,freeze:2,ammo:1,cash:1},'A nuke, a turret, two deep freezes, endless ammo and double cash.']:
+  w>=25?[{turret:1,freeze:1,ammo:1,car:1,grenade:2},'A turret, a deep freeze, endless ammo, a car and two grenades.']:
+  w>=15?[{turret:1,freeze:1,molotov:1,grenade:2},'A turret, a deep freeze, a Molotov and two grenades.']:
+  [{grenade:2,molotov:1,mine:1},'Two grenades, a Molotov and a mine for your collection.'];
+const effectNames={head:'2× headshot damage',cash:'2× cash',ammo:'Endless ammo',rate:'Rapid fire',aim:'Perfect aim',slow:'Slow zombies',wall:'Tough barricade'};
 // ---------- Boss rewards: three are offered, one is taken ----------
 const bossBits=w=>Math.round((75+12.5*w+.5*w*w)/5)*5;
 const prizes={
@@ -262,10 +267,10 @@ const prizes={
   slow:{name:'Treacle',text:()=>'Zombies walk 35% slower for 60 seconds.',time:60},
   combo:{name:'+50 combo',text:()=>'Counts for cash straight away, but not for records.'},
   bits:{name:'Brain Bits',text:g=>'+'+bossBits(g.done)+' Bits, yours to keep whatever happens.'},
-  bags:{name:'Free sandbag upgrade',text:g=>'All seven sections go to level '+(g.tier+2)+', fully repaired.',when:g=>g.tier<tiers.length-1},
+  bags:{name:'Free barricade upgrade',text:g=>'All seven sections go to level '+(g.tier+2)+', fully repaired.',when:g=>g.tier<tiers.length-1},
   patch:{name:'Repair crew',text:()=>'Every section repaired, and half damage to them for 90 seconds.',time:90,when:g=>g.damage||g.tier===tiers.length-1},
   mod:{name:'Free gun upgrade',text:g=>(g.bestMod()?.name||'The best one')+' fitted to your '+g.gun.name+'.',when:g=>g.bestMod()},
-  pack:{name:'Power-up pack',text:()=>'Two grenades, a Molotov and a mine for your collection.'}
+  pack:{name:'Power-up pack',text:g=>packFor(g.done)[1]}
 };
 function rollOffer(g,rnd=Math.random){
   const pool=Object.keys(prizes).filter(k=>!prizes[k].when||prizes[k].when(g)),out=[];
@@ -284,7 +289,7 @@ const kitList=[
   ['cash','Double cash',900,3,false,'Every kill pays twice for 60 seconds.'],
   ['turret','Turret',1200,2,false,'Shoots by itself for 45 seconds.'],
   ['car','Runaway car',1500,3,true,'Ploughs down a lane and flattens the lot.'],
-  ['nuke','Nuke',4000,1,false,'Clears the field. Bosses lose a third of their health.']
+  ['nuke','Nuke',4000,1,false,'Clears the field. Bosses lose a third of their health. Once per wave.']
 ].map(([key,name,cost,most,aimed,text])=>({key,name,cost,most,aimed,text}));
 const kitCost=(item,held)=>Math.round(item.cost*(1+.5*held)/10)*10;
 // ---------- Grave Charge: every 115 on the combo wakes something in the gun you are holding ----------
@@ -307,11 +312,11 @@ const eventList={
   overtime:{name:'Overtime',tip:'25% more zombies, and 25% extra basic pay for each one.'},
   ducks:{name:'Duck crossing',tip:'Stand near scared ducklings to get them moving.'},
   crate:{name:'Wrong delivery',tip:'A crate is coming down. Shoot it open, or don\'t.'},
-  inspect:{name:'Structural inspection',tip:'Don\'t lose a single sandbag section.'}
+  inspect:{name:'Structural inspection',tip:'Don\'t lose a single barricade section.'}
 };
 // What the salesman sells. Prices are per wave unless they are flat.
 const deals={
-  glue:{kind:'fair',name:'Industrial Adhesive',rate:30,text:'Every standing sandbag section gets 35% of its health back.'},
+  glue:{kind:'fair',name:'Industrial Adhesive',rate:30,text:'Every standing barricade section gets 35% of its health back.'},
   rounds:{kind:'fair',name:'Questionably Fresh Ammunition',rate:25,text:'Reloads are 20% faster for the next two waves.'},
   time:{kind:'fair',name:'Borrowed Time',rate:45,text:'Zombies walk 15% slower next wave. Bosses only 5%.'},
   temp:{kind:'fair',name:'Temporary Employment',rate:35,text:'A very small builder patches your weakest section for the first 30 seconds of the next wave.'},
@@ -352,7 +357,7 @@ class Run {
     this.player={x:0,y:0,step:0,walk:0};this.aim={x:0,y:0};this.size(1440,840);
   }
   // Everything thrown, placed or parked. None of it outlives the wave.
-  clearField(){this.sentryHeat=0;this.sentryCool=0;this.sentryAim=0;this.ducks=[];this.crate=null;this.dropped=false;this.condemned=false;this.scuffed=false;this.workFor=0;this.workTick=0;this.marks=[];this.planks=[];this.daze=0;this.safeAt=0;this.brickAt=0;this.digAt=0;this.edge=0;this.trod=0;this.laneAt=-1;this.laneFor=0;this.laneMost=0;this.razed=false;this.peels=[];this.coins=[];this.stub=null;this.stubUsed=false;this.heat=0;this.bombs=[];this.fires=[];this.mines=[];this.turrets=[];this.cars=[];this.bear=null;this.bearAt=0;this.lonely=0;this.useCool=0;this.mending=-1;this.mendTime=0;this.sight=[]}
+  clearField(){this.nuked=false;this.lostCash=0;this.sentryHeat=0;this.sentryCool=0;this.sentryAim=0;this.ducks=[];this.crate=null;this.dropped=false;this.condemned=false;this.scuffed=false;this.workFor=0;this.workTick=0;this.marks=[];this.planks=[];this.daze=0;this.safeAt=0;this.brickAt=0;this.digAt=0;this.edge=0;this.trod=0;this.laneAt=-1;this.laneFor=0;this.laneMost=0;this.razed=false;this.peels=[];this.coins=[];this.stub=null;this.stubUsed=false;this.heat=0;this.bombs=[];this.fires=[];this.mines=[];this.turrets=[];this.cars=[];this.bear=null;this.bearAt=0;this.lonely=0;this.useCool=0;this.mending=-1;this.mendTime=0;this.sight=[]}
   // A daily run has its own dice and its own twist.
   setDaily(day,rules){this.daily=day;this.planned=null;this.fate=Math.abs([...day].reduce((a,c)=>Math.imul(a,31)+c.charCodeAt(0)|0,23));this.rules=rules||{};this.arsenal=this.arsenal.map(g=>this.configure(g.id,g.mods));this.gun=this.arsenal[this.gun.id];for(const g of this.arsenal)if(this.ammo[g.id]!==undefined)this.ammo[g.id]=g.mag;this.wall.fill(this.wallMax);this.total=this.count(this.wave)}
   get plan(){return this.planned||=makePlan(this.fate,w=>this.bossWave(w))}
@@ -577,6 +582,13 @@ class Run {
   get damage(){return this.wall.some(hp=>hp<this.wallMax)}
   pay(cost,what,key){this.cash-=cost;this.spent+=cost;this.waveSpent=(this.waveSpent||0)+cost;
     if(what==='repair'||what==='wall')this.fixed=1;if(what==='mod')this.fitted=1;this.emit('buy',{what,key,cost})}
+  // What the money stretches to: the sections in the worst state first
+  someRepairs(){
+    const out=[];out.cost=0;
+    for(const i of this.wall.map((h,i)=>i).filter(i=>this.wall[i]<this.wallMax).sort((a,b)=>this.wall[a]-this.wall[b]||a-b)){const n=this.repairCost(i);if(out.cost+n<=this.cash){out.push(i);out.cost+=n}}
+    return out
+  }
+  fixSome(){for(const i of this.someRepairs())this.repair(i)}
   get sentryReady(){return this.sentry>0||this.done>=sentryFrom}
   buySentry(){
     const list=sentryPrice[this.sentry],cost=list&&this.price(list);
@@ -995,7 +1007,7 @@ class Run {
     else if(key==='combo')this.boost(50);
     else if(key==='bits')out.bits=bossBits(this.done);
     else if(key==='bags'){this.tier++;this.wall.fill(this.wallMax)}
-    else if(key==='pack')out.kit={grenade:2,molotov:1,mine:1};
+    else if(key==='pack')out.kit={...packFor(this.done)[0]};
     else if(key==='mod'){
       const next=this.configure(this.gun.id,[...this.gun.mods,this.bestMod().key]);
       this.ammo[next.id]=next.mag;this.arsenal[next.id]=this.gun=next;this.sweep()
@@ -1014,7 +1026,8 @@ class Run {
     return best||[this.W*.7,this.foot(3)]
   }
   use(key,x,y){
-    if(this.mode!=='fight'||this.useCool>0)return false;
+    if(this.mode!=='fight'||this.useCool>0||key==='nuke'&&this.nuked)return false;
+    if(key==='nuke')this.nuked=true;
     const S=this.scale,power=hpScale(this.wave);
     if(x===undefined)[x,y]=this.crowdSpot();
     x=clamp(x,this.line+40,this.W-10);y=clamp(y,this.top,this.end);
@@ -1038,7 +1051,7 @@ class Run {
   // Runs once a tick, after the bullets.
   field(dt){
     const S=this.scale,power=hpScale(this.wave);
-    this.useCool=Math.max(0,this.useCool-dt);
+    this.useCool=Math.max(0,this.useCool-dt);this.alone=this.enemies.length===1&&!this.pending.length&&!this.enemies[0].k.boss?(this.alone||0)+dt:0;
     for(const k of Object.keys(this.active))if((this.active[k]-=dt)<=0){delete this.active[k];this.emit('faded',{key:k})}
     for(const b of this.bombs){
       b.t=Math.min(1,b.t+dt/b.time);
@@ -1069,7 +1082,7 @@ class Run {
     this.peels=this.peels.filter(p=>!p.gone);
     for(const o of this.coins){
       o.t=Math.min(1,o.t+dt*2.2);o.left-=dt;
-      if(o.t>=1&&Math.abs(o.x-this.player.x)<48*S&&Math.abs(o.y-this.player.y)<40*S){o.left=0;this.cash+=o.n;if(!o.mine){this.earnings+=o.n;this.waveMoney+=o.n;this.perkCash+=o.n}this.emit('coin',o)}
+      if(o.t>=1&&Math.abs(o.x-this.player.x)<48*S&&Math.abs(o.y-this.player.y)<40*S){o.left=0;this.cash+=o.n;if(o.mine)this.lostCash=Math.max(0,this.lostCash-o.n);else{this.earnings+=o.n;this.waveMoney+=o.n;this.perkCash+=o.n}this.emit('coin',o)}
     }
     this.coins=this.coins.filter(o=>o.left>0);
     // Spare Hands: a gun that stays put away long enough fills itself up.
@@ -1183,6 +1196,7 @@ class Run {
       // Start just beyond the right edge, including the outstretched hands.
       z.x=this.W+60*scale+3+Math.random()*14;
       for(const prev of this.enemies)if(prev.lane===z.lane)z.x=Math.max(z.x,prev.x+20*(scale+prev.k.size*this.scale));
+      if(z.shield)for(const prev of this.enemies)if(prev.shield>0&&Math.abs(prev.lane-z.lane)<2)z.x=Math.max(z.x,prev.x+(prev.lane===z.lane?150:70)*this.scale);
       this.enemies.push(z);if(z.k.boss)this.emit('boss',{z});
       this.queueTime=this.pending.length?this.pending[0].delay*(out>=3?2:out>=0?1.5:1):0;
     }
@@ -1263,7 +1277,7 @@ class Run {
   // A brick knocks some money out of your pocket. It is still yours if you go and get it.
   spill(){
     const lost=Math.min(Math.round(this.cash*.12),150*this.wave),S=this.scale,p=this.player;if(lost<9)return;
-    this.cash-=lost;
+    this.cash-=lost;this.lostCash+=lost;
     for(let i=0;i<3;i++){
       const a=-1.2+i*1.2+Math.random()*.5+(this.here>3?Math.PI/2+1.2:0),r=(120+Math.random()*70)*S;
       this.coins.push({x:clamp(p.x+Math.cos(a+1.6)*r*1.2,60*S,this.line-95*S),y:clamp(p.y+Math.sin(a+1.6)*r,this.foot(0),this.foot(6)),n:i<2?Math.floor(lost/3):lost-2*Math.floor(lost/3),mine:true,left:9,x0:p.x,y0:p.y-60*S,t:0})
@@ -3153,6 +3167,35 @@ function wallSample(w,h,small){
   const t=small?5:wallLook,s=small?.5:1.08,mid=small?[3]:[2,3,4];
   mid.forEach((i,n)=>local(small?w/2:w/2+(n-1)*82,small?h/2+3:h/2+4,small?.86:s,0,()=>{const F=!small&&n===2?.42:1;rect(-34,-36,72,86,'#33242b55',null,0,12);t?wallPiece(t,lookOf('bags'),i,F):bagStack(0,i,F,seeded(13+i*20))}))
 }
+// ---------- The Defences page ----------
+function wallTile(el,t,i,F,w=92,h=104){
+  const prev=c;c=setup(el,w,h,2);
+  local(w/2,h*.46,h/104*.98,0,()=>{
+    if(F<=0){const rnd=seeded(13+i*20);rect(-33,-37,66,85,'#0a162655',null,0,12);for(let j=0;j<10;j++)pebble((rnd()-.5)*54,8+(rnd()-.5)*62,.33+rnd()*.4,true);for(let j=0;j<4;j++)bag((rnd()-.5)*46,16+(rnd()-.5)*50,rnd()-.5,.36,j%3,true);line('M-13 -10L13 16M13 -10L-13 16','#ff5a45',7);return}
+    rect(-33,-37,66,85,'#0a162655',null,0,12);if(t)wallPiece(t,lookOf('bags'),i,F);else bagStack(0,i,F,seeded(13+i*20))
+  });c=prev
+}
+const wallHue=f=>f>.6?'#a8eb46':f>.27?'#ffbb38':'#ff5640';
+function defenceHTML(g){
+  const max=g.wallMax,next=tiers[g.tier+1]&&g.wallAt(g.tier+1),cost=next&&g.price(tierPrice[g.tier]),some=g.someRepairs(),short=g.damage&&g.fixAll>g.cash;
+  const tiles=g.wall.map((h,i)=>{const price=g.repairCost(i),full=h===max;
+    return '<button class="wallTile'+(full?' whole':'')+'" data-op="fix'+i+'" aria-label="Section '+(i+1)+', '+h+' of '+max+(full?', intact':', repair for '+CASH(price))+'"'+(full||price>g.cash?' disabled':'')+'><canvas data-wall="'+i+'"></canvas><i><b style="width:'+100*h/max+'%;background:'+wallHue(h/max)+'"></b></i><span>'+(full?h:CASH(price))+'</span></button>'}).join('');
+  return '<div class="defence split"><section class="wallSide"><h2>'+wallNames[g.tier][1]+' <em>Lv. '+(g.tier+1)+'</em></h2><p>'+(g.damage?'Pick a damaged section to fix it. The left one is the top of the field.':'All seven sections are intact.')+'</p><div class="wallRow">'+tiles+'</div>'+
+    '<div class="fixRow">'+(short?button(some.length?'Repair what I can · '+CASH(some.cost):'Not enough cash','some','act green',!some.length):button(g.damage?'Repair all · '+CASH(g.fixAll):'Nothing to repair','all','act green',!g.damage))+(g.damage&&next&&cost<=g.cash?'<small>Upgrading repairs everything for free.</small>':'')+'</div>'+
+    '<div class="nextWall">'+(next?'<canvas data-tier="'+g.tier+'"></canvas><span class="arrow">➜</span><canvas data-tier="'+(g.tier+1)+'"></canvas><div><h3>'+wallNames[g.tier+1][0]+'</h3><p>'+wallNames[g.tier+1][1]+' · <b>'+max+' → '+next+'</b> HP a section</p>'+button('Upgrade · '+CASH(cost),'upgrade','gold act',cost>g.cash)+'</div>':'<canvas data-tier="'+g.tier+'"></canvas><div><h3>'+wallNames[g.tier][0]+'</h3><p>Structural integrity guaranteed until structural failure.</p></div>')+'</div></section>'+
+    '<section class="sentrySide"><canvas id="sentryPic"></canvas>'+sentryHTML(g)+'</section></div>'
+}
+function paintDefences(){
+  for(const el of document.querySelectorAll('[data-wall]')){const i=+el.dataset.wall;wallTile(el,game.tier,i,game.wall[i]/game.wallMax)}
+  for(const el of document.querySelectorAll('[data-tier]'))wallTile(el,+el.dataset.tier,2,1);
+  paintSentry()
+}
+// It watches your cursor. Nobody asked it to.
+let sentryEye=0;
+document.addEventListener('pointermove',e=>{
+  const el=document.getElementById('sentryPic');if(!el||overlay!=='shop')return;
+  const r=el.getBoundingClientRect(),k=clamp((e.clientX-r.x-r.width/2)/320,-1,1);if(Math.abs(k-sentryEye)>.08){sentryEye=k;paintSentry()}
+});
 
 // ---------- sentry.js ----------
 // The Sentry. Supplied by Geoffrey, who submitted the lowest bid.
@@ -3191,16 +3234,18 @@ function sentryArt(g){
 }
 function sentryHTML(g){
   const n=g.sentry,list=sentryPrice[n],cost=list&&g.price(list);
+  const power=l=>{const [a,b,on,off]=sentryStats[l-1];return Math.round(a*b*on/(on+off))};
   const title='<h3>Sentry'+(n?' <em>Lv. '+n+'</em>':'')+'</h3>';
   if(!g.sentryReady)return title+'<p>Geoffrey Defence Systems opens after wave '+sentryFrom+'.</p>'+button('Opens after wave '+sentryFrom,'sentry','act',true);
-  return title+'<p>'+(list?sentryWords[n]:'It cannot get any bigger. We asked.')+'</p><div class="sentryRow">'+
+  return title+'<p>'+(list?sentryWords[n]:'It cannot get any bigger. We asked.')+'</p><div class="sentryPower">Damage per second <b>'+(n?power(n):0)+(list?' → '+power(n+1):'')+'</b></div><div class="sentryRow">'+
     (list?button((n?'Upgrade':'Buy')+' · '+CASH(cost),'sentry','gold act',cost>g.cash):'<b>Maximum strength</b>')+
     (n?button('Targets: '+sentryModes[g.sentryMode],'aimsentry','act '+(g.sentryMode===2?'red':'')):'')+'</div>'
 }
 function paintSentry(){
   const el=document.getElementById('sentryPic');if(!el)return;
-  const prev=c;c=setup(el,190,176,2);const n=Math.min(sentryPrice.length,(game.sentry||0)+1);
-  local(88,152,1.06,0,()=>sentryBody(game.sentry===sentryPrice.length?4:n,-.04,1.1,0,false));c=prev
+  const prev=c,n=game.sentry||0,ready=game.sentryReady;c=setup(el,300,210,2);
+  oval(150,192,84,13,'#0a1d32af','#81dfef',2);c.save();if(!n)c.globalAlpha=ready?.8:.35;
+  local(140,188,1.32,0,()=>sentryBody(n||1,-.04,1.1,0,false,sentryEye*2.4));c.restore();c=prev
 }
 
 // ---------- finishes.js ----------
@@ -3376,6 +3421,8 @@ function warnings(g){
     oval(m.x,m.y,(8+112*left)*S,(5+64*left)*S,null,pulse>.4?'#fff1c4':'#ffb45e',3.4*S)
   }
   for(const z of g.enemies){
+    if(z.hp>0&&z.x<g.line-20*S&&!(z.dig&&z.dig.s!=='in')){const k=.5+.5*Math.sin(g.time*11),s=z.k.size*S;oval(z.x,g.foot(z.lane),46*s,14*s,'#ff3d2c'+(k>.5?'66':'33'),'#ff5a45',3.6*S)}
+    if(z.dig?.s==='mound'){const y=g.foot(z.lane),k=(g.time*1.6)%1;oval(z.x,y,(34+k*46)*S,(11+k*15)*S,null,'#ff5a3c'+Math.round(255*(1-k)).toString(16).padStart(2,'0'),4.4*S)}
     if(z.build>0){
       const x=z.x-62*S,y=g.foot(z.lane),k=1-z.build/3;
       c.save();c.setLineDash([9*S,7*S]);rect(x-13*S,y-92*S,26*S,94*S,'#ffe08a22','#ffd257',3.4*S,3);c.restore();
@@ -4069,14 +4116,20 @@ function effects(dt){
     })
   }
 }
+// Only one left, and it is taking its time
+function lastOne(g){
+  if(!(g.alone>5)||g.mode!=='fight')return;const z=g.enemies[0];if(!z||z.dig&&z.dig.s!=='in')return;
+  const s=z.k.size*g.scale,x=clamp(z.x,40,g.W-40),y=g.foot(z.lane)-(z.crawl?70:132)*s+Math.sin(g.time*5)*5;
+  local(x,y,g.scale,0,()=>{path('M-13 -12H13L0 8Z','#ffd257',INK,3.4);label('LAST ONE',0,-26,17,'#ffd257',INK,5)})
+}
 function bossBar(g){
-  const list=g.enemies.filter(z=>z.k.boss&&z.hp>0);
+  // Up in the sky and behind everyone, so it can never cover a head. Two bosses share the row.
+  const list=g.enemies.filter(z=>z.k.boss&&z.hp>0),n=list.length;
   list.forEach((z,i)=>{
-    const w=Math.min(520,g.W*.36),x=g.W/2-w/2,y=g.top+16+i*46;
+    const w=Math.min(n>1?270:480,g.W*(n>1?.25:.36)),x=g.W/2+(i-(n-1)/2)*(w+26)-w/2,y=g.top-34,plated=z.armour>0;
     rect(x-5,y-5,w+10,26,INK,null,0,9);rect(x,y,w,16,'#4a1f2c',null,0,5);
-    rect(x,y,Math.max(0,w*z.hp/z.hpMax),16,'#ff5545',null,0,5);rect(x+3,y+2,Math.max(0,w*z.hp/z.hpMax-6),4,'#ffa08c',null,0,2);
-    if(z.armour>0)rect(x,y,w*z.armour/z.armourMax,16,'#a9c3dc',null,0,5);
-    label(z.k.name.toUpperCase(),g.W/2,y+8,25,'#fff7da',INK,6)
+    const left=plated?z.armour/z.armourMax:z.hp/z.hpMax;rect(x,y,Math.max(0,w*left),16,plated?'#a9c3dc':'#ff5545',null,0,5);rect(x+3,y+2,Math.max(0,w*left-6),4,plated?'#dcebf8':'#ffa08c',null,0,2);
+    label(z.k.name.toUpperCase()+(z.armourMax?plated?' · ARMOUR':' · HEALTH':''),x+w/2,y+8,n>1?19:23,'#fff7da',INK,6)
   })
 }
 function drawScene(g,dt){
@@ -4099,7 +4152,7 @@ function drawScene(g,dt){
       rect(0,y-g.row*.86,12,g.row,'#ff433dc3');glow(0,y-g.row*.42,130,'#fa482d99');
     }
   }
-  litter(g);
+  bossBar(g);litter(g);
   wallDust(g);sentryArt(g);for(const t of g.turrets)turretArt(g,t);
   if(g.mode==='fight'||g.mode==='ready')aimGuide(g);
   for(let z of actors){
@@ -4135,7 +4188,7 @@ function drawScene(g,dt){
   }
   eventAbove(g,dt);lessonArt(g);flyingKit(g);effects(dt);
   c.drawImage(foreground,0,H-205,W,205);
-  sceneTint(g);skyEffects(g,dt);bossBar(g);
+  sceneTint(g);skyEffects(g,dt);lastOne(g);
   c.restore();
   if(!overlay&&(g.mode==='ready'||g.mode==='fight')&&(!touch||g.mode==='ready'||rightPointer!==null)&&!overButton){
     let {x,y}=g.aim;
@@ -4232,13 +4285,13 @@ const challengeList=[
   ['Survival','waves','Night Shift','Survive # waves','waves',[25,75,200,500,1000]],
   ['Survival','deep','Deep into the Night','Clear wave # in one run','max.wave',[8,12,18,25,35]],
   ['Survival','games','Regular','Finish # runs','games',[5,20,50,120,250]],
-  ['Survival','perfect','Not a Scratch','Clear # waves without the sandbags being touched','perfect',[10,40,120,300,700]],
+  ['Survival','perfect','Not a Scratch','Clear # waves without the barricade being touched','perfect',[10,40,120,300,700]],
   ['Survival','boss','Head of State','Kill # bosses','bosses',[2,8,25,60,150]],
-  ['Survival','inside','Behind the Line','Kill # zombies that got past the sandbags','inside',[25,100,300,800,2000]],
+  ['Survival','inside','Behind the Line','Kill # zombies that got past the barricade','inside',[25,100,300,800,2000]],
   ['Survival','metres','Steps Before Bed','Travel # metres','metres',[500,2500,10000,30000,80000]],
   ['Money','earn','Blood Money','Earn $#','cash',[10000,50000,250000,1000000,4000000]],
   ['Money','spend','Retail Therapy','Spend $#','spent',[8000,40000,200000,800000,3000000]],
-  ['Money','fix','Handyman','Repair the sandbags # times','buy.repair',[20,80,250,700,1500]],
+  ['Money','fix','Handyman','Repair the barricade # times','buy.repair',[20,80,250,700,1500]],
   ['Money','fit','Gunsmith','Fit # weapon upgrades','mods',[10,40,120,300,700]],
   ...[0,1,6,2,7,8,3,9,5,10,4,15,16,17].map((type,i)=>['Zombies','z'+type,
     ['Dead Man Walking','Speed Limit','Pest Control','You\'re Fired','Say It, Don\'t Spray It','Pop Goes the Zombie','Heavy Lifting','Riot Act','Tank Buster','Quiet, Please','At Ease','Not in My Back Yard','Under Construction','Hole in One'][i],
@@ -4250,11 +4303,11 @@ const challengeList=[
   ['Skill','unbroken','Unbroken','Reach a combo of #','max.combo',[40,55,75,100,130]],
   ['Skill','marksman','Marksman','Land # headshots in a row without a miss or a body shot','max.streak',[30,60,100,175,300]],
   ['Skill','deadeye','Dead Eye','Clear # waves from wave 5 on without missing a shot','deadeye',[2,8,25,60,150]],
-  ['Skill','sheet','Clean Sheet','Clear # waves from wave 10 on with the sandbags untouched','cleanlate',[2,10,30,80,200]],
+  ['Skill','sheet','Clean Sheet','Clear # waves from wave 10 on with the barricade untouched','cleanlate',[2,10,30,80,200]],
   ['Skill','sidearm','Sidearm Only','Clear wave # firing nothing but the Pistol','max.pistolwave',[7,9,11,13,15]],
   ['Skill','factory','Factory Fresh','Clear wave # without buying a weapon upgrade','max.stockwave',[8,10,12,14,17]],
   ['Skill','budget','Tight Budget','Clear wave # without spending any cash','max.thriftwave',[5,6,7,8,9]],
-  ['Skill','bouncer','Bouncer','Kill # bosses before they touch the sandbags','bounced',[5,20,50,120,250]],
+  ['Skill','bouncer','Bouncer','Kill # bosses before they touch the barricade','bounced',[5,20,50,120,250]],
   ['Skill','hands','Quick Hands','Shoot # zombies dead inside five seconds','max.rush',[10,13,16,20,25]],
   ['Skill','skewer','Skewer','Kill # zombies with one sniper round','max.skewer',[2,3,4,5,6]],
   ['Skill','onelife','One Life','Clear wave # without using a continue','max.purewave',[12,15,18,22,28]],
@@ -4275,7 +4328,7 @@ const feats=[
   ['spitback','Not Today','Shoot a Spitter\'s acid out of the air',3],
   ['perfectaim','Nothing Wasted','Clear wave 5 or later without missing a single shot',8],
   ['allheads','Headcase','Clear wave 5 or later with nothing but headshot kills',8],
-  ['untouched','Good Fences','Clear wave 12 or later without the sandbags being touched',10],
+  ['untouched','Good Fences','Clear wave 12 or later without the barricade being touched',10],
   ['pistol','Old School','Clear wave 10 having only ever fired pistols',14],
   ['saver','Tight Wallet','Clear wave 6 without spending a penny',8],
   ['ruins','Who Needs Walls?','Clear a wave with five or more sections breached',6],
@@ -4293,14 +4346,14 @@ const feats=[
   ['comeback','Back from the Dead','Pay to continue, then clear that wave',8],
   // Elite
   ['combo500','Unstoppable','Reach a combo of 150',40],
-  ['curtain','Iron Curtain','Clear wave 10 with the sandbags untouched all run',25],
+  ['curtain','Iron Curtain','Clear wave 10 with the barricade untouched all run',25],
   ['surgeon','Surgeon','Clear wave 10 with every kill of the run a headshot',35],
   ['spotless','Spotless','Clear wave 8 without a single miss all run',35],
   ['duel','Pistols at Midnight','Kill Ironskull having only ever fired the Pistol',45],
-  ['commando','Commando','Clear wave 12 without repairing or upgrading the sandbags',20],
-  ['traffic','Traffic Control','Clear a stampede with the sandbags untouched',15],
+  ['commando','Commando','Clear wave 12 without repairing or upgrading the barricade',20],
+  ['traffic','Traffic Control','Clear a stampede with the barricade untouched',15],
   ['dawn','Dawn Breaks','Clear wave 30',50],
-  ['party','House Party','Kill 15 zombies behind the sandbags in one wave and still clear it',15],
+  ['party','House Party','Kill 15 zombies behind the barricade in one wave and still clear it',15],
   ['onemag','No Time to Reload','Clear wave 5 or later without reloading',15],
   ['showoff','Show-off','Finish a boss with a 360 no scope headshot',35],
   ['swap','Swap Meet','Get headshot kills with four different guns inside six seconds',20],
@@ -4312,7 +4365,7 @@ const feats=[
   ['pond','Lovely Weather for Ducks','Kill 150 zombies in one run in the Duck hat and wellies',20],
   // Secrets: only the clue shows until they are done. Each one puts a weapon in the shop.
   ['bears','Teddy Bears\' Picnic','Shoot all three hidden teddy bears in one run. They peek out from wave 4, wave 9 and wave 14.',30,'Three old friends are out there in the dark. They only come out to watch.'],
-  ['lastone','Save One for Later','From wave 10, let the last crippled zombie chew your sandbags for a full minute without getting through',30,'The old hands never killed the last one straight away. They fed it.'],
+  ['lastone','Save One for Later','From wave 10, let the last crippled zombie chew your barricade for a full minute without getting through',30,'The old hands never killed the last one straight away. They fed it.'],
   ['maxed','Everything Must Go','Own all fifteen regular guns with all six upgrades on every one, in a single run',75,'Every gun in the shop. Every last upgrade. One night.'],
   ['charged','Something in the Ground','Reach a 115 combo and let whatever is down there have a go at your gun',30,'A very old number, one head at a time.'],
   ['storm','Lightning Does Strike Twice','Have three charged guns in one run',50,'They say it never happens in the same place.'],
@@ -4351,7 +4404,7 @@ const feats=[
   ['whack','Whack-a-Mole','Kill a Burrower while he is still under his mound',10],
   // Disguises
   ['snack','Snack Attack','Spend $50,000 in one run',20,'Shops remember a good customer. Be a very, very good customer.'],
-  ['sack','One of the Bags','Repair 10,000 sandbag health by hand',20,'Look after the bags with your own two hands, and one day they will think of you as family.'],
+  ['sack','One of the Bags','Repair 10,000 barricade health by hand',20,'Look after the bags with your own two hands, and one day they will think of you as family.'],
   ['trench','Nothing to See Here','Clear 25 waves as Full Duck with Geoffrey by your side',25,'Look like them. Walk with one of them. After twenty-five nights, they let you in on something.'],
   ['bounds','Out of Bounds','Walk at the left edge of the field for eight seconds',10,'There is nothing past the left edge. Keep walking at it anyway.'],
   ['proto','Work in Progress','Clear 20 waves in the Unfinished Level',20,'Stay somewhere that is not ready yet, until you are not ready either.'],
@@ -4371,7 +4424,7 @@ const bonusCap=25;
 const bonuses=[
   ['head','Headshot damage',1],['dmg','Gun damage',.5],['rate','Fire rate',.5],['mag','Magazine size',1],
   ['reload','Reload speed',1],['spread','Tighter aim',1],['bloom','Recoil recovery',1],['cash','Cash per kill',1],
-  ['wall','Sandbag health',1],['repair','Cheaper repairs',1],['move','Move speed',.5],['boss','Boss damage',1]
+  ['wall','Barricade health',1],['repair','Cheaper repairs',1],['move','Move speed',.5],['boss','Boss damage',1]
 ].map(([key,name,step])=>({key,name,step}));
 // Each token costs a little more Cred than the one before it.
 const tokenCost=n=>10+Math.floor(n*.5);
@@ -5473,7 +5526,7 @@ function overHTML(g){
     '<div class="row">'+button('Collect '+bits(payout(g).total),'bank','green')+'</div><p class="fine">Continues cost '+bits(cost)+'. You have '+bits(career.bits)+'.</p>';
   return splash+'<h1 id="panelTitle">Line overrun!</h1><p>A zombie got through on wave '+g.wave+'.</p>'+
     stats([['Cleared',g.done],['Kills',g.kills],['Best combo','×'+g.best],['Score',fmt(g.score)]])+
-    '<section class="carryOn"><h3>Not finished yet?</h3><p>Restart wave '+g.wave+' with the sandbags repaired. Your cash, guns and upgrades stay. Your combo resets.</p>'+
+    '<section class="carryOn"><h3>Not finished yet?</h3><p>Restart wave '+g.wave+' with the barricade repaired. Your cash, guns and upgrades stay. Your combo resets.</p>'+
     button((short>0?'Continue costs ':'Continue ')+bits(cost),'carry','pink',short>0)+
     '<div class="fine">You have '+bits(career.bits)+(short>0?' · '+fmt(short)+' short':'')+' · The next continue this run costs '+fmt(cost*2)+'</div></section>'+
     '<div class="row">'+button('End run &amp; bank '+bits(payout(g).total),'bank','green')+'</div>'
@@ -5600,7 +5653,7 @@ function perkHTML(){
 // What new runs begin with. The gun is a choice, the rest is simply yours once you reach the rank.
 function headStart(){
   const have=startGuns(career),{gun,cash,tier}=startWith(career);
-  const extra=[cash?CASH(cash):'',tier?'level '+(tier+1)+' sandbags':''].filter(Boolean).join(' and ');
+  const extra=[cash?CASH(cash):'',tier?'level '+(tier+1)+' barricade':''].filter(Boolean).join(' and ');
   return '<div class="headStart"><div><h3>Start runs with</h3><span>'+(extra?'Plus '+extra:'Earned by rank')+'</span></div>'+[0,...rankRewards.filter(r=>r.gun).map(r=>r.gun)].map(id=>
     button(have.includes(id)?guns[id].name:'<small>Rank '+rankRewards.find(r=>r.gun===id).rank+'</small>'+guns[id].name,'begin-'+id,gun===id?'gold':'',!have.includes(id))).join('')+'</div>'
 }
@@ -5782,10 +5835,13 @@ function pickKit(step){
   fx(900,1100,.05,.08);renderKit()
 }
 // Aimed at the crosshair with a mouse. A tap has no crosshair, so it goes for the thick of the crowd.
+let kitNext=null;const kitGone={};
 function useKit(k,atCrosshair=false){
   if(practice||lessonOn())return;
   if(overlay||game.mode!=='fight'||!kitCount(k))return;
-  if(atCrosshair&&kitItem(k).aimed?game.use(k,game.aim.x,game.aim.y):game.use(k)){changeKit(k,-1);renderKit()}
+  if(k==='nuke'&&game.nuked){pop(game.player.x+60*game.scale,game.player.y-120*game.scale,'One nuke per wave','#ffd257',26,1.4);fx(220,150,.1,.16,'square');return}
+  if(game.useCool>0){kitNext={k,atCrosshair,wave:game.wave};return}
+  if(atCrosshair&&kitItem(k).aimed?game.use(k,game.aim.x,game.aim.y):game.use(k)){changeKit(k,-1);if(!kitCount(k))kitGone[k]=performance.now();renderKit()}
 }
 const kitSVG={
   grenade:'<path fill="#6f8f3f" d="M14 26Q14 14 26 14Q40 14 40 30Q40 46 27 46Q14 46 14 26Z"/><path fill="#a9c95f" stroke="none" d="M18 26Q18 18 25 17L22 30Z"/><path d="M27 14V46M14 30H40M17 21H37M17 39H37" stroke-width="2"/><path fill="#98acc3" d="M20 6H33V15H20Z"/><path fill="none" d="M33 9Q46 10 44 26"/><circle cx="14" cy="9" r="5" fill="none"/>',
@@ -5810,11 +5866,13 @@ const kitSVG={
 };
 const kitIcon=(k,cls='')=>'<svg class="'+cls+'" aria-hidden="true" viewBox="-3 -3 58 58" stroke="#0b1424" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" fill="none">'+kitSVG[k]+'</svg>';
 function renderKit(){
-  const list=game.mode==='fight'?ownedKit():[];
-  if(list.length&&!list.some(i=>i.key===kitPick))kitPick=list[0].key;
-  const now=list.map(i=>i.key+kitCount(i.key)).join()+'|'+kitPick+'|'+touch;
+  if(kitNext&&!(game.useCool>0)){const n=kitNext;kitNext=null;if(n.wave===game.wave)useKit(n.k,n.atCrosshair)}
+  const recent=i=>performance.now()-(kitGone[i.key]||-1e9)<1100,list=game.mode==='fight'?kitList.filter(i=>kitCount(i.key)||recent(i)):[],ready=list.filter(i=>kitCount(i.key));
+  if(ready.length&&!ready.some(i=>i.key===kitPick))kitPick=ready[0].key;
+  const now=list.map(i=>i.key+kitCount(i.key)).join()+'|'+kitPick+'|'+touch+'|'+game.nuked+(kitNext?.k||'');
+  $('kit').classList.toggle('cooling',game.useCool>0);
   if(now===kitShown)return;kitShown=now;
-  $('kit').innerHTML=list.map(i=>'<button class="kitSlot'+(i.key===kitPick&&!touch?' picked':'')+'" data-kit="'+i.key+'" title="'+i.name+'" aria-label="Use '+i.name+', '+kitCount(i.key)+' left">'+kitIcon(i.key)+'<b>'+kitCount(i.key)+'</b></button>').join('')+
+  $('kit').innerHTML=list.map(i=>'<button class="kitSlot'+(i.key===kitPick&&!touch?' picked':'')+(kitNext?.k===i.key?' next':'')+(!kitCount(i.key)||i.key==='nuke'&&game.nuked?' spent':'')+'" data-kit="'+i.key+'" title="'+i.name+'" aria-label="Use '+i.name+', '+kitCount(i.key)+' left">'+kitIcon(i.key)+'<b>'+kitCount(i.key)+'</b></button>').join('')+
     (list.length&&!touch?'<span class="kitKeys"><kbd>E</kbd> Use'+(list.length>1?' <kbd>Q</kbd> Next':'')+'</span>':'');
   stackLeft()
 }
@@ -5837,7 +5895,7 @@ document.addEventListener('click',e=>{
 function kitShopHTML(){
   return '<div class="kitNote">Power-ups are yours to keep. Use them now, or save them for another run.</div><div class="kitGrid">'+kitList.map(i=>{
     const n=kitCount(i.key),full=n>=i.most,cost=game.price(kitCost(i,n));
-    return '<div class="kitCard'+(n?' has':'')+'">'+kitIcon(i.key)+'<h3>'+i.name+'</h3><p>'+i.text+'</p><footer><span>'+n+' / '+i.most+'</span>'+button(full?'Full':CASH(cost),'kit-'+i.key,'act gold',full||game.cash<cost)+'</footer></div>'
+    return '<div class="kitCard'+(n?' has':'')+'">'+kitIcon(i.key)+'<h3>'+i.name+'</h3><p>'+i.text+(i.key==='nuke'&&game.nuked&&game.mode==='fight'?' <b>Already used this wave.</b>':'')+'</p><footer><span>'+n+' / '+i.most+'</span>'+button(full?'Full':CASH(cost),'kit-'+i.key,'act gold',full||game.cash<cost)+'</footer></div>'
   }).join('')+'</div>'
 }
 // ---------- Boss rewards ----------
@@ -6101,7 +6159,7 @@ function statsHTML(){
   if(statTab==='buys'){
     const label=k=>{
       const [,a,b,c]=k.split('.');
-      if(a==='kit')return 'Power-ups';if(a==='repair')return 'Sandbag repairs';if(a==='wall')return 'Sandbag upgrades';if(a==='deal')return 'From the salesman';
+      if(a==='kit')return 'Power-ups';if(a==='repair')return 'Barricade repairs';if(a==='wall')return 'Barricade upgrades';if(a==='deal')return 'From the salesman';
       if(a==='mod')return ({...Object.fromEntries([...sharedMods,...specials].map(m=>[m[0],m[1]]))})[b]||b;
       if(a==='locker'){const piece=catalog[b]?.find(i=>i.key===c);return (piece?pieceName(b,piece):c)+' ('+(b==='dye'?'Colours':b==='perk'?'Perk':b==='paint'?'Gun skin':kinds2[b]?.[0]||'Outfit')+')';}
       return gunNames[+a.slice(3)]||a
@@ -6145,7 +6203,7 @@ function recordsHTML(){
 
 // ---------- menu.js ----------
 // The main menu, the settings screen and the living title picture behind them.
-const version='0.17.0';
+const version='0.17.1';
 let askReset=false;
 function menuHTML(){
   const g=game,live=g.mode!=='ready'||g.done||g.continues,free=freeTokens(),rank=rankFor(career.lifetime);
@@ -6912,15 +6970,12 @@ function upgradeHTML(gun){
 }
 function shopHTML(){
   let g=game;
-  const top='<div class="notes"><h1 id="panelTitle">Shop</h1><div class="tabs">'+button('Weapons','guns',tab==='guns'?'gold':'')+button('Upgrades','mods',tab==='mods'?'gold':'')+button('Barricade','wall',tab==='wall'?'gold':'')+button('Power-ups','kit',tab==='kit'?'gold':'')+'</div><div class="cashDisplay">'+icon('notes')+CASH(g.cash)+'</div></div>'+closeButton;
+  const top='<div class="notes"><h1 id="panelTitle">Shop</h1><div class="tabs">'+button('Weapons','guns',tab==='guns'?'gold':'')+button('Upgrades','mods',tab==='mods'?'gold':'')+button('Defences','wall',tab==='wall'?'gold':'')+button('Power-ups','kit',tab==='kit'?'gold':'')+'</div><div class="cashDisplay">'+icon('notes')+CASH(g.cash)+'</div></div>'+closeButton;
   if(tab==='mods')return top+upgradeHTML(g.gun);
   if(tab==='kit')return top+kitShopHTML();
   if(tab==='guns')return top+'<div class="inventory'+(secretShelf?' secrets':'')+'">'+(secretShelf?secretGuns:regularGuns).map(gunCard).join('')+(secretShelf?'</div>':'<button class="card door" data-op="shelf"><span class="unknown">?</span><b>Secret weapons</b><small>'+secretGuns.filter(i=>gunReady(g.arsenal[i])).length+' of '+secretGuns.length+' found</small></button></div>')+
     (secretShelf?'<div class="shelf"><span>Do the secret feat once and that weapon is in the shop for good.</span>'+button('Back to the weapons','shelf')+'</div>':'');
-  const max=g.wallMax,next=tiers[g.tier+1]&&g.wallAt(g.tier+1),cost=g.price(tierPrice[g.tier]);
-  return top+'<div class="defence"><h2>'+wallNames[g.tier][1]+' <em>Lv. '+(g.tier+1)+'</em></h2><p>Section 1 is at the top. Zombies that got through before a repair keep moving.</p><div class="wallgrid">'+g.wall.map((h,i)=>
-    '<div class="lane">Section '+(i+1)+'<div class="track"><i style="width:'+100*h/max+'%"></i></div>'+(h?h+' / '+max:'Breach')+button(h===max?'Intact':'Fix '+CASH(g.repairCost(i)),'fix'+i,'act gold',h===max||g.repairCost(i)>g.cash)+'</div>'
-  ).join('')+'</div>'+button('Repair all · '+CASH(g.fixAll),'all','act green',!g.damage||g.fixAll>g.cash)+'<hr class="divider"><div class="works"><div>'+(next?'<h3>'+wallNames[g.tier+1][0]+'</h3><p>Rebuild all seven sections in '+wallNames[g.tier+1][1].toLowerCase()+': '+max+' to '+next+' HP each, fully repaired.</p>'+button('Upgrade · '+CASH(cost),'upgrade','gold act',cost>g.cash):'<h3>'+wallNames[g.tier][0]+'</h3><p>Structural integrity guaranteed until structural failure.</p>')+'</div><div class="sentryBox"><canvas id="sentryPic"></canvas><div>'+sentryHTML(g)+'</div></div></div></div>'
+  return top+defenceHTML(g)
 }
 function renderPanel(){
   const g=game;
@@ -6935,7 +6990,7 @@ function renderPanel(){
       '<p><b>Left thumb moves.</b> Touch anywhere on the left half and slide. <b>Right thumb shoots.</b> Tap, hold or drag over your targets. Tap your weapon to reload, or a power-up to use it.</p>':
       '<div class="keys"><span><kbd>Arrows / WASD</kbd>Move</span><span><kbd>Mouse</kbd>Aim &amp; fire</span><span><kbd>R</kbd>Reload</span><span><kbd>B</kbd>Shop</span><span><kbd>Wheel / 1–9</kbd>Switch gun</span><span><kbd>F</kbd>Repair</span><span><kbd>E</kbd>Use power-up</span><span><kbd>Q</kbd>Next power-up</span><span><kbd>Esc</kbd>Pause</span></div>')+'</div><div class="row">'+(game.mode==='fight'?'':button('Ask Geoffrey','lesson','gold'))+button('Got it','close','green')+'</div>';
   if(overlay==='restart')html=splash+'<h1 id="panelTitle">End this run?</h1><p>Collect '+bits(payout(g).total)+' Brain Bits now. Your cash, weapons and barricade will reset. All Customisation purchases stay.</p><div class="row">'+button('Cancel','close')+button('End &amp; bank','bank','pink')+'</div>';
-  if(overlay==='clear')html=splash+'<h1 id="panelTitle">Wave '+g.wave+' <em>cleared!</em></h1>'+stats([['Kills',g.waveKills],['Earned',CASH(g.waveMoney)],['Combo','×'+g.combo],['Score',fmt(g.score)]])+'<p>'+(g.damage?g.wall.filter(n=>n<g.wallMax).length+' of 7 sections damaged.':'All seven sections are intact.')+(g.bounty?' <span class="bounty">Boss bounty: <b>+'+CASH(g.bounty)+'</b></span>':'')+(g.bonus?(g.wave<5?' Early wave bonus':' Wave pay')+': <b>+'+CASH(g.bonus)+'</b>.':'')+(g.wave===sentryFrom&&!g.sentry?' The <b>Sentry</b> is now in the shop, under Barricade.':'')+(g.interest?' Your piggy bank added <b>'+CASH(g.interest)+'</b>.':'')+' You have <b>'+CASH(g.cash)+'</b>.</p>'+reportLine()+aheadLine()+lessonOutro()+'<div class="row">'+button('$ Shop','shop','gold')+button('Main menu','home')+button('Start wave '+(g.wave+1),'start','green')+'</div><button class="padOption bank" data-op="restart">End run &amp; bank '+bits(payout(g).total)+'</button>';
+  if(overlay==='clear')html=splash+'<h1 id="panelTitle">Wave '+g.wave+' <em>cleared!</em></h1>'+stats([['Kills',g.waveKills],['Earned',CASH(g.waveMoney)],['Combo','×'+g.combo],['Score',fmt(g.score)]])+'<p>'+(g.damage?g.wall.filter(n=>n<g.wallMax).length+' of 7 sections damaged.':'All seven sections are intact.')+(g.bounty?' <span class="bounty">Boss bounty: <b>+'+CASH(g.bounty)+'</b></span>':'')+(g.bonus?(g.wave<5?' Early wave bonus':' Wave pay')+': <b>+'+CASH(g.bonus)+'</b>.':'')+(g.wave===sentryFrom&&!g.sentry?' The <b>Sentry</b> is now in the shop, under Defences.':'')+(g.interest?' Your piggy bank added <b>'+CASH(g.interest)+'</b>.':'')+(g.lostCash?' <span class="lost">Bricks knocked <b>'+CASH(g.lostCash)+'</b> out of you. Net gain: <b>'+(g.waveMoney<g.lostCash?'−':'+')+CASH(Math.abs(g.waveMoney-g.lostCash))+'</b>.</span>':'')+' You have <b>'+CASH(g.cash)+'</b>.</p>'+reportLine()+aheadLine()+lessonOutro()+'<div class="row">'+button('$ Shop','shop','gold')+button('Main menu','home')+button('Start wave '+(g.wave+1),'start','green')+'</div><button class="padOption bank" data-op="restart">End run &amp; bank '+bits(payout(g).total)+'</button>';
   if(overlay==='over')html=overHTML(g);
   if(overlay==='summary')html=summaryHTML(g);
   if(overlay==='records')html=recordsHTML();
@@ -6947,7 +7002,7 @@ function renderPanel(){
   if(overlay==='locker')paintPreviews();
   if(overlay==='stall'){paintDeals();drawStall()}
   if(overlay==='clear')drawGoodbye();
-  paintSentry();for(const canvas of panel.querySelectorAll('canvas[data-gun]'))gunArt(canvas,g.arsenal[+canvas.dataset.gun]);
+  paintDefences();for(const canvas of panel.querySelectorAll('canvas[data-gun]'))gunArt(canvas,g.arsenal[+canvas.dataset.gun]);
 }
 function release(){fireHeld=queued=mendHeld=false;rightPointer=null;liftStick()}
 // A panel that opens by itself can land under a finger that is still shooting. Ignore clicks for
@@ -7044,6 +7099,7 @@ panel.addEventListener('click',e=>{
   else if(op.startsWith('kit-'))buyKit(op.slice(4));
   else if(op.startsWith('mod-'))game.install(op.slice(4));
   else if(op==='all')game.restore();
+  else if(op==='some')game.fixSome();
   else if(op==='upgrade')game.upgrade();
   else if(op==='sentry')game.buySentry();
   else if(op==='aimsentry'){game.sentryMode=(game.sentryMode+1)%sentryModes.length;saveRun()}
