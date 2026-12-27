@@ -1018,6 +1018,8 @@ button:active:not(:disabled){transform:translateY(3rem)}
 .orange{background:linear-gradient(#ffc48a,#ff8f3f 84%);box-shadow:inset 0 4rem #ffe2c2,inset 0 -6rem 0 #cf5f1c,0 4rem var(--ink),0 7rem #09122155;color:#3a1707}
 .idCard button small{display:flex;justify-content:space-between;font-size:17.5rem}.idCard button small u{text-decoration:none}.idCard button small u+u{color:#ffd98a}
 .touch .shop.guns .card:not(.door,.mystery) canvas{width:158rem;height:66rem;min-width:0}
+#panel:not(.menu){overflow-y:auto;overflow-x:hidden;scrollbar-width:none;overscroll-behavior:contain}.touch #panel:not(.menu){touch-action:pan-y}
+.coSeats{margin-top:122rem}
 
 /* Sits behind the game, so it is only ever seen if the game has not started */
 #loading{position:fixed;inset:0;display:grid;place-content:center;justify-items:center;gap:12px;padding:24px;font:700 18px/1.4 sans-serif;text-align:center;color:#c7d6eb}

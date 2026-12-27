@@ -6755,7 +6755,7 @@ function recordsHTML(){
 
 // ---------- menu.js ----------
 // The main menu, the settings screen and the living title picture behind them.
-const version='0.20.0';
+const version='0.20.1';
 let askReset=false;
 // The sign over the door. Drawn, not typed: two words the same width, a bite, some slime and a guest.
 const wordmark=(()=>{
@@ -8178,7 +8178,7 @@ function coopHTML(){
   if(s.view==='guestmenu')return splash+top+'Still running</h1><p>Only the host can pause. Your teammate is on their own out there.</p><div class="row">'+button('Back to the fight','co-back','green')+'</div>'+bug+leave;
   const g=s.g,mine=s.ready[s.seat],first=!g.done&&s.view!=='over',cash=s.guest?s.money?.[1]:g.waveMoney;
   const ended=s.view==='over'||s.view==='done',twins=s.who[0]&&s.who[1]&&sameLook(s.who[0].outfit,s.who[1].outfit);
-  return (ended?'':splash)+top+(s.view==='over'?'Line overrun!':s.view==='done'?'Run over':first?'Room <em>'+s.code+'</em>':'Wave '+g.done+' <em>cleared!</em>')+'</h1><p>'+(s.view==='over'?'They got through on wave '+g.wave+'. Have another go?':s.view==='done'?'You cleared '+g.done+(g.done===1?' wave':' waves')+' together'+(g.continues>1?', with '+(g.continues-1)+(g.continues===2?' retry':' retries'):'')+'.'+(s.paid?' <b>+'+fmt(s.paid)+' Bits</b>':''):first?'You are both in. Perks you bought still count here. Cred and outfit bonuses do not.':'You earned '+CASH(cash||0)+' this wave.'+(g.bossWave(g.done+1)?' Next: a boss.':''))+'</p>'+(ended?scoresHTML(s.guest?s.board:s.last,[s.name(0),s.name(1)],s.seat):'<canvas id="lineUp"></canvas>')+(twins?'<p class="twins">You two look identical. One of you should change.</p>':'')+(ended?'<p class="coReady">'+[0,1].map(i=>'<span style="color:'+coTones[i]+'">'+(s.here[i]?s.name(i)+(s.ready[i]?' is ready':' is not ready'):'Nobody here')+'</span>').join('')+'</p>':coPlayers(s))+
+  return (ended?'':splash)+top+(s.view==='over'?'Line overrun!':s.view==='done'?'Run over':first?'Room <em>'+s.code+'</em>':'Wave '+g.done+' <em>cleared!</em>')+'</h1><p>'+(s.view==='over'?'They got through on wave '+g.wave+'. Have another go?':s.view==='done'?'You cleared '+g.done+(g.done===1?' wave':' waves')+' together'+(g.continues>1?', with '+(g.continues-1)+(g.continues===2?' retry':' retries'):'')+'.'+(s.paid?' <b>+'+fmt(s.paid)+' Bits</b>':''):first?'You are both in. Perks you bought still count here. Cred and outfit bonuses do not.':'You earned '+CASH(cash||0)+' this wave.'+(g.bossWave(g.done+1)?' Next: a boss.':''))+'</p>'+(ended?scoresHTML(s.guest?s.board:s.last,[s.name(0),s.name(1)],s.seat):'')+(twins?'<p class="twins">You two look identical. One of you should change.</p>':'')+(ended?'<p class="coReady">'+[0,1].map(i=>'<span style="color:'+coTones[i]+'">'+(s.here[i]?s.name(i)+(s.ready[i]?' is ready':' is not ready'):'Nobody here')+'</span>').join('')+'</p>':coPlayers(s))+
     '<div class="row">'+button(mine?'Not ready':s.view==='done'?'New run':s.view==='over'?'Try again':'Ready',mine?'co-unready':'co-ready',mine?'':'green')+(first||s.view==='done'?'':button('Shop','co-shop','gold'))+button('Customise','co-look','blue')+(s.view==='over'&&!s.guest?button('End run','co-finish',''):'')+'</div><div class="coFoot">'+(!s.guest&&s.here[1]&&!ended?button(removeAsk?'Remove '+s.name(1)+'? Press again':'Remove player','co-remove','padOption'):'')+(!s.guest&&!ended?button(s.door?'Unlock room':'Lock room','co-door','padOption'):'')+bug+leave+'</div>'
 }
 async function coopAction(op){
@@ -8694,6 +8694,12 @@ function shopHTML(){
 }
 function renderPanel(){
   const list=panel.querySelector('.samples'),scrolled=list&&overlay==='locker'?list.scrollTop:0;renderPanelNow();if(scrolled){const now=panel.querySelector('.samples');if(now)now.scrollTop=scrolled}
+  fitPanel()
+}
+// Nothing may ever hang off the bottom of the window. If a box is too tall, it shrinks until it fits, then scrolls.
+function fitPanel(){
+  panel.style.zoom='';if(!overlay||overlay==='menu')return;
+  const room=stage.clientHeight*.965,tall=Math.max(panel.scrollHeight,panel.offsetHeight);if(tall>room+2)panel.style.zoom=Math.max(.6,room/tall)
 }
 function renderPanelNow(){
   const g=game;
@@ -8873,6 +8879,7 @@ function resize(){
   viewDpr=dpr;game.size(W,H);screenCtx=setup(field,W,H,dpr);
   paintPlace(game,background,foreground,dpr);frozen=false;wallCache.length=0;
   if(leftPointer!==null)placeStick();
+  if(overlay)fitPanel();
   hud()
 }
 function point(e){
