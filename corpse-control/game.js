@@ -1339,7 +1339,7 @@ class Run {
       // Piggy Bank: a little on top of whatever you did not spend
       const rate=perkAt(this.permanent,'piggy');this.interest=rate?Math.min(Math.floor(this.cash*rate),this.wave*10*perkLevel(this.permanent,'piggy')):0;this.cash+=this.interest;this.perkCash+=this.interest;
       this.trek+=this.trod/50;if(this.trod<1)this.still++;this.daze=0;
-      this.mode='clear';this.reload=this.kick=0;if(this.won)this.emit('fin',{what:'won',time:this.finTime,kills:this.kills,score:this.score});this.emit('clear');
+      this.mode='clear';this.reload=this.kick=0;if(this.won)this.emit('fin',{what:'won',time:this.finTime,kills:this.kills,score:this.score,again:this.continues,hits:this.finHits||0});this.emit('clear');
   }
   moveGlobs(dt){
     for(const g of this.globs){
@@ -1503,6 +1503,7 @@ function finDeck(g){
 }
 function finBegin(g,stage=1){
   if(stage<2)g.finTime=0;
+  g.finHits=0;
   const n=finValves[finDuo(g)].length;
   g.fin={stage:0,t:0,goal:clamp(stage,1,3),valves:Array.from({length:n},()=>({turn:0,want:0,shut:false,wait:1+Math.random()})),boxes:Array(n).fill(0),drive:0,stall:0,stalled:0,arrived:false,throwAt:5,
     queen:null,dives:0,gag:0,press:0,lane:3,open:0,late:0,trickle:2,moles:0,deck:finDeck(g),at:0};
@@ -1617,7 +1618,7 @@ function finQueen(g,z,dt){
 }
 // A brick that reached the truck
 function finBonk(g,b){
-  const f=g.fin;if(!f||f.arrived)return;const hold=Math.min(2.4,finStallMost-f.stalled);f.stalled+=hold;f.stall=Math.max(f.stall,hold);g.emit('fin',{what:'bonk',x:b.x,y:b.y,hold:hold>0})
+  const f=g.fin;if(!f||f.arrived)return;g.finHits++;const hold=Math.min(2.4,finStallMost-f.stalled);f.stalled+=hold;f.stall=Math.max(f.stall,hold);g.emit('fin',{what:'bonk',x:b.x,y:b.y,hold:hold>0})
 }
 // What the other player's screen needs
 const finPack=f=>f&&[f.stage,tidy(f.t),f.valves.map(v=>tidy(v.turn)),f.boxes.map(tidy),Math.round(f.drive*1e4)/1e4,tidy(f.stall),f.arrived?1:0,tidy(f.gag),tidy(f.press),f.lane,f.dives,tidy(f.open),f.queen?.dive?[tidy(f.queen.dive.row),tidy(f.queen.x)]:0];
@@ -4586,7 +4587,7 @@ function finNews(d){
     case 'up':burst(d.x,g.foot(d.lane),30,['#8a6238','#b58450','#5d4024'],320);ring(d.x,g.foot(d.lane)-30*S,150*S,'#ff9ad0',.6,14);shake=7;fx(150,52,.26,.8,'sawtooth');fx(420,90,.22,.6,'noise');break;
     case 'bonk':burst(d.x,d.y,14,['#c9593f','#ec8a68','#ffd257'],230);shake=3;fx(230,70,.26,.25,'triangle');fx(900,200,.18,.15,'noise');pop(d.x,d.y-50*S,d.hold?'STALLED!':'CLONK','#ffb45e',26,1);if(d.hold&&once('finstall',6000))tell('QUACK!','Who is throwing things?',2.4);break;
     case 'parked':fx(620,610,.1,.16,'square');fx(620,610,.1,.16,'square',.26);if(f?.queen?.hp>0||coop?.guest)tell('Quack.','Parked. Any time you like.',3);break;
-    case 'won':if(coop?.guest)Object.assign(g,{finTime:+d.time||0,kills:+d.kills||0,score:+d.score||0});tracker.add('wins');break
+    case 'won':if(coop?.guest)Object.assign(g,{finTime:+d.time||0,kills:+d.kills||0,score:+d.score||0});{tracker.add('wins');tracker.feat('plugged');if(coop)tracker.feat('partners');if(d.again===0)tracker.feat('oneshift');if(d.hits===0)tracker.feat('driver')}g.finClean=d.hits===0;break
   }
 }
 function finSlam(){
@@ -4731,7 +4732,7 @@ function beginEnding(g){
 }
 function endCard(){
   const e=ending,g=e.g,el=$('endCard');e.card=true;$('endSkip').hidden=true;el.hidden=false;
-  el.innerHTML='<h1>Wave 30 <em>cleared!</em></h1><p>'+(e.first?'You have finished Corpse Control. Most people do not.':'You have done it again. Geoffrey has put up a shelf.')+'</p>'+stats([['Operation time',Math.floor((g.finTime||0)/60)+':'+String(Math.floor((g.finTime||0)%60)).padStart(2,'0')],[e.mate?'Team kills':'Kills',fmt(g.kills)],['Best combo','×'+g.best],['Score',fmt(g.score)]])+
+  el.innerHTML='<h1>Wave 30 <em>cleared!</em></h1><p>'+(e.first?'You have finished Corpse Control. Most people do not.':'You have done it again. Geoffrey has put up a shelf.')+(g.finClean?' <b>Not one brick hit the truck. Geoffrey says he told you.</b>':'')+'</p>'+stats([['Operation time',Math.floor((g.finTime||0)/60)+':'+String(Math.floor((g.finTime||0)%60)).padStart(2,'0')],[e.mate?'Team kills':'Kills',fmt(g.kills)],['Best combo','×'+g.best],['Score',fmt(g.score)]])+
     (e.solo?'<div class="endPick"><div>'+button('Take the win','end-bank','gold')+'<small>Bank everything and go home</small></div><div>'+button('Keep going','end-on','green')+'<small>You have already won. The rest is extra</small></div></div>':'<div class="row">'+button('Continue','end-on','green')+'</div><p class="fine">You have already won. Everything from here is extra.</p>')
 }
 function endAction(op){
@@ -5304,9 +5305,14 @@ const feats=[
   ['spy','Pigeon of Interest','Bring Beans to the duck delivery',0,'One of them has another employer.'],
   ['entrance','Employee Entrance','Bring Puddles to the drain at the Duck Pond',0,'The pond recognises some visitors.'],
   ['clearance','Above Your Clearance','Read the incident report',0,'Read the paperwork before he does.'],
-  ['sender','Return to Sender','Leave three wrong deliveries unopened, then read the labels',15,'Not everything that falls out of the sky is for you. Leave it alone, three times.']
+  ['sender','Return to Sender','Leave three wrong deliveries unopened, then read the labels',15,'Not everything that falls out of the sky is for you. Leave it alone, three times.'],
+  // Wave 30. These count in duo too
+  ['plugged','Plugged It','Win Operation: Plug It, on your own or with a friend',25],
+  ['partners','Plumbing Partners','Win Operation: Plug It in duo',30],
+  ['oneshift','First Time, No Leaks','Win Operation: Plug It without using a continue all run',60],
+  ['driver','No Claims Bonus','Win Operation: Plug It without a single brick hitting Geoffrey\'s truck',45]
 ].map(([id,name,text,cred,clue=''])=>({id,name,text,cred:+cred,clue}));
-const featPages=[[0,12,'1 – 12'],[12,24,'13 – 24'],[24,36,'Elite'],[36,41,'Locations'],[41,53,'Secrets'],[53,61,'Menu'],[61,67,'Silly'],[67,76,'Fieldwork'],[76,83,'Disguises']];
+const featPages=[[0,12,'1 – 12'],[12,24,'13 – 24'],[24,36,'Elite'],[36,41,'Locations'],[41,53,'Secrets'],[53,61,'Menu'],[61,67,'Silly'],[67,76,'Fieldwork'],[76,83,'Disguises'],[90,94,'Finale']];
 const dressedFor={
   beach:o=>o.eyes==='goggles'&&o.arms==='float'&&o.legs==='shorts'&&o.top==='bare',
   disco:o=>o.eyes==='star'&&o.legs==='disco'&&o.shoes==='skates',
@@ -7320,7 +7326,7 @@ function toast(kind,title,note){
   toastQueue.push([kind,title,note]);if(!toastBusy)nextToast()
 }
 // Anything past the sandbags matters more than a pop-up.
-const danger=()=>lessonOn()||!!game.fin||!overlay&&game.mode==='fight'&&game.enemies.some(z=>z.hp>0&&z.x<game.line-30*game.scale);
+const danger=()=>lessonOn()||!!game.fin||!!ending||!overlay&&game.mode==='fight'&&game.enemies.some(z=>z.hp>0&&z.x<game.line-30*game.scale);
 function nextToast(){
   if(toastQueue.length&&danger()){toastBusy=true;setTimeout(nextToast,300);return}
   const item=toastQueue.shift();toastBusy=!!item;if(!item)return;
@@ -7423,7 +7429,7 @@ function recordsHTML(){
 
 // ---------- menu.js ----------
 // The main menu, the settings screen and the living title picture behind them.
-const version='0.25.2';
+const version='0.25.3';
 let askReset=false;
 // The sign over the door. Drawn, not typed: two words the same width, a bite, some slime and a guest.
 const wordmark=(()=>{
@@ -10217,6 +10223,8 @@ updateAudio();openDay();resize();hud();
 setOverlay(game.mode==='over'?'over':'menu');
 // Ranks earned before there were rewards for them pay out on the first visit.
 if(oldRanks){persist();const n=rankFor(career.lifetime).level-1;if(n)toast('Rank rewards',n+(n>1?' rewards':' reward')+' for your rank','See Records')}
+// Won it before there was a feat for it
+if(stat('wins')&&!stat('feat.plugged')){tracker.feat('plugged');if(stat('max.co2.wave')>=30&&!stat('feat.dawn'))tracker.feat('partners')}
 if(career.tokensBack){toast('Bonuses rebalanced','Your tokens are back, ready to place','Records');career.tokensBack=false;persist()}
 if(career.perkBack){toast('Perks are cheaper','Here is the difference','+'+fmt(career.perkBack)+' Bits');career.perkBack=0;persist()}
 if(career.back){toast('Now free','More looks are free','+'+fmt(career.back)+' Bits');career.back=0;persist()}
