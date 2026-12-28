@@ -1171,6 +1171,35 @@ body:has(#panel:is(.menu,.records,.book,.locker,.settings,.help,.daily,.codes)) 
 .frontFoot{display:flex;justify-content:space-between}#panel .front .join{padding-left:14rem;color:#ffd257;white-space:nowrap}
 .touch .front.live{top:calc((100% - 810rem)*.55 + 284rem)}
 #panel .dyeDot.first:not(.on){background-image:var(--undo);background-size:72%;background-position:center;background-repeat:no-repeat;--undo:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 8A6 6 0 1 1 4.5 12M4 3.500V8H8.500' stroke='%230b1424' stroke-width='5'/%3E%3Cpath d='M5 8A6 6 0 1 1 4.500 12M4 3.500V8H8.500' stroke='%23fff' stroke-width='2.400'/%3E%3C/svg%3E")}
+#panel .heavy{display:inline-block;font:italic 700 15.5rem/1 Barlow;text-transform:uppercase;padding:3rem 8rem 4rem;border-radius:8rem;background:#ff9a42;color:#2a1503}
+/* ---------- The firing range ---------- */
+#rangeBar{display:none;position:absolute;left:24rem;top:20rem;width:400rem;gap:9rem;flex-wrap:wrap}.ranging #rangeBar{display:flex}
+#rangeBar button{flex:1 1 40%;height:52rem;font-size:23rem;padding:0 12rem 4rem;white-space:nowrap}
+.ranging .money,.ranging #wave,.ranging #streak,.ranging #kit,.ranging #boosts,.ranging .shopHint,.ranging #mend,.ranging #progressNote,.ranging #emoteBtn{display:none!important}
+#panel.playmenu .rangeBtn{display:flex;margin:66rem auto 0;height:74rem;padding:0 30rem 5rem 22rem;gap:15rem;font-size:31rem;border-radius:17rem;background:linear-gradient(#2f4568,#1f2f4b);color:var(--cream);box-shadow:inset 0 3rem #4a658f,inset 0 -5rem 0 #14203a,0 4rem var(--ink)}
+.rangeBtn svg{width:46rem;height:46rem;flex:none}.rangeBtn span{text-align:left;line-height:.95}.rangeBtn small{display:block;font:700 18rem/1 Barlow;color:#b9cbe4;margin-top:5rem;-webkit-text-stroke:0}
+#panel .tryIt{position:absolute;left:12rem;top:52rem;bottom:auto;height:42rem;font-size:20rem;padding:0 14rem 4rem 10rem;gap:7rem;z-index:2}.tryIt svg,.tryGuns svg{width:26rem;height:26rem;flex:none}#panel .tryGuns{gap:7rem;background:linear-gradient(#2c6f78,#1c4c56);color:#e6fdff}
+#panel.range,.touch #panel:not(.shop).range{width:1380rem;max-width:none;padding:20rem 26rem 24rem}
+.rgTop{display:flex;align-items:center;gap:22rem;margin-bottom:12rem}#panel .rgTop h1{margin:0;font-size:52rem}.rgTop span{flex:1;font:700 20rem/1.1 Nunito;color:#c3d2e8}#panel .rgTop button{height:52rem;font-size:24rem;padding:0 24rem 4rem}
+.rgCols{display:grid;grid-template-columns:480rem 350rem 1fr;gap:14rem}.rgCols>section{background:#142438;border:3rem solid #0a1628;border-radius:18rem;box-shadow:inset 0 2rem #344d68;padding:12rem 14rem 14rem;min-width:0}
+#panel .rgCols h2{font-size:26rem;margin:0 0 9rem;display:flex;align-items:center;justify-content:space-between;text-align:left}#panel .rgCols h2 button{height:34rem;font-size:17rem;padding:0 12rem 3rem}
+.rgGrid{display:grid;grid-template-columns:repeat(4,1fr);gap:7rem;grid-auto-rows:78rem;max-height:424rem;overflow-y:auto;scrollbar-width:thin;scrollbar-color:#6f93b8 #142438}
+#panel .rgGrid button,#panel .rgZeds button{flex-direction:column;gap:0;padding:2rem 2rem 6rem;height:auto;font-size:16rem;justify-content:flex-end;min-width:0;border-radius:12rem;white-space:nowrap}
+#panel .rgGrid button:not(.gold),#panel .rgZeds button:not(.gold),#panel .rgPicks button:not(.gold){background:linear-gradient(#2c4264,#1d2d48);color:var(--cream)}
+.rgGrid canvas{width:96rem;height:44rem}.rgZeds canvas{width:76rem;height:76rem}
+#panel .rgMod{display:flex;width:100%;height:64rem;margin-bottom:6rem;padding:0 12rem 3rem 8rem;gap:10rem;background:linear-gradient(#22344f,#182640);text-align:left;justify-content:flex-start;border-radius:12rem;color:var(--cream)}
+.rgMod svg{width:40rem;height:40rem;flex:none}.rgMod span{flex:1;min-width:0}.rgMod b{display:block;font-size:20rem;line-height:1.05}.rgMod small{display:block;font:700 16rem/1.08 Nunito;color:#b7c8de;-webkit-text-stroke:0;text-transform:none;margin-top:2rem}
+.rgMod i{flex:none;width:26rem;height:26rem;border-radius:8rem;border:3rem solid #0a1628;background:#0f1c2f;position:relative}.rgMod.on i{background:#9ee53c}.rgMod.on i:after{content:"";position:absolute;left:6rem;top:0;width:6rem;height:13rem;border:solid #12240a;border-width:0 4rem 4rem 0;rotate:42deg}#panel .rgMod.on{background:linear-gradient(#24523f,#18382d)}
+.rgZeds{display:grid;grid-template-columns:repeat(4,1fr);gap:7rem;grid-auto-rows:104rem}
+.rgTargets label{display:block;font:italic 700 18rem/1 Barlow;text-transform:uppercase;color:#a9bcd3;margin:12rem 0 6rem}.rgPicks{display:flex;gap:6rem}#panel .rgPicks button{flex:1;height:40rem;font-size:20rem;padding:0 4rem 3rem;min-width:0;border-radius:10rem;white-space:nowrap}
+.rgFoot{display:flex;align-items:center;gap:12rem;margin-top:14rem}#panel .rgFoot>button{height:72rem;font-size:28rem;padding:0 24rem 6rem;white-space:nowrap}#panel .rgFoot>.green{font-size:38rem;padding:0 48rem 7rem}
+.rgCompare{flex:1;min-width:0;font:700 18rem/1.2 Nunito;color:#c3d2e8}.rgCompare span b:first-child{color:var(--cream);font-size:21rem;margin-right:9rem}.rgCompare .n{color:#b5f252}.rgCompare em{color:#8fa6c2;display:block;margin-top:4rem;font-style:normal}
+.rgCompare ol{list-style:none;margin:7rem 0 0;padding:0;display:flex;gap:7rem;flex-wrap:wrap}.rgCompare li{background:#0d1a2c;border-radius:9rem;padding:5rem 11rem 6rem;font:700 18rem/1 Barlow}.rgCompare li b{color:#b5f252;margin-left:8rem}.rgCompare li small{color:#8fa6c2}.rgCompare li.on{box-shadow:0 0 0 2.5rem #ffd257}
+.rgResult{display:flex;gap:26rem;align-items:center;padding:14rem 40rem 20rem}.rgResult canvas{width:252rem;height:276rem;flex:none}.rgResult>div{flex:1}#panel .rgResult h2{font-size:46rem;margin:0 0 16rem;text-align:left}.rgResult em{color:#b5f252;font-size:30rem}
+.rgResult blockquote{margin:20rem 0 0;background:#fff6dc;color:#1b2436;border-radius:16rem;padding:18rem 24rem;font:700 25rem/1.25 Nunito;border:4rem solid var(--ink)}.rgResult cite{display:block;font:italic 700 18rem/1 Barlow;color:#7a6a4a;margin-top:10rem;text-transform:uppercase}
+.rgCompare{text-align:left}
+.rgResult em.was{color:#9fb4d0}
+#stage:has(#shade:is(.shop,.range,.locker):not([hidden])) #progressNote{visibility:hidden}
 
 /* Sits behind the game, so it is only ever seen if the game has not started */
 #loading{position:fixed;inset:0;display:grid;place-content:center;justify-items:center;gap:12px;padding:24px;font:700 18px/1.4 sans-serif;text-align:center;color:#c7d6eb}

@@ -175,7 +175,8 @@ const healthOf=(type,w)=>Math.round(kinds[type].hp*(ordinary.has(type)?1:hpScale
 const earlyCash=[0,100,75,50,25];
 // Guaranteed money for clearing a wave, and a bounty for a boss. No multiplier touches either.
 const clearPay=w=>earlyCash[w]||(w>5?w*10:0);
-const bountyFor=w=>isBoss(w)?[250,750,1500,3000,5000,7500,10000,15000][Math.min(7,w/5-1)]:0;
+// One rule, easy to remember: $1,500 times the number of the boss.
+const bountyFor=w=>isBoss(w)?300*w:0;
 const hpScale=w=>1+.055*(w-1)+.0055*(w-1)**2;
 const speedScale=w=>1+Math.min(1.45,.034*(w-1));
 const biteScale=w=>1+.045*(w-1);
@@ -1315,7 +1316,7 @@ class Run {
       if(z.x<=0){this.mode='over';this.bullets=[];this.emit('over');return}
     }
     this.enemies=this.enemies.filter(z=>z.hp>0);
-    if(!this.pending.length&&!this.enemies.length){
+    if(!this.pending.length&&!this.enemies.length&&!this.range){
       this.bullets=[];this.globs=[];this.score+=100*this.wave;
       if(this.bossWave(this.wave))this.offer=rollOffer(this,this.daily?this.dealt(this.wave)[1]:Math.random);
       this.done=this.wave;this.settleEvent();this.bonus=clearPay(this.wave);this.bounty=this.bossWave(this.wave)?bountyFor(this.wave):0;if(this.bonus+this.bounty)this.grant(this.bonus+this.bounty);
@@ -4203,6 +4204,182 @@ function drawGoodbye(){
   professor(x,116,1.5,t,{pointer:false,face:back&&!gone?-1:1,step:leave>0&&leave<1||back>0&&back<1||gone>0&&gone<1?t*16:0,talk:t<.9});c=p0
 }
 
+// ---------- range.js ----------
+// The firing range. Any gun, any attachment, targets that never get through, and nothing that counts:
+// it runs on a game of its own while the real one waits in `practice`, so no Bits, stats, feats or challenges.
+let range=null;
+const rangeTypes=[[0,'Walker'],[1,'Sprinter'],[2,'Security'],[3,'Bruiser'],[4,'Soldier'],[9,'Riot'],[5,'Tank'],[11,'Chef Cleaver']];
+const rangeWaves=[1,5,10,15,20,25,30,40],rangeCounts=[1,3,7,15,30];
+const rangeEvents=new Set(['shot','impact','kill','loading','loaded','equip','blast','blasted','zap','tracer','broken','cripple','returned','bump','slip','banged']);
+class RangeRun extends Run{
+  constructor(){super((k,d)=>{if(rangeEvents.has(k)){eventFX(k,d);rangeEvent(k,d)}});this.range=true}
+  // Nobody bites, nobody has a trick, nothing in the scenery can be set off
+  bite(){}
+  special(){return false}
+  graze(){}
+  events(){}
+  spark(){}
+  panic(){}
+  award(z,how){super.award(z,how);this.coins=[];this.combo=Math.min(this.combo,99)}
+  world(dt){
+    this.cash=1e7;this.pending=[];if(range&&range.g===this)rangeTargets(dt);
+    super.world(dt);if(range&&range.g===this)rangeMeasure(dt)
+  }
+}
+const inRange=()=>!!range;
+// ---------- In and out ----------
+function openRange(from,gun=0){
+  if(range||coop||practice)return;
+  audioInit();const old=game,{W,H}=game;practice=old;
+  const g=game=new RangeRun;g.applyProfile(career,buffOf(career));g.outfit={...g.outfit,pal:'none'};g.stash={};g.size(W,H);
+  // Every gun you could buy is on the table, with whatever you had fitted to it already
+  for(const a of old.arsenal)if(!a.secret||old.ammo[a.id]!==undefined||stat('feat.'+a.secret)){const mods=from==='shop'?a.mods:from==='locker'&&gunDressed?optionsFor(a.id).map(m=>m.key):[];g.arsenal[a.id]=g.configure(a.id,mods);g.ammo[a.id]=g.arsenal[a.id].mag}
+  g.gun=g.arsenal[g.ammo[gun]===undefined?0:gun];g.mode='fight';g.total=1;
+  const keep=rangeKept;
+  range={g,from,type:keep.type,count:keep.count,wave:keep.wave,walk:keep.walk,test:null,result:null,due:0,seen:new Map,dealt:[],dps:0,hits:0,fired:0,board:0,fall:0,bill:4800,loud:0,best:keep.best};
+  g.wave=range.wave;clearLitter();oldCombo=-1;activeGun=-1;trail=[];
+  g.player.x=g.line*.55;g.player.y=g.foot(3);setOverlay('range')
+}
+// What you chose stays chosen until the page is closed
+const rangeKept={type:0,count:3,wave:10,walk:false,best:new Map};
+// Your best drills are remembered here and nowhere else. They pay nothing.
+try{for(const [k,v] of JSON.parse(localStorage.getItem('corpsecontrol.range')||'[]'))if(/^(clock|horde)(\d{1,2}|mix)$/.test(k)&&Number.isFinite(v)&&v>0)rangeKept.best.set(k,v)}catch{}
+function endRange(){
+  if(!range)return;const from=range.from;Object.assign(rangeKept,{type:range.type,count:range.count,wave:range.wave,walk:range.walk});
+  // Anything earned or worn in the meantime went to the copy, so the real run is dressed again
+  game=practice;practice=null;range=null;suitUp(game);saveRun();clearLitter();oldCombo=-1;activeGun=-1;priorMode='';resize();
+  if(from==='shop'){setOverlay('clear');setOverlay('shop')}else if(from==='locker'){setOverlay('menu');setOverlay('locker')}else{setOverlay('menu');setOverlay('playmenu')}
+}
+// ---------- Targets ----------
+const rangeGoal=()=>range.test==='clock'?{type:0,count:7,walk:false}:range.test==='horde'?{type:0,count:0,walk:true}:{type:range.type,count:range.type===11?1:range.count,walk:range.walk};
+function rangeSpawn(type,walk,i=0,n=1){
+  const g=range.g,busy=Array(7).fill(0);for(const z of g.enemies)busy[z.lane]++;
+  const least=Math.min(...busy),open=busy.map((b,l)=>b===least?l:-1).filter(l=>l>=0),lane=type===11?3:n===1&&!g.enemies.length?3:open[Math.floor(Math.random()*open.length)];
+  const S=g.scale,z=g.makeZombie(lane,type,0);
+  z.x=walk?g.W+50*S+Math.random()*(n>7?260:90):g.line+(g.W-g.line)*(type===11?.62:.3+Math.random()*.55);
+  if(!walk){z.speed=0;for(let k=0;k<9&&g.enemies.some(o=>o.lane===lane&&Math.abs(o.x-z.x)<64*S);k++)z.x=g.line+(g.W-g.line)*(.28+Math.random()*.6)}
+  z.look=Math.floor(Math.random()*4);g.enemies.push(z)
+}
+function rangeTargets(dt){
+  const g=range.g,goal=rangeGoal(),t=range.test;g.wave=t?10:range.wave;
+  if(t&&!range.over){
+    range.left-=t==='clock'?dt:-dt;
+    if(t==='clock'&&range.left<=0||t==='horde'&&!g.enemies.length)return rangeFinish()
+  }
+  if(t==='horde')return;
+  if(g.enemies.length<goal.count&&(range.due-=dt)<=0){rangeSpawn(goal.type,goal.walk,0,goal.count);range.due=t?.12:goal.type===11?1.2:goal.walk?.55:.28}
+}
+function rangeClear(){const g=range.g;g.enemies=[];g.bullets=[];g.combo=0;g.reload=0;for(const i in g.ammo)g.ammo[i]=g.arsenal[i].mag;range.seen.clear();range.dealt=[];range.dps=0;range.due=.1;range.hits=range.fired=range.heads=range.kills=0}
+function rangeTest(kind){
+  rangeClear();const g=range.g;range.test=kind;range.fall=range.board=0;range.result=range.again=null;range.over=false;range.used=new Set;range.left=kind==='clock'?30:0;
+  g.wave=10;if(kind==='horde')for(let i=0;i<30;i++)rangeSpawn(0,true,i,30);
+  if(kind==='horde')g.enemies.forEach((z,i)=>{z.x=g.line+(g.W-g.line)*(.5+.5*(i%6)/6)+Math.random()*30;z.lane=i%7});
+  setOverlay('');announce(kind==='clock'?'30 seconds. Go!':'30 zombies. Go!');fx(520,1040,.12,.25,'triangle')
+}
+function rangeFinish(){
+  const r=range,g=r.g,t=r.test,shots=g.gun.pellets?r.fired:r.fired,acc=shots?Math.min(1,r.hits/shots):0;
+  const many=r.used.size>1,key=t+(many?'mix':[...r.used][0]??g.gun.id),score=t==='clock'?r.kills:r.left,was=r.best.get(key),better=was===undefined||(t==='clock'?score>was:score<was);if(better&&r.kills){r.best.set(key,score);try{localStorage.setItem('corpsecontrol.range',JSON.stringify([...r.best].filter(([k])=>k[0]!=='d')))}catch{}}
+  r.over=true;r.result={t,score,acc,heads:r.kills?r.heads/r.kills:0,shots,kills:r.kills,gun:many?r.used.size+' guns':g.gun.name,better:better&&was!==undefined,was,say:rangeReview(acc,shots,r.kills)};
+  r.test=null;g.bullets=[];fx(660,1320,.12,.4,'triangle');fx(880,1760,.08,.5,'sine',.12);setOverlay('range');calmClicks(500)
+}
+const rangeReview=(acc,shots,kills)=>!shots?'You came all this way to stand there.':acc>=.97?'Nothing wasted. I have written "suspicious" on your form.':acc>=.85?'Satisfactory. The zombies would disagree, if they could.':acc>=.7?'Acceptable. Please stop smiling while you do it.':acc>=.5?'The fence behind them is also dead. Well done.':acc>=.3?'Enthusiastic. We will be charging you for the ammunition.':'I have moved the ducklings indoors.';
+// ---------- Measuring ----------
+// Damage is read off the zombies themselves, so blasts, bolts and pellets all count, and overkill does not.
+function rangeMeasure(dt){
+  const r=range,g=r.g,health=z=>Math.max(0,z.hp)+(z.shield||0)+(z.armour||0);let dealt=0;
+  for(const [z,had] of r.seen){const now=health(z);if(now<had)dealt+=had-now;z.hp<=0?r.seen.delete(z):r.seen.set(z,now)}
+  for(const z of g.enemies)if(!r.seen.has(z))r.seen.set(z,health(z));
+  const t=g.time;if(dealt)r.dealt.push([t,dealt]);
+  if(r.dealt.length&&t-r.dealt[r.dealt.length-1][0]>2.5)r.dealt=[];
+  while(r.dealt.length&&t-r.dealt[0][0]>5)r.dealt.shift();
+  if(r.dealt.length){const span=Math.max(1,t-r.dealt[0][0]);r.dps=r.dealt.reduce((a,b)=>a+b[1],0)/span;if(span>=3){const key='d'+g.gun.id;if(!((r.best.get(key)?.[0]||0)>=r.dps))r.best.set(key,[r.dps,g.gun.mods.length])}}
+  if(r.fall)r.fall=Math.min(1,r.fall+dt*1.1);if(r.loud>0)r.loud-=dt
+}
+function rangeEvent(kind,d){
+  const r=range;if(!r)return;
+  if(kind==='shot'){
+    r.fired++;r.used?.add(d.g.id);r.total=(r.total||0)+1;if(r.total===1000){r.loud=7;fx(400,300,.1,.3,'sawtooth')}
+    const b=rangeBoard(r.g),t=(b.y+b.h/2-d.y)/Math.sin(d.a),x=d.x+Math.cos(d.a)*t;
+    if(Math.sin(d.a)<-.08&&t>0&&x>b.x&&x<b.x+b.w){
+      burst(x,b.y+b.h/2,5,['#ffd257','#8f6838','#fff3cf'],170);r.jolt=.18;fx(900,220,.09,.07,'square');
+      if(!r.fall&&++r.board>=14){r.fall=.01;shake=6;fx(300,45,.4,.6,'noise');fx(180,40,.2,.5,'square',.1)}else if(r.fall>=1){r.bill+=40+Math.floor(Math.random()*36)*10}
+    }
+  }
+  if(kind==='impact'&&d.first)r.hits++;
+  if(kind==='kill'){r.kills=(r.kills||0)+1;if(d.head)r.heads=(r.heads||0)+1}
+}
+// ---------- The board over the field, and a visitor ----------
+const rangeBoard=g=>{const small=range.fall>=1,w=small?330:430,h=small?76:104;return {x:g.W/2-w/2,y:14,w,h}};
+function rangeArt(g,dt){
+  if(!range||range.g!==g)return;const r=range,cx=g.W/2;r.jolt=Math.max(0,(r.jolt||0)-dt);const swing=Math.sin(r.jolt*70)*r.jolt*.12;
+  const num=n=>Math.round(n).toLocaleString('en-GB');
+  const big=()=>{
+    for(const x of [-150,150])seg(x,-30,x,14,INK,9),seg(x,-30,x,14,'#8ea0b3',4);
+    rect(-215,12,430,106,'#5b3b22',INK,5,12);rect(-205,22,410,86,'#14251f',INK,3,7);
+    const t=r.test,cells=t?[[t==='clock'?Math.max(0,r.left).toFixed(1):r.left.toFixed(1),'seconds'],[num(r.kills||0),'killed'],[r.fired?Math.round(100*Math.min(1,r.hits/r.fired))+'%':'–','on target']]:[[num(r.dps),'damage a second'],[String(rangeShots(g.gun)),'headshots to drop'],[r.kills?Math.round(100*(r.heads||0)/r.kills)+'%':'–','headshot kills']];
+    cells.forEach(([a,b],i)=>{const x=-136+i*136;label(a,x,54,i?34:42,i?'#fff3cf':'#b5f252',null);label(b.toUpperCase(),x,90,14.5,'#9fc2ae',null)})
+  };
+  if(!r.fall)local(cx,0,1,swing,big);
+  else{
+    if(r.fall>=.35)local(cx,0,1,swing,()=>{for(const x of [-90,90])seg(x,-30,x,14,INK,7),seg(x,-30,x,14,'#8ea0b3',3);rect(-165,14,330,76,'#5b3b22',INK,4,10);rect(-157,22,314,60,'#2a1a1c',INK,2.5,6);label(r.test?Math.max(0,r.left).toFixed(1)+' SECONDS · '+num(r.kills||0)+' KILLED':'DAMAGE TO COMPANY PROPERTY',0,38,17,'#ff9a86',null);label('$'+num(r.bill),0,64,31,'#ffd257',null)});
+    if(r.fall<1)local(cx,r.fall*r.fall*g.H*.9,1,r.fall*1.1,big)
+  }
+  if(r.loud>0){
+    const k=clamp(Math.min(r.loud,7-r.loud)*2.4,0,1),S=1.9*g.scale;
+    local(-70+k*g.W*.1,g.foot(5)+4,S,0,()=>{palArt.duck(g.time,0);
+      earDefenders('#e8463c','#a92b2b',1.35);
+      seg(48,-6,48,-34,INK,6);seg(48,-6,48,-34,'#b07a44',3);rect(8,-104,100,42,'#fff6dc',INK,3,4);label('I CAN STILL HEAR',58,-92,10.5,'#1b2436',null);label('THE MINIGUN.',58,-76,13,'#c93a32',null)})
+  }
+}
+// Drawn on the duck: the cup sits behind his eye and the band goes over the top
+const earDefenders=(col,pad,k)=>{path('M12 -42Q10 -56 22 -57Q31 -57 33 -50',null,INK,5.4);path('M12 -42Q10 -56 22 -57Q31 -57 33 -50',null,col,2.6);oval(12.5,-39,5.4*k,7*k,col,INK,2.3);oval(12.5,-39,2.5*k,3.6*k,pad)};
+const rangeShots=gun=>{const goal=rangeGoal(),w=range.test?10:range.wave,z=range.g.makeZombie(3,goal.type,0),plate=(z.armour||0)+0,hp=z.hp;return Math.ceil(hp/(gun.dmg*(gun.pellets||1)*2.5*(1+range.g.buff.head))-1e-9)+(z.helmet&&!gun.ap?1:0)};
+// ---------- Setting it up ----------
+function rangeHTML(){
+  const r=range,g=r.g,gun=g.gun,ids=gunOrder.filter(i=>g.ammo[i]!==undefined),mods=optionsFor(gun.id),res=r.result;
+  const pick=(list,now,op)=>'<div class="rgPicks">'+list.map(([v,n])=>button(n,'range-'+op+'-'+v,String(now)===String(v)?'gold':'')).join('')+'</div>';
+  const table=ids.filter(i=>r.best.has('d'+i)).map(i=>[i,...r.best.get('d'+i)]).sort((a,b)=>b[1]-a[1]).slice(0,4);
+  const top='<div class="rgTop"><h1 id="panelTitle">Firing range</h1><span>Nothing here counts. No Bits, no stats, no mess to clean up.</span>'+button('Leave','range-leave')+'</div>';
+  if(res){
+    const clockRun=res.t==='clock';
+    return top+'<section class="rgResult"><canvas id="rgDuck"></canvas><div><h2>'+(clockRun?res.kills+' down in 30 seconds':'30 down in '+res.score.toFixed(1)+' seconds')+(res.better?' <em>New best!</em>':res.was!==undefined?' <em class="was">Best: '+(clockRun?res.was:res.was.toFixed(1)+'s')+'</em>':'')+'</h2>'+
+      stats([['Gun',res.gun],['On target',Math.round(res.acc*100)+'%'],['Headshot kills',Math.round(res.heads*100)+'%'],['Shots',res.shots]])+
+      '<blockquote>'+res.say+'<cite>Geoffrey, Range Safety Officer</cite></blockquote></div></section><div class="row">'+button('Change gun','range-back')+button('Again','range-test-'+res.t,'green')+'</div>'
+  }
+  return top+'<div class="rgCols"><section class="rgGuns"><h2>Gun</h2><div class="rgGrid">'+ids.map(i=>button('<canvas data-gun="'+i+'"></canvas><span>'+g.arsenal[i].name+'</span>','range-gun-'+i,i===gun.id?'gold':'')).join('')+'</div></section>'+
+    '<section class="rgMods"><h2>Attachments <button data-op="range-all">'+(gun.mods.length>5?'Take all off':'Fit all')+'</button></h2>'+mods.map(m=>'<button class="rgMod'+(gun.mods.includes(m.key)?' on':'')+'" data-op="range-mod-'+m.key+'" aria-pressed="'+gun.mods.includes(m.key)+'">'+modIcon(m.key)+'<span><b>'+m.name+'</b><small>'+m.description+'</small></span><i></i></button>').join('')+'</section>'+
+    '<section class="rgTargets"><h2>Targets</h2><div class="rgZeds">'+rangeTypes.map(([t,n])=>button('<canvas data-zed="'+t+'"></canvas><span>'+n+'</span>','range-type-'+t,t===r.type?'gold':'')).join('')+'</div>'+
+      '<label>How many</label>'+pick(rangeCounts.map(n=>[n,n]),r.type===11?1:r.count,'count')+'<label>As strong as wave</label>'+pick(rangeWaves.map(n=>[n,n]),r.wave,'wave')+'<label>They</label>'+pick([[0,'Stand still'],[1,'Walk']],+r.walk,'walk')+'</section></div>'+
+    '<div class="rgFoot"><div class="rgCompare"><span><b>'+gun.name+'</b>'+num2(sustained(gun)*2.5)+' damage a second with headshots · <b class="n">'+rangeShots(gun)+'</b> headshot'+(rangeShots(gun)===1?' drops':'s drop')+' this '+rangeTypes.find(t=>t[0]===r.type)[1]+'</span>'+
+      (table.length?'<ol>'+table.map(([i,d,n])=>'<li'+(i===gun.id?' class="on"':'')+'>'+guns[i].name+(n?' <small>'+n+' of 6</small>':'')+'<b>'+num2(d)+'</b></li>').join('')+'</ol>':'<em>Shoot for a few seconds and your guns are compared here.</em>')+'</div>'+
+      (r.again?button('Free practice','range-free','blue')+button((r.again==='clock'?'30 seconds':'30 at once')+' again','range-go','green'):button('30 seconds','range-test-clock','blue')+button('30 at once','range-test-horde','blue')+button('Shoot','range-go','green'))+'</div>'
+}
+const num2=n=>Math.round(n).toLocaleString('en-GB');
+function paintRange(){
+  for(const el of panel.querySelectorAll('[data-zed]')){const t=+el.dataset.zed,k={5:.56,11:.36,3:.74,0:.9,1:.96,4:.84,9:.84,2:.84}[t]||.86,prev=c;c=setup(el,84,84,2);try{const z=range.g.makeZombie(0,t,44);Object.assign(z,{look:1,phase:1});zombie(Object.create(range.g,{scale:{value:k*.72},mode:{value:'fight'},foot:{value:()=>79}}),z)}finally{c=prev}}
+  const d=$('rgDuck');if(d){const prev=c;c=setup(d,210,230,2);local(96,212,3.4,0,()=>{oval(4,0,30,5,'#0b142460');palArt.duck(1.2,0);earDefenders('#ffd257','#d9952a',1)});c=prev}
+}
+function rangeAction(op){
+  if(op==='open'){const from=overlay==='shop'?'shop':overlay==='locker'?'locker':'playmenu';if(from==='shop'&&(coop||game.mode!=='clear'))return;return openRange(from,from==='shop'?game.gun.id:from==='locker'?storeGun:0)}
+  if(!range)return;const r=range,g=r.g,[what,v]=op.split('-'),redo=()=>{fx(700,900,.05,.07,'triangle');renderPanel()};
+  if(what==='leave')return endRange();
+  if(what==='go'&&r.again)return rangeTest(r.again);
+  if(what==='free')r.again=null;
+  if(what==='go'||what==='free'){r.result=null;r.fall=r.board=0;rangeClear();r.test=null;return setOverlay('')}
+  if(what==='setup'){if(r.test){r.again=r.test;r.test=null;rangeClear()}return setOverlay('range')}
+  if(what==='back'){r.result=null;return redo()}
+  if(what==='test')return rangeTest(v);
+  if(what==='gun'&&g.ammo[v]!==undefined){g.gun=g.arsenal[+v];g.reload=g.cool=0;return redo()}
+  if(what==='mod'||what==='all'){
+    const all=optionsFor(g.gun.id).map(m=>m.key),has=g.gun.mods,mods=what==='all'?(has.length>5?[]:all):has.includes(v)?has.filter(m=>m!==v):all.includes(v)?[...has,v]:has;
+    const now=g.arsenal[g.gun.id]=g.configure(g.gun.id,mods);g.gun=now;g.ammo[now.id]=now.mag;g.reload=0;activeGun=-1;return redo()
+  }
+  if(what==='type'&&rangeTypes.some(t=>t[0]===+v)){r.type=+v;rangeClear();return redo()}
+  if(what==='count'&&rangeCounts.includes(+v)){r.count=+v;rangeClear();return redo()}
+  if(what==='wave'&&rangeWaves.includes(+v)){r.wave=g.wave=+v;rangeClear();return redo()}
+  if(what==='walk'){r.walk=v==='1';rangeClear();return redo()}
+}
+
 // ---------- render.js ----------
 function bag(x,y,a,s,variant,hurt){
   const kind=lookOf('bags');if(bagSkins[kind])return skinBag(x,y,a,s,variant,hurt,kind);
@@ -4418,6 +4595,7 @@ function drawScene(g,dt){
   const p=g.player,S=g.scale;
   sightArt(g,dt);bearArt(g);
   ambience(g,g.time,W,H,Array.from({length:26},(_,i)=>[((i*331)%W)+Math.cos(g.time*.5+i)*19,(i%2?g.end:g.top)+Math.sin(i*25+g.time*.65)*23]));
+  rangeArt(g,dt);
   groundKit(g);warnings(g);eventGround(g);
   for(let i=0;i<LANES;i++)barricade(g,i);
   const mates=g.mates||[],actors=[...g.enemies,p,...mates,...g.planks].sort((a,b)=>(a===p||a.mate?(a===p?p:a.player).y:g.foot(a.lane))-(b===p||b.mate?(b===p?p:b.player).y:g.foot(b.lane)));
@@ -5109,8 +5287,8 @@ const perks=[
   ['stubborn','Stubborn Sandbags',18000,'Once a wave, a breaking section holds for #.',2],
   ['second','Second Opinion',20000,'Swap your three boss rewards # a run.',2]
 ].map(([key,name,cost,text,page])=>({key,name,cost,text,page}));
-// Level 2 costs half as much again as level 1, and level 3 two and a half times as much.
-const perkCost=(perk,level)=>perk.cost*[1,1.5,2.5][level-1];
+// The first level is the cheap one, so a new player gets somewhere soon. The next two are for later.
+const perkCost=(perk,level)=>perk.cost*[.6,1.5,2.5][level-1];
 const perkPercent=new Set(['chamber','gloves','rounds','danger','game','monocle','patch','pocket','piggy']),perkAlso={rounds:'opener',game:'tricky',monocle:'focus',patch:'belt'};
 const perkSay=(perk,level)=>perk.text.replace('#',perkValue(perk.key,level)).replace('@',perkAlso[perk.key]?Math.round(perkSteps[perkAlso[perk.key]][level-1]*100)+'%':'');
 const perkValue=(key,level)=>{const n=perkSteps[key][level-1];return perkPercent.has(key)?Math.round(n*100)+'%':key==='insure'?['one combo break','two combo breaks','three combo breaks'][n-1]:key==='stubborn'||key==='panic'?n+(n>1?' seconds':' second'):key==='second'?['once','twice','three times'][n-1]:n+' seconds'};
@@ -5280,13 +5458,15 @@ function readProfile(data={}){
   }
   if(Array.isArray(data.unlocks))for(const i of dyePatterns)if(data.unlocks.includes('dye.'+i.key))p.unlocks.push('dye.'+i.key);
   // 0.16.2 made these free. Whoever paid gets the Bits back, once.
-  p.fair=6;p.back=0;const since=data.fair===true||data.fair===1?1:[2,3,4,5,6].includes(data.fair)?data.fair:0;
+  p.fair=7;p.back=0;const since=data.fair===true||data.fair===1?1:Number.isInteger(data.fair)&&data.fair>1?data.fair:0;
   if(Array.isArray(data.unlocks)){p.back=1200*new Set(paid.filter(k=>since<1&&madeFree.includes(k)||since<2&&madeFree2.includes(k)||since<5&&k==='pal.rock')).size;p.bits+=p.back}
   // 0.18.3 retired four perks. Every level paid for comes back, once.
   if(since<6&&p.outfit.survivor==='lottie')usualHair(p.outfit);
   p.perkBack=0;if(since<3)for(const [key,each] of [['hands',15000],['belt',6000],['steady',11000],['sneakers',4000]])p.perkBack+=each*[0,1,3,7][perkLevel(paid,key)];
   // 0.18.10 made levels 2 and 3 cheaper. The difference comes back, once.
   if(since<4)for(const k of perks)p.perkBack+=k.cost*[0,0,.5,2][perkLevel(p.unlocks,k.key)];
+  // 0.24 took 40% off the first level. The same again.
+  if(since<7)for(const k of perks)if(perkLevel(p.unlocks,k.key))p.perkBack+=Math.round(k.cost*.4);
   p.bits+=p.perkBack;
   p.duos=(Array.isArray(data.duos)?data.duos:[]).filter(d=>d&&typeof d.id==='string'&&d.id.length<20&&[d.wave,d.kills,d.again,d.at].every(n=>Number.isSafeInteger(n)&&n>=0)&&d.wave>0).slice(0,5).map(d=>({id:d.id,wave:d.wave,kills:d.kills,mate:tagName(d.mate),again:d.again,at:d.at}));
   p.book=readBook(data.book);p.name=tagName(data.name);p.picked=data.picked===true;
@@ -6159,7 +6339,7 @@ function storeAction(op){
       const bought=before>career.bits;
       if(bought)mergeStats(career.stats,{bitspent:before-career.bits,unlocks:1,['buy.locker.'+slot+'.'+key]:1});
       persist();tracker.dirty=true;
-      suitUp(game);frozen=false;resize();checkSets();
+      suitUp(game);frozen=false;resize();checkSets();saveRun(); // A set can change the barricade
       if(bought)checkTasks();
       notice=slot==='perk'?perks.find(i=>i.key===key).name+' is now level '+perkLevel(career.unlocks,key):bought?'Unlocked and equipped':'Equipped';
       fx(670,920,.09,.16);if(bought)fx(1120,1620,.06,.18,'sine',.1);
@@ -6249,7 +6429,7 @@ function setAction(what,i){
     const clean=readSets(career.sets,career)[i];career.outfit=structuredClone(clean.outfit);keepDyes(career);career.paint=clean.paint.slice();
     tracker.dirty=true;suitUp(game);frozen=false;checkSets();notice='Wearing '+s.name;fx(670,920,.09,.16);fx(520,780,.07,.14,'triangle',.07)
   }
-  persist();if(what==='wear')resize();renderPanel();hud()
+  persist();if(what==='wear'){resize();saveRun()}renderPanel();hud()
 }
 function renameSet(i,name){syncCareer();const s=career.sets[i];if(!s)return '';s.name=cleanName(name,i);persist();return s.name}
 document.getElementById('panel').addEventListener('change',e=>{if(e.target.matches?.('.setName'))e.target.value=renameSet(+e.target.dataset.set,e.target.value)});
@@ -6279,7 +6459,7 @@ function pickDye(pick,pay){
   const spot=dyeSpot(storeSlot,previewItem),d=(career.dyeOf[spot]||['','']).slice();d[kind==='c'?0:1]=key;if(d[0]||d[1])career.dyeOf[spot]=d;else delete career.dyeOf[spot];
   if(wearing){career.outfit[storeSlot]=previewItem;wearDye(career,storeSlot)}
   if(kind==='c'&&ownColour(key))recentDye(key);
-  dyePick='';persist();tracker.dirty=true;suitUp(game);frozen=false;checkSets();
+  dyePick='';persist();tracker.dirty=true;suitUp(game);frozen=false;checkSets();saveRun();
   if(clashing(career.outfit)&&!stat('feat.fashion')){tracker.feat('fashion');keepLog()}
   notice=mine?'':item.name+' works on everything you can colour';fx(670,920,.09,.16)
 }
@@ -6315,7 +6495,7 @@ function fittingRoom(){
   const action=active?'Equipped':owned?'Equip':item.need?fmt(heads)+' / '+fmt(item.need[storeGun])+' kills':hush(item)?'Secret':item.rank?'Free at rank '+item.rank:career.bits<item.cost?'Need '+bits(item.cost-career.bits)+' more':'Buy &amp; equip '+bits(item.cost);
   const place=['place','pal'].includes(slot),secret=item.rarity==='secret',won=item.feat&&stat('feat.'+item.feat),feat=!secret&&item.feat&&feats.find(f=>f.id===item.feat);
   const dyes=canDye(),trying=storeDye&&dyePick&&dyePatterns.find(i=>'p.'+i.key===dyePick);if(!dyes)storeDye=false;
-  const preview='<section class="fitting"><div class="tryout">'+(gun?guns[storeGun].name:kinds2[slot][0])+'</div>'+(dyes?button(storeDye?'Back':'Patterns','dye-'+(storeDye?'close':'open'),'dyeBtn '+(storeDye?'':'gold')):'')+(gun?button(gunDressed?'Hide upgrades':'Show upgrades','parts-x','dyeBtn wide '+(gunDressed?'gold':'')):'')+
+  const preview='<section class="fitting"><div class="tryout">'+(gun?guns[storeGun].name:kinds2[slot][0])+'</div>'+(dyes?button(storeDye?'Back':'Patterns','dye-'+(storeDye?'close':'open'),'dyeBtn '+(storeDye?'':'gold')):'')+(gun?button(gunDressed?'Hide upgrades':'Show upgrades','parts-x','dyeBtn wide '+(gunDressed?'gold':''))+(practice?'':button(icon('aim')+'Try it','range-open','tryIt')):'')+
     '<div class="showcase">'+(hush(item)?'<span class="unknown">?</span>':'<canvas id="tryArt"></canvas>')+'</div>'+(slot==='bags'?'<div class="stagePick">'+button('‹','stage-0','')+'<span>'+wallNames[wallLook][1]+'<small>Level '+(wallLook+1)+' of 6</small></span>'+button('›','stage-1','')+'</div>':'')+'<h2>'+(trying?trying.name:pieceName(slot,item))+'</h2>'+((trying||item).rarity?'<div class="rarity '+(trying||item).rarity+'">'+rarities[(trying||item).rarity][0]+'</div>':'')+(feat?'<div class="needs">'+(won?'Won with the feat '+feat.name+'.':'Free if you do this: '+feat.text.replace(/^./,ch=>ch.toLowerCase())+'.')+'</div>':'')+(secret&&!won?'<div class="needs">There is a way to win this. Nobody is going to tell you what it is.</div>':'')+(item.need?'<div class="needs">Get '+fmt(item.need[storeGun])+' headshot kills with the '+gunNames[storeGun]+'<div class="recTrack"><i style="width:'+Math.min(100,100*heads/item.need[storeGun])+'%"></i></div></div>':'')+
     (trying?button(career.bits<trying.cost?'Need '+bits(trying.cost-career.bits)+' more':'Buy '+bits(trying.cost),'paid-x','act pink',career.bits<trying.cost):button(action,'buy-'+item.key,'act '+(owned?'green':'pink'),active||!owned&&(item.rank||item.need||secret||career.bits<item.cost)))+'</section>';
   const categories=gun?knownGuns().map(i=>button('<canvas data-gun="'+i+'"></canvas><span>'+guns[i].name+'</span>','model-'+i,i===storeGun?'gold':'')).join(''):
@@ -6626,7 +6806,7 @@ function recordAction(op){
     }else{
       career.off=career.off.includes(key)?career.off.filter(k=>k!==key):[...career.off,key];fx(600,700,.05,.1)
     }
-    persist();suitUp(game);frozen=false;tracker.dirty=true
+    persist();suitUp(game);saveRun();frozen=false;tracker.dirty=true
   }
   renderPanel();hud()
 }
@@ -6820,7 +7000,7 @@ function recordsHTML(){
 
 // ---------- menu.js ----------
 // The main menu, the settings screen and the living title picture behind them.
-const version='0.23.0';
+const version='0.24.0';
 let askReset=false;
 // The sign over the door. Drawn, not typed: two words the same width, a bite, some slime and a guest.
 const wordmark=(()=>{
@@ -6870,7 +7050,7 @@ function modesHTML(){
   const card=(op,art,text,label,look,more='')=>'<div class="modeCard '+look+(lastMode===op?' last':'')+'"><canvas data-mode="'+art+'" data-op="'+op+'"></canvas><p>'+text+'</p>'+button(label,op,look)+more+'</div>';
   return '<button class="backBtn" data-op="close">'+icon('back')+'<span>Back</span></button><h1 id="panelTitle">Choose a mode</h1><div class="modeCards">'+
     card('play','solo',live?runWave():'Defend the barricade alone',live||daily?'Continue solo':'Play solo','green',runLive()&&game.mode!=='over'?'<button class="endRun" data-op="restart">or end this run for '+bits(payout(game).total)+'</button>':'')+
-    card('co-open','duo',savedDuo()?'Carry on where you left off':'Team up with a friend','Play duo','teal')+card('daily','daily',tasks,'Daily run','orange')+'</div>'
+    card('co-open','duo',savedDuo()?'Carry on where you left off':'Team up with a friend','Play duo','teal')+card('daily','daily',tasks,'Daily run','orange')+'</div>'+button(icon('aim')+'<span>Firing range<small>Try any gun on any zombie</small></span>','range-open','rangeBtn')
 }
 function modeKey(k){
   if(k==='Space'||k==='Enter'){panel.querySelector('.modeCard.last>button')?.click();return}
@@ -9061,7 +9241,7 @@ function suitUp(g,daily=!!g.daily){
 // Bonuses first: the sandbags were saved with them in place. A daily run brings its own rules.
 function openRun(){
   game=new Run(eventFX);kitLog={};
-  const day=career.checkpoint?.daily;suitUp(game,typeof day==='string');
+  const day=career.checkpoint?.daily;suitUp(game,!!day); // An ordinary run is saved with an empty day
   if(typeof day==='string'&&/^\d{4}-\d\d-\d\d$/.test(day))game.setDaily(day,twistOf(day).rules);
   if(game.resume(career.checkpoint))return true;
   newRun();return false
@@ -9088,7 +9268,7 @@ function put(id,s){
 function hud(){
   const g=game,gun=g.gun;
   if(g.mode!==priorMode){
-    priorMode=g.mode;stage.classList.toggle('fight',g.mode==='fight');
+    priorMode=g.mode;stage.classList.toggle('fight',g.mode==='fight');stage.classList.toggle('ranging',!!range);
     $('actions').hidden=g.mode!=='ready';$('hints').hidden=g.mode!=='fight'||settings.hints==='off'||touch&&thumbsUsed===3;
     
     $('load').title=g.mode==='ready'?'Browse weapons':'Reload (R)';
@@ -9113,7 +9293,7 @@ let mendShown='';
 // The first headshot and the first headshot kill a new player ever lands. Once each, and quick.
 const firstsSeen=new Set();
 function firsts(d){
-  if(!d.head||stat('headkills')>3)return;
+  if(!d.head||practice||stat('headkills')>3)return;
   const S=game.scale,what=d.kill?'kill':'head';if(firstsSeen.has(what)||stat('first.'+what))return;
   firstsSeen.add(what);tracker.add('first.'+what);const {hx,hy,s}=game.pose(d.z);
   // Its own words, not on top of the usual ones
@@ -9158,6 +9338,10 @@ const gunNotes={0:'Stand still for a moment and the next shot goes exactly where
   15:'Two barrels, one blast each. Get close.',16:'Slow, steady and pays well. The slick lever lets a kill carry on into the next zombie.',
   18:'Aim for heads. Each one in a row makes your fingers faster.',19:'Hold to toast, let go to serve. Golden goes through everyone, burnt explodes.',20:'Fires your own cash. Headshot kills pay it back, and then some.',21:'Every fifth one leaves a peel. Peels stay when you change gun.',22:'Knocks them back down the lane, into whoever is behind.'};
 const gunReady=g=>!g.secret||game.ammo[g.id]!==undefined||!!stat('feat.'+g.secret);
+// Armoured and heavy zombies are what ends most runs, so the shop says which guns can deal with them on the next wave.
+// The test is a Bruiser, all headshots, in under a second and a half. Guns go out of date, and so does the label.
+const heavyTime=(g,w)=>{const n=Math.ceil(healthOf(3,w)/(g.dmg*(g.pellets||1)*2.5)-1e-9);return (n-1)/g.rate+Math.floor((n-1)/g.mag)*g.reload};
+const beatsHeavies=g=>game.wave+(game.mode==='clear'?1:0)>=5&&heavyTime(g,game.wave+(game.mode==='clear'?1:0))<1.5;
 let secretShelf=false;
 function gunCard(id){
   const g=game,gun=g.arsenal[id],owns=g.ammo[id]!==undefined,active=g.gun===gun;
@@ -9168,7 +9352,7 @@ function gunCard(id){
   const label=active?'Upgrade':owns?'Equip':CASH(gun.cost)+lacks(gun.cost,g.cash);
   // A gun you own but are not holding can be picked up by clicking anywhere on its card.
   const full=gun.mods.length>5;
-  return '<div class="card '+(active?'equipped':owns?'mine':'')+(gun.charged?' charged':'')+'"'+(owns&&!active?' data-op="gun'+id+'"':'')+'><header><h3>'+gun.name+'</h3><span>'+(gun.charged?'Charged':full?active?'Equipped':'Max':gun.mods.length?gun.mods.length+' of 6 fitted':active?'Equipped':gun.type)+'</span></header><main><canvas data-gun="'+id+'"></canvas>'+(active&&full?'<b class="maxed">Max</b>':button(label,active?'mods':'gun'+id,'act '+(owns?'green':'gold'),!owns&&g.cash<gun.cost))+'</main><div class="stats"><span>DMG <b>'+(gun.pellets?gun.pellets+'×':'')+Number(gun.dmg.toFixed(1))+'</b></span><span>'+(gun.money?'Shot <b>'+CASH(g.fee):'Mag <b>'+gun.mag)+'</b></span><span><b>'+Number(gun.rate.toFixed(2))+'</b>/s</span><span>Cash <b>×'+gun.pay+'</b></span></div></div>'
+  return '<div class="card '+(active?'equipped':owns?'mine':'')+(gun.charged?' charged':'')+'"'+(owns&&!active?' data-op="gun'+id+'"':'')+'><header><h3>'+gun.name+'</h3><span>'+(gun.charged?'Charged':full?active?'Equipped':'Max':gun.mods.length?gun.mods.length+' of 6 fitted':active?'Equipped':beatsHeavies(gun)?'<i class="heavy" title="'+gun.type+'. Headshots drop a Bruiser in under 1.5 seconds on the next wave">Beats heavies</i>':gun.type)+'</span></header><main><canvas data-gun="'+id+'"></canvas>'+(active&&full?'<b class="maxed">Max</b>':button(label,active?'mods':'gun'+id,'act '+(owns?'green':'gold'),!owns&&g.cash<gun.cost))+'</main><div class="stats"><span>DMG <b>'+(gun.pellets?gun.pellets+'×':'')+Number(gun.dmg.toFixed(1))+'</b></span><span>'+(gun.money?'Shot <b>'+CASH(g.fee):'Mag <b>'+gun.mag)+'</b></span><span><b>'+Number(gun.rate.toFixed(2))+'</b>/s</span><span>Cash <b>×'+gun.pay+'</b></span></div></div>'
 }
 // Before and after for one upgrade, worked out from the real gun rather than written by hand.
 const sustained=g=>g.dmg*(g.pellets||1)*(g.splash?1.3:1)*g.mag/(g.mag/g.rate+g.reload);
@@ -9206,7 +9390,7 @@ function upgradeHTML(gun){
 }
 function shopHTML(){
   let g=game;
-  const top='<div class="notes"><h1 id="panelTitle">Shop</h1><div class="tabs">'+button('Weapons','guns',tab==='guns'?'gold':'')+button('Attachments','mods',tab==='mods'?'gold':'')+button('Defences','wall',tab==='wall'?'gold':'')+button('Power-ups','kit',tab==='kit'?'gold':'')+'</div><div class="cashDisplay">'+icon('notes')+CASH(g.cash)+'</div></div>'+closeButton;
+  const top='<div class="notes"><h1 id="panelTitle">Shop</h1><div class="tabs">'+button('Weapons','guns',tab==='guns'?'gold':'')+button('Attachments','mods',tab==='mods'?'gold':'')+button('Defences','wall',tab==='wall'?'gold':'')+button('Power-ups','kit',tab==='kit'?'gold':'')+(g.mode==='clear'&&!coop&&!practice?button(icon('aim')+'Try guns','range-open','tryGuns'):'')+'</div><div class="cashDisplay">'+icon('notes')+CASH(g.cash)+'</div></div>'+closeButton;
   if(tab==='mods')return top+upgradeHTML(g.gun);
   if(tab==='kit')return top+kitShopHTML();
   if(tab==='guns')return top+'<div class="inventory'+(secretShelf?' secrets':'')+'">'+(secretShelf?secretGuns:regularGuns).map(gunCard).join('')+(secretShelf?'</div>':'<button class="card door" data-op="shelf"><span class="unknown">?</span><b>Secret weapons</b><small>'+secretGuns.filter(i=>gunReady(g.arsenal[i])).length+' of '+secretGuns.length+' found</small></button></div>')+
@@ -9245,12 +9429,14 @@ function renderPanelNow(){
   if(overlay==='daily')html=dailyHTML();
   if(overlay==='codes')html=codesHTML();
   if(overlay==='bug')html=bugHTML();
+  if(overlay==='range')html=rangeHTML();
   panel.innerHTML=html;
   if(overlay==='locker')paintPreviews();
   if(overlay==='menu')paintFace();
   if(overlay==='help')paintHelp();
   if(overlay==='book')paintBook();
   if(overlay==='playmenu')paintModes();
+  if(overlay==='range')paintRange();
   if(overlay==='summary')paintEnd();
   if(overlay==='coop'){paintTeam();paintDuo()}
   if(overlay==='shop'&&coop)coShopDress();
@@ -9268,7 +9454,7 @@ function tooSoon(){
   calmUntil=Math.max(calmUntil,Math.min(now+300,calmLimit));return true
 }
 // Panels that open on top of another screen and go back to it when closed.
-const subPanels=new Set(['shop','locker','restart','records','settings','help','daily','codes','bug','book','playmenu']);
+const subPanels=new Set(['shop','locker','restart','records','settings','help','daily','codes','bug','book','playmenu','range']);
 function setOverlay(next,back=false){
   if(!back){if(!subPanels.has(next))trail=[];else if(next!==overlay)trail.push(overlay)}
   if(next==='menu')home=true;else if(!subPanels.has(next)&&!(next==='coop'&&!coop))home=false;
@@ -9295,6 +9481,7 @@ function closePanel(){
   else if(overlay==='pause')setOverlay('');
 }
 function pause(){
+  if(range)return overlay?range.result?rangeAction('back'):closePanel():endRange();
   if(practice)return endPractice();
   if(overlay==='coop'&&looking)return coopAction('co-looked');
   if(overlay==='coop'&&!coop)return coopAction('co-leave');
@@ -9320,6 +9507,7 @@ function goHome(){
   setOverlay('menu')
 }
 function shop(){
+  if(range)return overlay==='range'?closePanel():overlay?0:rangeAction('setup');
   if(coop){if(overlay==='shop')closePanel();else if(!overlay&&game.mode==='fight')setOverlay('shop');return}
   if(lessonOn()&&!lesson.opened)return;
   if(overlay==='shop')closePanel();else if(!overlay||overlay==='clear')setOverlay('shop');
@@ -9331,6 +9519,7 @@ panel.addEventListener('click',e=>{
   if(op==='start')return start();
   if(op.startsWith('co-'))return coopAction(op);
   if(coop&&coShop(op))return;
+  if(op.startsWith('range-'))return rangeAction(op.slice(6));
   if(op==='close')return closePanel();
   if(overlay==='playmenu'&&modeOps.includes(op))rememberMode(op);
   if(op==='modes')return pressPlay();
@@ -9473,6 +9662,7 @@ function pointerUp(e){
   if(rightPointer===e.pointerId){rightPointer=null;fireHeld=false}
 }
 for(const ev of ['pointerup','pointercancel','lostpointercapture'])window.addEventListener(ev,pointerUp);
+$('rangeBar').addEventListener('click',e=>{const b=e.target.closest('button');if(b&&range&&!overlay){b.blur();rangeAction(b.dataset.range)}});
 $('mend').addEventListener('pointerdown',e=>{e.preventDefault();mendHeld=true});
 for(const ev of ['pointerup','pointercancel','pointerleave'])$('mend').addEventListener(ev,()=>{mendHeld=false});
 field.oncontextmenu=e=>e.preventDefault();
@@ -9530,7 +9720,7 @@ window.addEventListener('keyup',e=>{
   if(e.key==='Meta')keys.clear();
   if(e.code==='Space'&&e.target.tagName==='BUTTON'&&!e.target.matches(':focus-visible'))e.preventDefault()
 });
-function away(){release();keys.clear();if(!coop&&settings.blur==='on'&&!overlay&&game.mode==='fight')setOverlay('pause')}
+function away(){release();keys.clear();if(!coop&&settings.blur==='on'&&!overlay&&game.mode==='fight')range?range.test||setOverlay('range'):setOverlay('pause')}
 window.addEventListener('blur',away);
 document.addEventListener('visibilitychange',()=>{if(document.hidden){away();keepLog();music.rest()}else wakeAudio()});
 window.addEventListener('pagehide',keepLog);
@@ -9575,7 +9765,7 @@ setOverlay(game.mode==='over'?'over':'menu');
 // Ranks earned before there were rewards for them pay out on the first visit.
 if(oldRanks){persist();const n=rankFor(career.lifetime).level-1;if(n)toast('Rank rewards',n+(n>1?' rewards':' reward')+' for your rank','See Records')}
 if(career.tokensBack){toast('Bonuses rebalanced','Your tokens are back, ready to place','Records');career.tokensBack=false;persist()}
-if(career.perkBack){toast('Perks reworked','Your refund for the changes','+'+fmt(career.perkBack)+' Bits');career.perkBack=0;persist()}
+if(career.perkBack){toast('Perks are cheaper','Here is the difference','+'+fmt(career.perkBack)+' Bits');career.perkBack=0;persist()}
 if(career.back){toast('Now free','More looks are free','+'+fmt(career.back)+' Bits');career.back=0;persist()}
 checkSets();
 requestAnimationFrame(frame);
