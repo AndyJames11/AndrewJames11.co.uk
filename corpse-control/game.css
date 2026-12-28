@@ -881,7 +881,7 @@ h3{font-size:30rem;-webkit-text-stroke:4rem var(--ink)}
 .shop.guns .card:not(.door,.mystery) .stats{padding:5rem 13rem 7rem}
 .shop.guns .card.door{height:100%}
 .shop.guns .secrets .card{min-height:262rem}
-.shop .kitGrid{grid-auto-rows:285rem}.shop .kitCard svg{width:84rem;height:84rem;margin:6rem 0 8rem}
+.shop .kitGrid{grid-template-columns:repeat(6,minmax(0,1fr));gap:10rem;grid-auto-rows:285rem}.shop .kitCard{padding:10rem 9rem 12rem}.shop .kitCard svg{width:84rem;height:84rem;margin:6rem 0 8rem}
 #panel.shop .kitCard p{font-size:19rem}
 #panel.shop .defence.split{height:610rem}
 
@@ -1293,6 +1293,19 @@ body:has(#panel:is(.menu,.records,.book,.locker,.settings,.help,.daily,.codes)) 
 .syncPick{display:grid;grid-template-columns:1fr 1fr;gap:18rem;margin:14rem 0 18rem}.syncPick section{padding:16rem;border-radius:16rem;border:3rem solid var(--ink);background:#14243a}.syncPick small{font:700 17rem/1 Barlow;color:#9db4cd;text-transform:uppercase}.syncPick section>b{display:block;font:italic 700 34rem/1.2 Barlow;color:#ffd257}.syncPick ul{list-style:none;margin:6rem 0 14rem;padding:0;font:700 19rem/1.5 Nunito}
 .oldList{display:grid;gap:8rem;max-height:380rem;overflow:auto;margin:12rem 0}.oldList>div{display:flex;align-items:center;justify-content:space-between;gap:16rem;padding:9rem 12rem 9rem 18rem;border-radius:12rem;border:3rem solid var(--ink);background:#14243a;text-align:left}.oldList b{display:block;font:700 21rem/1.2 Barlow}.oldList small{font:600 16rem Nunito;color:#a9c0da}#panel .oldList button{height:46rem;font-size:19rem}
 #panel .syncCard button,#panel .syncPick button{height:54rem;padding:0 18rem 3rem;font-size:23rem;white-space:nowrap}.purse.owed{color:#ffb35c;white-space:nowrap}
+/* Anonymous stats */
+.countNote{position:absolute;left:59.5%;bottom:22rem;transform:translateX(-50%);width:640rem;box-sizing:border-box;padding:13rem 18rem 15rem;border-radius:15rem;border:3rem solid var(--ink);background:#14263df2;box-shadow:0 4rem #0912217a;text-align:center;z-index:3}#panel .countNote p{margin:0 0 10rem;font:600 18rem/1.35 Nunito;color:#dbe7f5}#panel .countNote b{display:block;margin-bottom:4rem;font:italic 700 25rem/1.1 Barlow;color:#fff7da;text-transform:uppercase}.countNote>div{display:flex;justify-content:center;gap:12rem}#panel .countNote button{height:44rem;font-size:20rem;padding:0 18rem 3rem}
+.touch #panel .countNote{width:760rem;bottom:14rem}.touch #panel .countNote p{font-size:21rem}.touch #panel .countNote button{height:54rem;font-size:23rem}
+#panel.counts{width:900rem}.countRows{display:grid;grid-template-columns:1fr 1fr;gap:6rem 18rem;margin:12rem 0}.countRows>div{display:flex;justify-content:space-between;gap:12rem;padding:7rem 13rem;border-radius:9rem;background:#14243a;text-align:left;font:600 17rem/1.3 Nunito}.countRows span{color:#a9c0da}.countRows b{text-align:right;color:#fff7da}.countOn.on b{color:#9ed659}
+/* Selling, throwing on a phone, and the number on the netball top */
+#panel .card .sell{height:30rem;padding:0 10rem 2rem;font-size:16rem;border-radius:9rem;white-space:nowrap}#panel .card .sell.sure{background:linear-gradient(#ff7b62,#d9402f);color:#fff}
+.touch #panel .card .sell{height:38rem;font-size:19rem}
+#throwRing{position:absolute;width:210rem;height:150rem;margin:-75rem 0 0 -105rem;border-radius:50%;border:5rem dashed #ffd257;background:#ffd25724;box-shadow:0 0 0 3rem #0b142480;pointer-events:none}
+#throwTip{position:absolute;left:50%;top:104rem;transform:translateX(-50%);padding:10rem 22rem;border-radius:13rem;border:3rem solid var(--ink);background:#14263de8;color:#dbe7f5;font:700 25rem/1.1 Barlow;white-space:nowrap;pointer-events:none}#throwTip b{color:#ffd257}
+#stage::after{content:"";position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .15s;background:radial-gradient(ellipse at center,transparent 45%,#2f6fd0a0)}#stage.slowed::after{opacity:1}
+.kitSlot.aiming{box-shadow:0 0 0 4rem #ffd257}
+#panel .card .sell{-webkit-text-stroke:0;text-shadow:none}#panel .card .heavyText,#panel .card .lose{color:#ffb35c;white-space:nowrap}
+#panel .bibPick{display:flex;align-items:center;justify-content:flex-end;align-self:stretch;width:100%;box-sizing:border-box;padding-right:14rem;gap:10rem;font:700 20rem/1 Barlow;color:#dbe7f5;margin:2rem 0}#panel .bibPick input{width:70rem;height:40rem;text-align:center;border-radius:10rem;border:3rem solid var(--ink);background:#0d1a2c;color:#ffd257;font:700 25rem/1 Barlow}
 
 /* Sits behind the game, so it is only ever seen if the game has not started */
 #loading{position:fixed;inset:0;display:grid;place-content:center;justify-items:center;gap:12px;padding:24px;font:700 18px/1.4 sans-serif;text-align:center;color:#c7d6eb}

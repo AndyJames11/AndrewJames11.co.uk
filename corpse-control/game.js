@@ -120,7 +120,7 @@ function optionsFor(id){
 }
 // Small permanent bonuses bought with Cred tokens. Every value is a fraction, so .01 is 1%.
 // The second row only ever comes from wearing a full outfit.
-const noBuff={dmg:0,head:0,rate:0,reload:0,mag:0,spread:0,bloom:0,cash:0,wall:0,repair:0,move:0,boss:0,
+const noBuff={bib:0,dmg:0,head:0,rate:0,reload:0,mag:0,spread:0,bloom:0,cash:0,wall:0,repair:0,move:0,boss:0,
   shop:0,slow:0,steady:0,guard:0,bounty:0,mend:0,nine:0};
 // Perks bought with Bits. Three levels each, and these are totals, not extras.
 const perkSteps={patch:[.15,.22,.30],gloves:[.10,.15,.20],rounds:[.15,.25,.35],opener:[.25,.50,.75],danger:[.05,.10,.15],game:[.10,.20,.30],tricky:[.05,.10,.15],monocle:[.15,.25,.35],focus:[.12,.18,.25],chamber:[.25,.35,.50],
@@ -289,14 +289,16 @@ const kitList=[
   ['grenade','Grenade',250,9,true,'Blows up a group of zombies.'],
   ['mine','Landmine',200,9,true,'Waits for the first zombie to step on it.'],
   ['molotov','Molotov',400,6,true,'Burns everything that walks through for 7 seconds.'],
+  ['pillow','Cosy cushion',450,6,true,'Zombies near it nod off for 5 seconds. Bosses for 2.'],
   ['combo','Combo boost',600,3,false,'+25 combo for cash. Records only count your own.'],
   ['freeze','Deep freeze',800,3,false,'Stops every zombie for 6 seconds. Bosses for 3.'],
   ['ammo','Endless ammo',900,3,false,'45 seconds without reloading.'],
   ['cash','Double cash',900,3,false,'Every kill pays twice for 60 seconds.'],
   ['turret','Turret',1200,2,false,'Shoots by itself for 45 seconds.'],
   ['car','Runaway car',1500,3,true,'Ploughs down a lane and flattens the lot.'],
-  ['nuke','Nuke',4000,1,false,'Clears the field. Bosses lose a third of their health. Once per wave.']
+  ['nuke','Nuke',4000,1,false,'Clears the field. Bosses lose a third. One use every three waves.']
 ].map(([key,name,cost,most,aimed,text])=>({key,name,cost,most,aimed,text}));
+const nukeEvery=3;
 const kitCost=(item,held)=>Math.round(item.cost*(1+.5*held)/10)*10;
 // ---------- Grave Charge: every 115 on the combo wakes something in the gun you are holding ----------
 const chargeEvery=115;
@@ -329,9 +331,9 @@ const deals={
   briefcase:{kind:'gamble',name:'Mystery Briefcase',rate:30,text:'30% chance of double your money. 35% chance of a refund. 35% chance of a photograph.'},
   oil:{kind:'gamble',name:'Experimental Gun Oil',rate:20,text:'65% chance of shooting 30% faster next wave. 35% chance of shooting 10% slower.'},
   cover:{kind:'gamble',name:'Barricade Insurance',rate:20,text:'The first section to break next wave is rebuilt on the spot at half health. If none do, thanks for the money.'},
-  brick:{kind:'joke',name:'An Actual Brick',flat:50,text:'It is a brick. No gameplay benefit.'},
+  brick:{kind:'joke',name:'An Actual Brick',flat:50,text:'It is a brick. No gameplay benefit. Probably.'},
   air:{kind:'joke',name:'Premium Air',flat:100,text:'One jar, lightly used. No gameplay benefit.'},
-  button:{kind:'joke',name:'Emergency Duck',flat:150,text:'A big red button. Works once. No gameplay benefit.'}
+  button:{kind:'joke',name:'Emergency Duck',flat:150,text:'A big red button. Works once. Nobody will say what it does.'}
 };
 const dealKeys=Object.keys(deals),boonMax={rounds:2,time:1,temp:1,oil:1,jam:1,cover:1,brick:1,air:1,button:1};
 // The whole run is planned from one number, so refreshing the page never changes what is coming.
@@ -364,7 +366,7 @@ class Run {
   }
   get room(){return roomFor(this.wave)}
   // Everything thrown, placed or parked. None of it outlives the wave.
-  clearField(){this.fin=null;this.saved=0;this.petUsed=false;this.panicked=false;this.prime=-1;this.dry=false;this.nuked=false;this.lostCash=0;this.sentryHeat=0;this.sentryCool=0;this.sentryAim=0;this.ducks=[];this.crate=null;this.dropped=false;this.condemned=false;this.scuffed=false;this.workFor=0;this.workTick=0;this.marks=[];this.planks=[];this.daze=0;this.safeAt=0;this.brickAt=0;this.digAt=0;this.edge=0;this.trod=0;this.laneAt=-1;this.laneFor=0;this.laneMost=0;this.razed=false;this.peels=[];this.coins=[];this.stub=null;this.stubUsed=false;this.heat=0;this.bombs=[];this.fires=[];this.mines=[];this.turrets=[];this.cars=[];this.bear=null;this.bearAt=0;this.lonely=0;this.useCool=0;this.mending=-1;this.mendTime=0;this.sight=[]}
+  clearField(){this.fin=null;this.pillows=[];this.flock=[];this.catching=null;this.saved=0;this.petUsed=false;this.panicked=false;this.prime=-1;this.dry=false;this.lostCash=0;this.sentryHeat=0;this.sentryCool=0;this.sentryAim=0;this.ducks=[];this.crate=null;this.dropped=false;this.condemned=false;this.scuffed=false;this.workFor=0;this.workTick=0;this.marks=[];this.planks=[];this.daze=0;this.safeAt=0;this.brickAt=0;this.digAt=0;this.edge=0;this.trod=0;this.laneAt=-1;this.laneFor=0;this.laneMost=0;this.razed=false;this.peels=[];this.coins=[];this.stub=null;this.stubUsed=false;this.heat=0;this.bombs=[];this.fires=[];this.mines=[];this.turrets=[];this.cars=[];this.bear=null;this.bearAt=0;this.lonely=0;this.useCool=0;this.mending=-1;this.mendTime=0;this.sight=[]}
   // A daily run has its own dice and its own twist.
   setDaily(day,rules){this.daily=day;this.planned=null;this.fate=Math.abs([...day].reduce((a,c)=>Math.imul(a,31)+c.charCodeAt(0)|0,23));this.rules=rules||{};this.arsenal=this.arsenal.map(g=>this.configure(g.id,g.mods));this.gun=this.arsenal[this.gun.id];for(const g of this.arsenal)if(this.ammo[g.id]!==undefined)this.ammo[g.id]=g.mag;this.wall.fill(this.wallMax);this.total=this.count(this.wave)}
   get plan(){return this.planned||=makePlan(this.fate,w=>this.bossWave(w))}
@@ -454,7 +456,7 @@ class Run {
     const {done,wall,tier,cash,kills,earnings,shots,headshots,best,combo,gun,ammo,score,spent,continues,bosses,headkills,topKill,topGun,fired,revived,legacy,touched,missed,fixed,fitted,gift,held,bears,chargeStep,chargeReady,seen,spared,rerolls,nana,landed,mends,boomkills,duckkills,still,daily,sentry,sentryMode,perkCash}=this;
     return {v:2,failed,done,wall:[...wall],tier,cash,kills,earnings,shots,headshots,best,combo,score,spent,continues,bosses,headkills,topKill,topGun,fired,revived,legacy,touched,missed,fixed,fitted,gift,held,bears,chargeStep,chargeReady,seen,spared,rerolls,nana,landed,mends,boomkills,duckkills,still,daily,sentry,sentryMode,perkCash,fin:this.finAt,trek:Math.round(this.trek),clock:Math.round(this.clock),contract:this.contract,fate:this.fate,rid:this.rid,boons:{...this.boons},stall:this.stall?[...this.stall]:null,tally:[...this.tally],charged:[...this.charged],
       offer:this.offer?[...this.offer]:null,active:Object.fromEntries(Object.entries(this.active).map(([k,v])=>[k,Math.max(.1,Math.round(v*10)/10)])),
-      gun:gun.id,mods:this.arsenal.map(g=>[...g.mods]),owned:guns.filter(g=>ammo[g.id]!==undefined).map(g=>g.id)};
+      gun:gun.id,mods:this.arsenal.map(g=>[...g.mods]),owned:guns.filter(g=>ammo[g.id]!==undefined).map(g=>g.id),had:this.had||0,nukeAt:this.nukeAt||0};
   }
   resume(data){
     if(!data||this.mode!=='ready'||tiers[data.tier]===undefined)return false;
@@ -501,6 +503,7 @@ class Run {
     for(const [k,v] of Object.entries(data.active||{}))if(Object.hasOwn(effectNames,k)&&v>0&&v<=600)this.active[k]=v;
     this.wall=data.wall.map(h=>Math.min(h,this.wallMax));this.gun=this.arsenal[data.gun];
     for(let i of data.owned)this.ammo[i]=this.arsenal[i].mag;
+    const count=n=>Number.isSafeInteger(n)&&n>0?n:0;this.had=count(data.had);this.nukeAt=Math.min(count(data.nukeAt),this.done+1);
     this.wave=this.done+1;this.total=this.count(this.wave);this.finAt=this.finale(this.wave)&&[2,3].includes(data.fin)?data.fin:1;
     if(data.failed)this.mode='over';
     return true
@@ -688,7 +691,7 @@ class Run {
     }
     this.away[g.id]=0;this.away[this.gun.id]=0;this.heat=0;
     this.gun=g;this.reload=this.kick=this.bloom=this.settleDelay=this.hand=0;this.cool=.16;
-    if(buying)this.pay(g.cost,'gun',i);else this.emit('equip');
+    if(buying){this.had=(this.had||0)|1<<i;this.pay(g.cost,'gun',i);this.sweep()}else this.emit('equip');
     if(!this.ammo[i]) this.load();
   }
   install(key){
@@ -700,11 +703,22 @@ class Run {
     this.reload*=next.reload/prev.reload;
     this.bloom*= (next.peak-next.rest)/(prev.peak-prev.rest);
     this.gun=this.arsenal[i]=next;
-    this.pay(cost,'mod',key);
-    this.sweep();return true
+    this.pay(cost,'mod',key);return true
   }
-  // Every gun in the shop, with everything fitted.
-  sweep(){if(regularGuns.every(id=>this.ammo[id]!==undefined&&this.arsenal[id].mods.length===6))this.emit('secret','maxed')}
+  // A fifth of what the gun and everything on it costs. The Pistol is not for sale.
+  sellPrice(i){
+    const g=this.arsenal[i];if(!i||!g||this.ammo[i]===undefined)return 0;
+    return Math.floor((g.cost+g.mods.reduce((n,k)=>n+this.price(optionsFor(i).find(m=>m.key===k)?.cost||0),0))*.2)
+  }
+  sell(i){
+    const n=this.sellPrice(i);if(!n)return false;
+    if(this.gun.id===i)this.equip(0);
+    this.had=(this.had||0)|1<<i;delete this.ammo[i];this.charged=this.charged.filter(k=>k!==i);this.arsenal[i]=this.configure(i,[]);
+    this.cash+=n;this.emit('sold',{id:i,n});return true
+  }
+  // Every gun in the shop, in one run. Whatever has been sold since still counts.
+  get swept(){return regularGuns.filter(id=>this.ammo[id]!==undefined||(this.had||0)>>id&1).length}
+  sweep(){if(this.swept>=regularGuns.length)this.emit('secret','maxed')}
   // Stand still, let the pistol settle, and the next shot goes exactly where you point.
   get settled(){return this.gun.id===0&&!this.bloom&&!this.player.walk}
   spread(){
@@ -807,7 +821,7 @@ class Run {
         const [t,part]=this.meet(z,b,dx,dy);
         if(t<=1&&t<closest){closest=t;enemy=z;zone=part}
       }
-      for(const g of this.globs){
+      for(const g of this.globs){if(g.back||g.duck)continue;
         const t=g.gone?2:segmentEllipse(b.x,b.y,dx,dy,g.x,g.y,(g.truck?25:17)*this.scale,(g.truck?25:17)*this.scale);
         if(t<=1&&t<closest){closest=t;glob=g;enemy=null}
       }
@@ -1118,11 +1132,14 @@ class Run {
     else if(key==='pack')out.kit={...packFor(this.done)[0]};
     else if(key==='mod'){
       const next=this.configure(this.gun.id,[...this.gun.mods,this.bestMod().key]);
-      this.ammo[next.id]=next.mag;this.arsenal[next.id]=this.gun=next;this.sweep()
+      this.ammo[next.id]=next.mag;this.arsenal[next.id]=this.gun=next
     }
     this.offer=null;return out
   }
   // ---------- Power-ups ----------
+  // One nuke every three waves, wherever it came from. How many waves until the next may go off
+  get nuked(){return this.nukeWait>0}
+  get nukeWait(){return this.nukeAt?Math.max(0,this.nukeAt+nukeEvery-(this.mode==='clear'?this.done+1:this.wave)):0}
   // The best spot for someone who has not aimed: the thickest part of the crowd, or whoever is closest.
   crowdSpot(){
     const live=this.enemies.filter(z=>z.hp>0&&!(z.fade>0)&&z.x<this.W-10);let best=null,most=-1;
@@ -1135,12 +1152,12 @@ class Run {
   }
   use(key,x,y){
     if(this.mode!=='fight'||this.useCool>0||key==='nuke'&&this.nuked)return false;
-    if(key==='nuke')this.nuked=true;
+    if(key==='nuke'){this.nukeAt=this.wave;this.emit('counted',{what:'nuke'})}
     const S=this.scale,power=hpScale(this.wave);
     if(x===undefined)[x,y]=this.crowdSpot();
     x=clamp(x,this.line+40,this.W-10);y=clamp(y,this.top,this.end);
     switch(key){
-      case 'grenade':case 'molotov':this.bombs.push({key,x0:this.player.x,y0:this.player.y-70*S,x1:x,y1:y,x:this.player.x,y:this.player.y-70*S,t:0,time:.62});break;
+      case 'grenade':case 'molotov':case 'pillow':this.bombs.push({key,x0:this.player.x,y0:this.player.y-70*S,x1:x,y1:y,x:this.player.x,y:this.player.y-70*S,t:0,time:.62});break;
       case 'mine':{const lane=clamp(Math.floor((y-this.top)/this.row),0,6);this.mines.push({lane,x,arm:.4});break}
       case 'combo':this.boost(25);break;
       case 'freeze':for(const z of this.enemies)if(z.hp>0)z.frozen=z.k.boss?3:6;break;
@@ -1197,9 +1214,19 @@ class Run {
       b.x=b.x0+(b.x1-b.x0)*b.t;b.y=b.y0+(b.y1-b.y0)*b.t-190*S*4*b.t*(1-b.t)*.5;
       if(b.t<1)continue;
       if(b.key==='grenade')this.boom(b.x1,b.y1,{r:175*S,dmg:330*power,by:'item'});
+      else if(b.key==='pillow'){this.pillows.push({x:b.x1,y:b.y1,left:5,slept:new Set});this.emit('cosy',{x:b.x1,y:b.y1})}
       else{this.fires.push({x:b.x1,y:b.y1,left:7,rx:150*S,ry:62*S,tick:0});this.emit('fire',{x:b.x1,y:b.y1})}
     }
     this.bombs=this.bombs.filter(b=>b.t<1);
+    // Whoever is near the pillow when it lands dozes off, and so does anybody who wanders up to it. Once each
+    for(const o of this.pillows){
+      o.left-=dt;
+      for(const z of this.enemies){
+        if(z.hp<=0||z.fade>0||z.dig||z.rise>0||o.slept.has(z)||((z.x-o.x)/(150*S))**2+((this.foot(z.lane)-o.y)/(100*S))**2>1)continue;
+        o.slept.add(z);z.sleep=Math.max(z.sleep||0,z.k.boss?2:5);z.lift=z.build=z.windup=z.charge=0;z.biting=false;this.emit('dozed',{x:z.x,y:this.foot(z.lane),hush:z.type===SCREAMER&&!z.screamed})
+      }
+    }
+    this.pillows=this.pillows.filter(o=>o.left>0);
     for(const f of this.fires){
       f.left-=dt;f.tick-=dt;
       if(f.tick>0)continue;
@@ -1313,7 +1340,7 @@ class Run {
     }
     for(const b of this.bullets)if(!b.result){b.life+=dt;this.advance(b,b.speed*dt)}
     this.bullets=this.bullets.filter(b=>!b.result);
-    this.field(dt);this.events(dt);
+    this.field(dt);this.events(dt);if(this.flock?.length||this.catching)this.moveDucks(dt);
     this.enemies=this.enemies.filter(z=>z.hp>0);
     for(let i=0;i<LANES;i++)this.dent[i]=Math.max(0,this.dent[i]-dt);
     this.moveGlobs(dt);
@@ -1323,9 +1350,10 @@ class Run {
       if(z.hp<=0)continue; // Already gone, for example in a Bloater blast this tick
       const i=z.lane,s=z.k.size*this.scale;
       z.flash=Math.max(0,z.flash-dt);z.stun=Math.max(0,z.stun-dt);z.steady=Math.max(0,z.steady-dt);z.swing=Math.max(0,z.swing-dt*3);
-      z.burning=Math.max(0,z.burning-dt);
-      if(z.frozen>0){z.frozen=Math.max(0,z.frozen-dt);if(z.groove){z.phase+=dt*9;if(!z.frozen)z.groove=false}continue}
+      z.burning=Math.max(0,z.burning-dt);if(z.muddle)z.muddle=Math.max(0,z.muddle-dt);
+      if(z.frozen>0){z.frozen=Math.max(0,z.frozen-dt);if(z.sleep)z.sleep=Math.max(0,z.sleep-dt);if(z.groove){z.phase+=dt*9;if(!z.frozen)z.groove=false}continue}
       if(z.push>0){this.slide(z,dt);continue}
+      if(z.sleep>0){z.sleep=Math.max(0,z.sleep-dt);continue}
       if(z.slip>0){z.slip=Math.max(0,z.slip-dt);continue}
       if(z.rise>0){z.rise=Math.max(0,z.rise-dt);continue}
       if(z.reel>0){z.reel=Math.max(0,z.reel-dt);z.phase+=dt*3;continue}
@@ -1345,7 +1373,7 @@ class Run {
       z.biting=waiting&&z.x<=attackAt+62*this.scale;
       if(z.biting){
         z.phase+=dt*1.7;
-        z.attack-=dt;
+        z.attack-=z.muddle>0?dt*.5:dt;
         if(z.attack<=0){
           z.attack=.96;z.swing=1;z.bit=true;
           this.bite(i,z.k.dmg*biteScale(this.wave));
@@ -1353,7 +1381,7 @@ class Run {
         }
       }else if(!z.stun&&z.x>stop){
         const legs=z.crawl&&z.type!==CRAWLER?.42:1-Math.min(.3,z.limp*(z.type===TANK?.03:.1));
-        const v=z.speed*legs*(z.rally?1.45:1)*(z.charge>0?3.6:1)*(z.type===IRON&&!z.armour?1.7:1)*(this.active.slow?.65:1)*(this.boons.time?z.k.boss?.95:.85:1)*(1-this.buff.slow);
+        const v=z.speed*legs*(z.rally?1.45:1)*(z.charge>0?3.6:1)*(z.type===IRON&&!z.armour?1.7:1)*(this.active.slow?.65:1)*(z.muddle>0?.45:1)*(this.boons.time?z.k.boss?.95:.85:1)*(1-this.buff.slow);
         z.x=Math.max(stop,z.x-v*dt);z.phase+=dt*Math.min(150,v)*.103;
       }
       if(!z.over&&z.x<this.line-8){z.over=true;this.panic(z)}
@@ -1361,10 +1389,10 @@ class Run {
       if(z.x<=0){this.mode='over';this.bullets=[];this.emit('over');return}
     }
     this.enemies=this.enemies.filter(z=>z.hp>0);
-    if(!this.pending.length&&!this.enemies.length&&!this.range&&!this.fin)this.cleared()
+    if(!this.pending.length&&!this.enemies.length&&!this.range&&!this.fin&&!this.catching?.thrown)this.cleared()
   }
   cleared(){
-      this.bullets=[];this.globs=[];this.score+=100*this.wave;
+      this.bullets=[];this.globs=[];this.flock=[];this.catching=null;this.score+=100*this.wave;
       this.contract='';
       if(this.bossWave(this.wave))this.offer=rollOffer(this,this.daily?this.dealt(this.wave)[1]:Math.random);
       this.done=this.wave;this.settleEvent();this.bonus=clearPay(this.wave);this.bounty=this.bossWave(this.wave)?bountyFor(this.wave):0;if(this.bonus+this.bounty)this.grant(this.bonus+this.bounty);
@@ -1376,14 +1404,23 @@ class Run {
   moveGlobs(dt){
     for(const g of this.globs){
       if(g.gone)continue;
+      if(g.back?.hp>0){const h=this.pose(g.back);g.x1=h.hx;g.y1=h.hy}
       g.t=Math.min(1,g.t+dt/g.time);
       g.x=g.x0+(g.x1-g.x0)*g.t;g.y=g.y0+(g.y1-g.y0)*g.t-150*this.scale*4*g.t*(1-g.t)*.55;
       if(g.t>=1){
         g.gone=true;
         if(g.truck){finBonk(this,g);continue}
+        if(g.duck){this.landDuck();continue}
+        if(g.back){
+          const z=g.back;if(!(z.hp>0))continue;
+          z.lift=0;z.reel=z.muddle=4;z.biting=false;this.emit('returnedbrick',{x:g.x,y:g.y,z});this.hurt(z,Math.min(45*hpScale(this.wave),Math.max(0,z.hp-1)),{id:-1,by:'item'});continue // Never a kill, or it could spoil an all-headshots run by itself
+        }
         if(g.brick){
           const p=this.player,S=this.scale,hit=((p.x-g.mark.x)/(54*S))**2+((p.y-g.mark.y)/(33*S))**2<1&&this.time>=this.safeAt&&!this.daze;
           if(hit&&this.petSaves(g.mark))continue;
+          // The whole netball kit: now and then you simply catch it
+          if(hit&&this.buff.bib&&Math.random()<this.buff.bib){this.grant(100);this.emit('intercepted',{x:g.x,y:g.y,n:100});continue}
+          if(hit&&this.boons.brick){this.returnBrick(g);continue}
           if(hit){this.daze=1;this.spill()}this.emit('bricked',{x:g.mark.x,y:g.mark.y,hit});continue
         }
         this.emit('splash',{x:g.x,y:g.y});
@@ -1392,10 +1429,53 @@ class Run {
     }
     this.globs=this.globs.filter(g=>!g.gone);
   }
-  // One time in ten, once a wave, whoever is following you about gets in the way of it
+  // ---------- An Actual Brick ----------
+  // It bounces off your brick, and goes back to whoever threw it. If he has gone, the nearest one will do.
+  returnBrick(g){
+    const p=this.player,near=[...this.enemies].filter(z=>z.hp>0&&!(z.fade>0)&&!z.k.boss).sort((a,b)=>a.x-b.x)[0],z=g.mark.z?.hp>0?g.mark.z:near,x=p.x+8*this.scale,y=p.y-112*this.scale;
+    delete this.boons.brick;this.safeAt=this.time+1.2;this.emit('rebound',{x,y,z});if(!z)return;
+    const {hx,hy}=this.pose(z);this.globs.push({brick:true,back:z,lane:z.lane,x,y,x0:x,y0:y,x1:hx,y1:hy,t:0,time:.7})
+  }
+  // ---------- The Emergency Duck ----------
+  // Press the button and out they come, from behind the sandbags
+  callDucks(){if(!this.boons.button||this.mode!=='fight')return false;delete this.boons.button;this.sendDucks();return true}
+  sendDucks(){
+    for(let i=0;i<LANES*3;i++)this.flock.push({lane:i%LANES,x:this.line+(18-Math.floor(i/LANES)*62-(i%2)*24)*this.scale,step:i*1.7,gone:false});
+    this.duckHit=new Set;this.ducksThrown=false;this.emit('ducks')
+  }
+  moveDucks(dt){
+    const S=this.scale;
+    for(const d of this.flock){
+      d.x+=560*S*dt;d.step+=dt*24;if(d.x>this.W+60*S){d.gone=true;continue}
+      for(const z of this.enemies){
+        if(z.lane!==d.lane||z.hp<=0||z.fade>0||z.dig||z.rise>0||z.under||this.duckHit.has(z)||Math.abs(z.x-d.x)>26*S)continue;
+        this.duckHit.add(z);z.muddle=z.k.boss?1.5:4;this.emit('ducked',{z,x:z.x,y:this.foot(z.lane)-50*S});
+        this.hurt(z,Math.min(26*hpScale(this.wave),Math.max(0,z.hp-1)),{id:-1,by:'item'}); // Never a kill: that would end a combo or an all-headshots run
+        // The first Delinquent has an idea
+        if(z.type===THUG&&z.hp>0&&!this.ducksThrown&&!this.catching&&!z.passed&&!z.crawl){
+          this.ducksThrown=true;d.gone=true;this.marks=this.marks.filter(m=>m.z!==z||m.thrown);z.reel=0;z.lift=1.5;z.ducky=true;this.catching={z,thrown:false};this.emit('grabbed',{z});break
+        }
+      }
+    }
+    this.flock=this.flock.filter(d=>!d.gone);
+    const k=this.catching;if(k?.thrown&&k.glob.gone)this.catching=null;
+    else if(k&&!k.thrown&&(k.z.hp<=0||!(k.z.lift>0))){this.emit('dropped',{x:k.z.x,y:this.foot(k.z.lane)});k.z.ducky=false;this.catching=null}
+  }
+  // It lands a step or two away from you, so it has to be caught
+  throwDuck(z){
+    const S=this.scale,p=this.player,k=this.catching;z.ducky=false;if(!k)return;
+    const {hx,hy}=this.pose(z),side=p.y>(this.foot(0)+this.foot(6))/2?-1:1;
+    k.thrown=true;k.x=clamp(p.x+(p.x>this.line*.5?-80:80)*S,60*S,this.line-95*S);k.y=clamp(p.y+side*105*S,this.foot(0),this.foot(6));
+    k.glob={duck:true,lane:z.lane,x:hx,y:hy-50*S,x0:hx,y0:hy-50*S,x1:k.x,y1:k.y-24*S,t:0,time:1.7};this.globs.push(k.glob);this.emit('duckthrown',{x:hx,y:hy})
+  }
+  landDuck(){
+    const k=this.catching,p=this.player,S=this.scale;this.catching=null;if(!k)return;
+    const ok=((p.x-k.x)/(64*S))**2+((p.y-k.y)/(42*S))**2<1;if(ok)this.grant(500);this.emit(ok?'caught':'missedduck',{x:k.x,y:k.y,n:500})
+  }
+  // One time in three, whoever is following you about gets in the way of it
   petSaves(at){
-    const kind=this.outfit?.pal;if(!kind||kind==='none'||this.petUsed||Math.random()>=.1)return false;
-    this.petUsed=true;this.emit('petsave',{x:at.x,y:at.y,kind});return true
+    const kind=this.outfit?.pal;if(!kind||kind==='none'||Math.random()*3>=1)return false;
+    this.emit('petsave',{x:at.x,y:at.y,kind});return true
   }
   // A brick knocks some money out of your pocket. It is still yours if you go and get it.
   spill(){
@@ -1411,6 +1491,7 @@ class Run {
     const S=this.scale,type=z.type;
     if(z.lift>0){
       z.phase+=dt;z.lift-=dt;if(z.lift>0)return true;
+      if(z.ducky){z.lift=0;z.swing=1;z.special=5;this.throwDuck(z);return true}
       const m=this.marks.find(m=>m.z===z&&!m.thrown),p=this.pose(z);z.lift=0;z.swing=1;if(!m)return true;
       const g={brick:true,mark:m,lane:z.lane,x:p.hx-6*S,y:p.hy-44*S,x0:p.hx-6*S,y0:p.hy-44*S,x1:m.x,y1:m.y-8*S,t:0,time:1};
       m.thrown=true;m.glob=g;this.globs.push(g);this.emit('lob',{x:g.x,y:g.y});return true
@@ -2462,7 +2543,7 @@ function zombie(g,z){
   if(z.gold){const {x,y,s}=g.pose(z);glow(x,y-50*s,64*s,'#ffe27a55');for(let i=0;i<4;i++){const k=Math.sin(g.time*3+i*1.9);if(k>0)flat2(x+Math.sin(i*2.6+1)*30*s,y-(18+i*24)*s,7*k*s,'#fffbe0')}}
   if(z.rise>0){c.restore();for(let i=-2;i<3;i++)pebble(z.x+i*13*g.scale,g.foot(z.lane)+4,.7*g.scale,true)}
   if(z.fade>0)c.restore();
-  if(z.frozen>0||z.burning>0)afflicted(g,z);
+  if(z.frozen>0||z.burning>0)afflicted(g,z);if(z.sleep>0)asleep(g,z);
   if(z.plates>0)scrapArt(g,z);if(z.reel>0)dizzy(g,z);
   const {hx,hy,s}=g.pose(z);
   if(z.flash>0&&settings.calm==='off'){local(hx,hy,s,0,()=>{dot(0,0,28,'#fffbe956')})}
@@ -2470,7 +2551,8 @@ function zombie(g,z){
     const w=(z.type===5?74:49)*s,up=z.type===15?74:z.type===10?50:44;
     rect(hx-w/2,hy-up*s,w,7*s,INK,null,0,3);rect(hx-w/2+1.7,hy-up*s+1.6,Math.max(z.hp>0?4*s:0,(w-3.4)*z.hp/z.hpMax),7*s-3.2,z.type===5?'#ff7c39':'#ff5a50',null,0,2)
   }
-  if(z.lift>0)local(hx+30*s,hy-40*s,1,0,()=>label('!',0,0,40,'#ff8a3a',INK,8));
+  if(z.lift>0&&z.ducky)local(hx+16*s,hy-34*s,s*1.9,Math.sin(g.time*26)*.12,crashDuck);
+  else if(z.lift>0)local(hx+30*s,hy-40*s,1,0,()=>label('!',0,0,40,'#ff8a3a',INK,8));
   if(z.build>0&&staring(g,z))local(hx+4*s,hy-62*s,1,0,()=>label('?',0,0,42,'#ffe27a',INK,8));
   if(z.windup>0)local(hx,hy-104*s,1,0,()=>label('!',0,0,64,'#ff5a3c',INK,10));
 }
@@ -2679,7 +2761,7 @@ function gunArt(canvas,gun){
 function player(g){skinOn(g.outfit,()=>playerArt(g))}
 function playerArt(g){
   const o=g.outfit,suit=suits[o.body],skin=suit?suit.skin:complexions[o.skin],cloth=suit?suit.cloth:clothOf(o)||skin;
-  const sleeve=fn=>suit||o.top==='bare'?fn():withDye(o,'top',fn);
+  const armless=o.top==='netball'&&!suit,sleeved=armless?skin:cloth,sleeve=fn=>suit||armless||o.top==='bare'?fn():withDye(o,'top',fn);
   let p=g.player,a=g.angle(),s=g.scale,t=p.step;
   let face=Math.cos(a)>=0?1:-1,aim=Math.atan2(Math.sin(a),Math.abs(Math.cos(a))),kick=g.kick/.115;
   let bob=p.walk*Math.sin(2*t)*2.4+Math.sin(g.time*3.5)*.9;
@@ -2705,13 +2787,13 @@ function playerArt(g){
         const point=g.gun.id===18;
         if(far)seg(-7,4,9,5,INK,15);
         c.translate(extra,0);
-        sleeve(()=>{path('M-9 -5Q-19 -3 -15 9Q-8 18 8 13L10 2Z',far?cloth[1]:cloth[0],INK,3.5);line('M-10 0L-5 -1',cloth[2],3);if(o.top==='tee'&&!suit)line('M-12.500 1L-8 13M-4 -3L0 13',cloth[1],4)});
+        sleeve(()=>{path('M-9 -5Q-19 -3 -15 9Q-8 18 8 13L10 2Z',far?sleeved[1]:sleeved[0],INK,3.5);line('M-10 0L-5 -1',sleeved[2],3);if(o.top==='tee'&&!suit)line('M-12.500 1L-8 13M-4 -3L0 13',cloth[1],4)});
         local(19,0,1,0,()=>fittedGun(g.gun));
         if(!g.gun.pair&&!point&&frontHand[g.gun.id])local(...frontHand[g.gun.id],1,0,()=>{path('M-8 -3Q-9 7 -2 7.5H5Q10 6 9 -3Q5 -5 0 -4Q-5 -5 -8 -3Z',skin[0],INK,2.8);line('M-2.6 1V6M2.8 1V6',skin[1],1.8)});
         // Finger Guns are his own hand, so there is no second one holding them
         if(point)path('M1 -2Q8 -5 12 -4L13 12Q7 15 1 13Z',far?skin[1]:skin[0],null);
         else{path('M2 4L14 3Q20 1 21 5L24 6Q26 13 20 16L2 16Z',far?skin[1]:skin[0],INK,3.1);flat('M4 11L21 12L20 15H4Z',skin[1])}
-        if(!suit&&!['bare','vest','plain'].includes(o.top))sleeve(()=>o.top==='suit'?rect(-2,1,8,16,'#fffdf2',INK,2.3,1.6):rect(0,2,7,15,cloth[1],INK,2.1,1.6));
+        if(!suit&&!['bare','vest','plain','netball'].includes(o.top))sleeve(()=>o.top==='suit'?rect(-2,1,8,16,'#fffdf2',INK,2.3,1.6):rect(0,2,7,15,cloth[1],INK,2.1,1.6));
         if(!far||o.arms!=='parrot')local(...(['parrot','buddy','flame'].includes(o.arms)?[-17,1]:o.arms==='armor'?[-13,2]:[-10,5]),1,0,()=>withDye(o,'arms',()=>armwear(o.arms,aim+turn+.48*load)))
       })
     };
@@ -2746,7 +2828,7 @@ function playerArt(g){
       // A relaxed pose leaves the front of the jacket visible in the fitting room.
       const [turn,long]=g.reach||[1.85,21];
       local(g.reach?-5:-13,-52+bob,1,turn,()=>{
-        rect(1,-6,long,13,skin[0],INK,3,5);sleeve(()=>{rect(-5,-9,17,18,cloth[0],INK,3,6);line('M-1 4L6 4',cloth[2],2.3)});withDye(o,'arms',()=>armwear(o.arms,1.85))
+        rect(1,-6,long,13,skin[0],INK,3,5);if(armless){rect(-5,-7.5,17,15,skin[0],INK,3,6.5);flat('M2 -4.3H13V4.3H2Z',skin[0]);line('M-1 3.5L6 3.5',skin[2],2.1)}else sleeve(()=>{rect(-5,-9,17,18,cloth[0],INK,3,6);line('M-1 4L6 4',cloth[2],2.3)});withDye(o,'arms',()=>armwear(o.arms,1.85))
       });
       return
     }
@@ -3010,6 +3092,7 @@ function flame(x,y,s,t){
   local(x,y,s*(1+.12*Math.sin(t*11)),0,()=>{const w=Math.sin(t*9)*3;path('M-10 2Q-15 -9 -6 -17Q-6 -10 -1 -12Q'+(-2+w).toFixed(1)+' -24 '+(4+w).toFixed(1)+' -31Q5 -20 11 -14Q17 -5 9 3Q0 7 -10 2Z','#ff6a2c',INK,2);flat('M-5 1Q-7 -6 -1 -9Q2 -13 4 -17Q9 -7 5 1Q0 4 -5 1Z','#ffd84f')})
 }
 function groundKit(g){
+  pillowsArt(g);
   const S=g.scale;
   for(const f of g.fires){
     c.save();c.globalAlpha=Math.min(1,f.left*1.4);oval(f.x,f.y,f.rx,f.ry,'#3b1c12a8');glow(f.x,f.y,f.rx*1.1,'#ff7a2c66');
@@ -3042,8 +3125,32 @@ function carArt(g,v){
     label('115',10,-22,17,'#fff7da',null)
   })
 }
+// It does say what it is
+// A rectangle, but a plump one, with a seam all the way round
+const pillowEdge='M-65 -33Q-53 -26 -40 -30Q0 -42 40 -30Q53 -26 65 -33Q55 -20 58 -11Q66 0 58 11Q55 20 65 33Q53 26 40 30Q0 42 -40 30Q-53 26 -65 33Q-55 20 -58 11Q-66 0 -58 -11Q-55 -20 -65 -33Z';
+function pillowArt(puff=0){
+  c.save();c.scale(1+puff*.08,1-puff*.14);path('M57 4L69 2L70 13L58 14Z','#ffc62e',INK,2.6);path(pillowEdge,'#ffffff',INK,3.6);
+  flat('M-57 13Q-30 25 0 26Q30 25 57 13Q55 22 59 28Q50 25 40 28Q0 39 -40 28Q-50 25 -59 28Q-55 22 -57 13Z','#dfdfea');
+  c.setLineDash([5,4]);line('M-50 -20Q0 -34 50 -20Q57 0 50 20Q0 34 -50 20Q-57 0 -50 -20','#b3b4c8',2);c.setLineDash([]);
+  for(const [x,y,a] of [[-57,-26,.6],[57,-26,2.54],[-57,26,-.6],[57,26,-2.54]])local(x,y,1,a,()=>line('M0 0Q5 -2 10 0M2 3Q6 2 8 4','#b9bbcc',1.7));
+  label('COSY',0,0,32,'#ffc62e','#8a5a10',4.2);c.restore()
+}
+function pillowsArt(g){
+  const S=g.scale;
+  for(const o of g.pillows||[]){
+    const k=Math.min(1,o.left*2),born=5-o.left,breath=Math.sin(g.time*2.4)*.5+.5;c.save();c.globalAlpha*=k;
+    oval(o.x,o.y,150*S,60*S,'#b9b4ff22');c.setLineDash([10*S,9*S]);oval(o.x,o.y,150*S,60*S,null,'#d9d4ffaa',3*S);c.setLineDash([]);
+    oval(o.x,o.y+10*S,42*S,10*S,'#0d2d3080');local(o.x,o.y-8*S,S*1.1,0,()=>pillowArt(born<.25?1-born*4:breath*.35));c.restore()
+  }
+}
+// A sleep mask, because somebody thought of everything
+function asleep(g,z){
+  const {hx,hy,s}=g.pose(z);local(hx-5*s,hy+1*s,s,Math.sin(g.time*1.6+z.x)*.05,()=>{line('M-22 -2L26 -5',INK,6);line('M-22 -2L26 -5','#4b3f96',2.6);path('M-21 -8Q0 -14 17 -8Q21 0 15 8Q6 11 -1 4Q-8 12 -18 8Q-24 0 -21 -8Z','#6d5fc4',INK,2.8);line('M-15 0Q-11 4 -6 0M3 0Q8 4 12 0','#e9e4ff',2.4)});
+  drawSnores(hx+14*s,hy-34*s,s*.95,z.lane*.17)
+}
 function flyingKit(g){
-  for(const b of g.bombs)local(b.x,b.y,g.scale*1.1,b.t*13,()=>{
+  for(const b of g.bombs)local(b.x,b.y,g.scale*1.1,b.key==='pillow'?b.t*6.3:b.t*13,()=>{
+    if(b.key==='pillow')return local(0,0,.8,0,()=>pillowArt());
     if(b.key==='grenade'){dot(0,2,10,'#6f8f3f',INK,3);flat('M-6 1Q-6 -5 1 -6L-1 3Z','#a9c95f');rect(-4,-14,8,7,'#98acc3',INK,2.4,1)}
     else{path('M-6 -4L-3 -14H3L6 -4V12H-6Z','#c2703d',INK,2.8);rect(-5,2,10,8,'#ffb35c');flame(0,-14,.5,g.time)}
   });
@@ -4495,6 +4602,7 @@ function inspector(g){
 }
 // On the grass, before anybody is drawn
 function eventGround(g){
+  duckGround(g);
   if(g.boons.brick)brickArt(g.W*.05,g.foot(6)+16*g.scale,g.scale*1.25);
   if(g.boons.air){const x=g.W*.05+46*g.scale,y=g.foot(6)+24*g.scale,S=g.scale;for(let i=0;i<3;i++){const k=(g.time*.45+i/3)%1;dot(x+Math.sin(g.time*2+i*2)*5*S,y-(12+k*44)*S,(2+k*2.6)*S,null,'#dff6ff',1.8)}local(x,y,S,0,()=>jarArt())}
   if(g.mode!=='fight')return;
@@ -4509,7 +4617,7 @@ function eventGround(g){
   }
 }
 function eventAbove(g,dt){
-  const S=g.scale;
+  const S=g.scale;duckAbove(g,dt);
   if(g.crate){const o=g.crate,down=o.y>=g.foot(o.lane);oval(o.x,g.foot(o.lane),(down?34:22)*S,8*S,'#0d2d3080');crateArt(o.x,o.y,S,{chute:!down,tilt:down?0:Math.sin(o.t*2.4)*.09})}
   for(let i=strays.length-1;i>=0;i--){const d=strays[i];d.t+=dt;if(d.t>7){strays.splice(i,1);continue}
     const turn=d.t<2.2?Math.floor(d.t*2.2)%2:0;if(d.t>2.2)d.x+=95*S*dt;duckling(d.x,d.y-Math.abs(Math.sin(d.t*9))*(d.t>2.2?5:0)*S,1.7*S,!!turn);if(d.t<2.2)label('?',d.x,d.y-52*S,28*S,'#fff',INK,5)}
@@ -4518,11 +4626,62 @@ function eventAbove(g,dt){
   if((g.event==='dark'||finDark(g))&&g.mode==='fight'){nightfall(g);lurkerEyes(g)}
 }
 function panicDuck(){
-  if(!game.boons.button||game.mode!=='fight'||screamer||overlay)return;
-  delete game.boons.button;screamer={x:-60,y:game.foot(3)+20*game.scale,t:0};for(let i=0;i<9;i++){fx(980+Math.random()*300,520,.11,.17,'sawtooth',i*.22);fx(1500,900,.04,.15,'square',i*.22+.04)}
+  if(!game.boons.button||game.mode!=='fight'||screamer||overlay||!game.callDucks())return;
+  screamer={x:-60,y:game.foot(3)+20*game.scale,t:0};for(let i=0;i<9;i++){fx(980+Math.random()*300,520,.11,.17,'sawtooth',i*.22);fx(1500,900,.04,.15,'square',i*.22+.04)}
 }
 // ---------- What they sound like ----------
+// ---------- What the brick and the ducks look like ----------
+let pleased=null,passing=null;
+// The one coming back has dressed for it
+function crashDuck(){duckling(0,0,1,true);path('M-21 -16Q-21 -27 -11 -27Q-1 -27 -1.5 -15Q-6 -18 -11 -18Q-17 -18 -21 -16Z','#ef3d3d',INK,2.4);line('M-16.5 -23.5Q-13 -25.5 -9 -24.5','#ffb0a4',2);line('M-2.500 -15L-6 -8',INK,1.8)}
+function duckGround(g){
+  const k=g.catching,S=g.scale;if(!k?.thrown)return;const left=1-k.glob.t,on=Math.sin(g.time*12)>0;
+  oval(k.x,k.y,60*S,38*S,on?'#ffd83a66':'#ffc62e3a');oval(k.x,k.y,60*S,38*S,null,INK,6*S);oval(k.x,k.y,60*S,38*S,null,on?'#fff3a8':'#ffc62e',3.8*S);oval(k.x,k.y,(60+90*left)*S,(38+57*left)*S,null,'#ffe9a0',3*S)
+}
+// In with everybody else would hide them, so they run over the top
+function duckAbove(g,dt){
+  const S=g.scale;
+  for(const d of g.flock||[]){const y=g.foot(d.lane)+8*S;oval(d.x,y,18*S,5*S,'#0d2d3066');duckling(d.x,y-Math.abs(Math.sin(d.step))*11*S,1.75*S)}
+  for(const z of g.enemies){
+    if(!(z.muddle>0)||z.hp<=0||z.dig)continue;const {hx,hy,s}=g.pose(z),a=Math.min(1,z.muddle*3);
+    c.save();c.globalAlpha*=a;for(const i of [-1,0,1])label('?',hx+i*26*s,hy-(54-Math.abs(i)*8+Math.sin(g.time*5+i*1.4)*6)*s,(i?29:42)*s,i?'#fff':'#ffe27a',INK,5);c.restore()
+  }
+  for(const b of g.globs)if(b.duck){local(b.x,b.y,S*2.1,Math.sin(b.t*22)*.5-.2,crashDuck);if(b.t<.6)label('AAAAAA!',b.x,b.y-58*S,27*S,'#ffe27a',INK,5)}
+  if(g.catching?.thrown)label('CATCH!',g.catching.x,g.catching.y-(56+Math.sin(g.time*9)*4)*S,30*S,'#ffd83a',INK,5);
+  if(passing){
+    // Held up in both hands for a moment, then passed to somebody who is not there
+    const d=passing;d.t+=dt;const p=g.player,k=clamp((d.t-.5)/.6,0,1);if(d.t>2.4)passing=null;
+    if(k<1)local(p.x+18*S+k*g.W*.55,p.y-(122+Math.sin(k*PI*.6)*340)*S,S*1.25,k*9-.15,()=>{if(!k)glow(0,0,34,'#ffe27a88');rect(-15,-8,30,16,'#c9593f',INK,3,2);rect(-11,-5,22,4,'#ec8a68',null,0,1)});
+    if(d.say&&d.t>.55){const w=230*S,X=clamp(p.x+40*S,w/2+12,g.W-w/2-12),Y=p.y-172*S;c.save();c.globalAlpha*=Math.min(1,(2.4-d.t)*4);rect(X-w/2,Y-19*S,w,38*S,'#fffdf4',INK,3.2*S,12*S);label('That was obstruction.',X,Y+1,20*S,'#1b2436',null);c.restore()}
+  }
+  if(pleased){
+    const d=pleased;d.t+=dt;if(d.t>4.6){pleased=null;return}
+    // If he is not following you already, he comes up to say it in person
+    const mine=geoffrey(g.outfit),up=clamp(d.t*4,0,1)*clamp((4.6-d.t)*4,0,1),x=mine?pal.x:Math.max(74*S,d.x-78*S),y=mine?pal.y:d.y+14*S;
+    if(!mine)local(x,y+(1-up)*40*S,up,0,()=>palSprite('duck',0,-Math.abs(Math.sin(d.t*7))*9*S*(d.t<1.6?1:0),1.5*S,g.time,0,1));
+    c.save();c.globalAlpha*=up;const text=d.t<1.7?'Quack!':'Excellent catch. Expenses approved.',w=(text.length*8.8+34)*S,X=clamp(x+40*S,w/2+12,g.W-w/2-12),Y=y-172*S;
+    rect(X-w/2,Y-19*S,w,38*S,'#fffdf4',INK,3.2*S,12*S);label(text,X,Y+1,20*S,'#1b2436',null);c.restore()
+  }
+}
+function duckNews(kind,d){
+  const S=game.scale;
+  switch(kind){
+    case 'cosy':burst(d.x,d.y-10*S,20,['#fff','#f7f4ff','#d9d4ff'],170);fx(300,90,.14,.18,'noise');[784,659,523,392].forEach((f,i)=>fx(f,f*.99,.07,.4,'sine',.08+i*.16));break;
+    case 'dozed':if(once('dozed',260))pop(d.x,d.y-150*S,'Zzz','#d9d4ff',26,1);break;
+    case 'ducks':announce('Release the ducks!');shake=Math.max(shake,4);for(let i=0;i<12;i++)quack(i*.11,.75+((i*7)%5)*.13);break;
+    case 'ducked':burst(d.x,d.y,5,['#ffd83a','#fff489','#fff'],150);if(once('ducked',70))fx(900,500,.05,.08,'sawtooth');break;
+    case 'grabbed':pop(d.z.x,game.foot(d.z.lane)-150*S,'?!','#ff8a3a',34,1);fx(300,620,.12,.25,'square');break;
+    case 'duckthrown':fx(420,190,.12,.3,'triangle');for(let i=0;i<5;i++)quack(i*.24,1.35);break;
+    case 'dropped':strays.push({x:d.x,y:d.y,t:0});quack(0,1);break;
+    case 'missedduck':strays.push({x:d.x,y:d.y,t:0});pop(d.x,d.y-60*S,'Missed!','#ff8a7a',24,1);quack(0,.7);fx(300,160,.1,.2,'triangle');break;
+    case 'caught':pleased={t:-1.5,x:d.x,y:d.y};pop(game.player.x,game.player.y-150*S,'CAUGHT! +'+CASH(d.n),'#c3ff56',34,1.6);burst(game.player.x,game.player.y-60*S,22,['#ffd83a','#fff489','#c3ff56'],260);[523,659,784,1047].forEach((f,i)=>fx(f,f,.07,.25,'triangle',i*.08));quack(1.6,1);break;
+    case 'intercepted':passing={t:0,say:Math.random()<.25};pop(game.player.x,game.player.y-190*S,'INTERCEPTED! +'+CASH(d.n),'#c3ff56',30,1.4);[659,880,1175].forEach((f,i)=>fx(f,f,.08,.2,'triangle',i*.07));fx(1900,1900,.05,.3,'square',.25);break;
+    case 'rebound':shake=5;pop(d.x,d.y-34*S,'CLONK!','#ffe27a',36,1);burst(d.x,d.y,10,['#c9593f','#ec8a68','#ffe27a'],220);fx(900,1500,.16,.12,'square');fx(210,90,.2,.2,'triangle');break;
+    case 'returnedbrick':burst(d.x,d.y,14,['#c9593f','#ec8a68','#8f3a2c'],240);pop(d.x,d.y-52*S,'BONK!','#ffb45e',34,1.2);fx(900,120,.28,.18,'noise');fx(210,60,.3,.3,'triangle');break;
+  }
+}
 function eventNews(kind,d){
+  duckNews(kind,d);
   endlessNews(kind,d);
   const S=game.scale,p=game.player;
   switch(kind){
@@ -4564,7 +4723,7 @@ function stallHTML(){
   const s=stallNow,g=game,r=s.result,d=r&&deals[r.key];
   let right;
   if(r){
-    const what=r.key==='briefcase'?r.photo?'It is a photograph of him. He looks very pleased with it.':r.won?'It is full of money. '+CASH(r.win)+' of it.':'It is your '+CASH(r.win)+'. He seems surprised too.':r.key==='oil'?r.won?'It works. 30% faster shooting next wave.':'It is custard. 10% slower shooting next wave.':{glue:'The sandbags are stuck back together.',rounds:'They smell odd, but they load quickly.',time:'Nobody asks who it was borrowed from.',temp:'He starts next wave. He is four inches tall.',cover:'You are covered. Terms apply. There are no terms.',brick:'You own a brick now. It is at the bottom left of the field.',air:'You can put it next to your brick.',button:'The button is next to the shop. You know what it does.'}[r.key];
+    const what=r.key==='briefcase'?r.photo?'It is a photograph of him. He looks very pleased with it.':r.won?'It is full of money. '+CASH(r.win)+' of it.':'It is your '+CASH(r.win)+'. He seems surprised too.':r.key==='oil'?r.won?'It works. 30% faster shooting next wave.':'It is custard. 10% slower shooting next wave.':{glue:'The sandbags are stuck back together.',rounds:'They smell odd, but they load quickly.',time:'Nobody asks who it was borrowed from.',temp:'He starts next wave. He is four inches tall.',cover:'You are covered. Terms apply. There are no terms.',brick:'You own a brick now. Keep it on you. You never know.',air:'You can put it next to your brick.',button:'The button is next to the shop. Press it when things get close.'}[r.key];
     right='<div class="sold">'+(r.photo?'<canvas data-photo></canvas>':'<canvas data-deal="'+r.key+'"></canvas>')+'<h2>'+d.name+'</h2><p>'+what+'</p>'+button('Carry on','leave','green')+'</div>'
   }else right='<div class="deals">'+(g.stall||[]).map(k=>{const x=deals[k],cost=g.dealCost(k);return '<section class="deal '+x.kind+'"><canvas data-deal="'+k+'"></canvas><div><small>'+{fair:'Fair deal',gamble:'Gamble',joke:'Pointless'}[x.kind]+'</small><h3>'+x.name+'</h3><p>'+x.text+'</p></div>'+button(CASH(cost),'deal-'+k,'gold',cost>g.cash)+'</section>'}).join('')+'</div>';
   const labels=s.crates?'<div class="labels">'+[0,1,2].map(i=>s.read.includes(i)?'<span>'+notices[i]+'</span>':button('Read label '+(i+1),'label-'+i)).join('')+'</div>':'';
@@ -5144,7 +5303,7 @@ function endAction(op){
   if(op==='skip'){if(endSkip())e.t=Math.max(e.t,11.4);return}
   if(e.card&&e.t<e.cardAt+.5)return;
   ending=null;$('ending').hidden=true;$('ending').innerHTML='';stage.classList.remove('ended');frozen=false;armedAt=performance.now()+300;
-  if(op==='bank'&&!coop&&game===e.g&&game.mode==='clear'){retired=true;game.mode='over';bankRun();setOverlay('summary');calmClicks(350)}
+  if(op==='bank'&&!coop&&game===e.g&&game.mode==='clear'){retired=true;countEnd(false);game.mode='over';bankRun();setOverlay('summary');calmClicks(350)}
   else{if(overlay)renderPanel();fx(600,900,.08,.12,'triangle')}
 }
 let endArt=null;
@@ -5472,7 +5631,7 @@ function drawScene(g,dt){
     local(b.x+(late&&b.ox*late),b.y+(late&&b.oy*late),1,Math.atan2(b.dy,b.dx),()=>bulletArt(b,length))
   }
   for(const b of g.globs){
-    if(b.truck)continue;
+    if(b.truck||b.duck)continue;
     if(b.brick){brickArt(b.x,b.y,S*1.15,-b.t*13);continue}
     if(b.cleaver){
       oval(b.x,g.foot(b.lane),15*S,4*S,'#0d2d3066');
@@ -5518,15 +5677,16 @@ const settingList=[
   ['toasts','Unlock notifications',onOff],
   ['hints','Control hints',onOff],
   ['blur','Auto-pause',onOff,'when you click away'],
+  ['stats','Anonymous stats',onOff,'helps balance the game'],
   ['touch','Touch controls',[['auto','Auto'],['on','On'],['off','Off']]],
   ['cross','Size',[['small','Small'],['medium','Medium'],['large','Large']]],
   ['colour','Colour',[['cream','White'],['green','Green'],['cyan','Cyan'],['pink','Pink'],['red','Red']]],
   ['sfxMute','',onOff],['musicMute','',onOff]
 ];
 const levels3=[['master','Master volume'],['volume','Sound effects'],['music','Music']];
-const settingGroups=[[['Audio',['master','volume','music']],['Crosshair',['cross','colour','preview']]],[['Display',['screen','shake','calm','fps']],['Gameplay',['numbers','progress','toasts','hints','blur','touch']]]];
+const settingGroups=[[['Audio',['master','volume','music']],['Crosshair',['cross','colour','preview']]],[['Display',['screen','shake','calm','fps']],['Gameplay',['numbers','progress','toasts','hints','blur','stats','touch']]]];
 const crossColours={cream:'#fffde7',green:'#a6ff4d',pink:'#ff7fb8',cyan:'#6ff2ff',red:'#ff6a5c'};
-const freshSettings={master:100,volume:100,music:40,sfxMute:'off',musicMute:'off',calm:'off',shake:'full',numbers:'on',progress:'corner',toasts:'on',hints:'on',cross:'medium',colour:'cream',touch:'auto',blur:'on',fps:'off'};
+const freshSettings={master:100,volume:100,music:40,sfxMute:'off',musicMute:'off',calm:'off',shake:'full',numbers:'on',progress:'corner',toasts:'on',hints:'on',cross:'medium',colour:'cream',touch:'auto',blur:'on',fps:'off',stats:'on'};
 const settings={...freshSettings};
 try{
   const saved=JSON.parse(localStorage.getItem('corpsecontrol.settings.v1'))||{};
@@ -5535,7 +5695,7 @@ try{
   }
   for(const key of ['master','volume','music'])if(Number.isInteger(saved[key]))settings[key]=Math.max(0,Math.min(100,saved[key]));
 }catch{}
-function saveSettings(){try{localStorage.setItem('corpsecontrol.settings.v1',JSON.stringify(settings))}catch{}}
+function saveSettings(){try{localStorage.setItem('corpsecontrol.settings.v1',JSON.stringify(settings))}catch{}if(typeof countTell==='function')countTell()}
 function wantsTouch(){
   if(phoneOnly())return true;if(settings.touch!=='auto')return settings.touch==='on';
   return matchMedia('(pointer:coarse)').matches||navigator.maxTouchPoints>0
@@ -5646,8 +5806,9 @@ const feats=[
   ['keeper','Dig Your Own','Kill The Gravekeeper',16],
   ['lastboss','Saved the Last Dance','Finish a boss with the last round in the magazine',14],
   ['mute','Library Rules','Kill a Screamer before it screams',5],
+  ['indoor','Indoor Voice, Please','Put a Screamer to sleep before it screams',15],
   ['shield','Mind the Gap','Kill a Riot zombie while its shield is still up',4],
-  ['arsenal','Collector','Own nine different guns in one run',18],
+  ['arsenal','Collector','Own nine different guns at the same time',18],
   ['tuned','Fully Loaded','Fit all six upgrades to one gun',8],
   ['duck','Quack Shot','Kill 100 zombies while wearing the Duck hat',8],
   ['dressed','Dressed to Kill','Wear something you unlocked in every outfit slot',14],
@@ -5673,17 +5834,17 @@ const feats=[
   ['pond','Lovely Weather for Ducks','Kill 150 zombies in one run in the Duck hat and wellies',20],
   // Secrets: only the clue shows until they are done. Each one puts a weapon in the shop.
   ['bears','Teddy Bears\' Picnic','Shoot all three hidden teddy bears in one run. They peek out from wave 4, wave 9 and wave 14.',30,'Three old friends are out there in the dark. They only come out to watch.'],
-  ['lastone','Save One for Later','From wave 10, let the last Crawler chew your barricade for a minute without getting through',30,'The old hands never killed the last one straight away. They fed it.'],
-  ['maxed','Everything Must Go','Own all fifteen regular guns with all six upgrades on every one, in a single run',75,'Every gun in the shop. Every last upgrade. One night.'],
+  ['lastone','Save One for Later','From wave 10, shoot the last zombie\'s legs until it crawls, then let it chew your barricade for a minute without getting through',30,'The old hands never killed the last one straight away. They fed it.'],
+  ['maxed','Everything Must Go','Own all 15 regular guns at some point in one solo run. Sold ones still count',75,'Every gun in the shop. One night. On your own. Nobody said you had to keep them.'],
   ['charged','Something in the Ground','Reach an unbroken 115 combo and let whatever is down there have a go at your gun',30,'A very old number, one head at a time.'],
   ['storm','Lightning Does Strike Twice','Have three charged guns in one run',50,'They say it never happens in the same place.'],
   ['moon','Five More Minutes','Wake what is sleeping in the main menu sky',10,'Not everything on the main menu is a button.'],
-  ['overtime','Overtime','Shoot 25 zombies on the main menu',10,'You are never really off duty.'],
+  ['overtime','Unpaid Overtime','Shoot 25 zombies on the main menu',10,'You are never really off duty.'],
   ['sight','Easy on the Scenery','Find the hidden target in any location',10,'Every location has something worth shooting that never did you any harm.'],
   ['vandal','Vandal','Find the hidden target in the six regular locations',40,'Once is an accident. Six is a hobby.'],
   ['gold','Fool\'s Gold','Kill a golden zombie',10,'All that glitters still bites.'],
   ['set','Dressed for Success','Wear a full outfit that does something',10,'Some outfits are more than the sum of their parts.'],
-  ['sets','Wardrobe Department','Find all twelve outfit bonuses',50,'Twelve outfits. Twelve secrets.'],
+  ['sets','Wardrobe Department','Find all thirteen outfit bonuses',50,'Thirteen outfits. Thirteen secrets.'],
   // Jokes. They pay in Bits and silly things to wear, never in Cred.
   ['parcel','A Small Administrative Error','Take delivery of thirty ducks',0,'An old code opens the main menu. Up twice, down twice, and you know the rest. On a phone, swipe it, then tap twice.'],
   ['beans','You\'re Not Supposed to Be Here','Find the one that is not a duck',0,'Keep ordering. Sooner or later, one of the thirty is not what it says on the label.'],
@@ -5831,7 +5992,10 @@ class Tracker {
       case 'splash':
         if(d.shot){this.add('hits');this.add('g'+d.id+'.hits');this.add('globs');w.hits++;if(!d.cleaver)this.feat('spitback');if(d.brick)this.brick()}break;
       case 'bricked':if(d.hit)this.add('bonked');else this.brick();break;
+      case 'intercepted':this.add('intercepts');break;
       case 'petsave':this.add('petsaves');this.add('saved.'+d.kind);break;
+      case 'dozed':if(d.hush)this.feat('indoor');break;
+      case 'sold':case 'caught':if(g.cash>=25000)this.feat('assets');break;
       case 'boss':this.met(d.z);break;
       case 'plank':if(d.id>=0){this.add('hits');this.add('g'+d.id+'.hits');w.hits++}if(d.down){this.add('planks');if((this.total?.('planks')||this.log.planks)>=15)this.feat('planning')}break;
       case 'bear':this.add('hits');if(d.id>=0)this.add('g'+d.id+'.hits');w.hits++;if(d.n>=3)this.feat('bears');break;
@@ -6058,6 +6222,7 @@ const sameLook=(a,b)=>['survivor','skin','style','hair','hat','eyes','beard','to
 function safeLook(raw){
   const o=plainLook();if(!raw||typeof raw!=='object')return o;
   for(const s of worn)if(typeof raw[s]==='string'&&catalog[s].some(i=>i.key===raw[s]))o[s]=raw[s];
+  readBib(raw,o);
   if(raw.dyes&&typeof raw.dyes==='object')for(const s of Object.keys(dyeable)){
     const d=raw.dyes[s];if(!Array.isArray(d))continue;
     const col=okDye(d[0])?d[0]:'',pat=dyePatterns.some(i=>i.key===d[1])?d[1]:'';if(col||pat)o.dyes[s]=[col,pat]
@@ -6190,10 +6355,10 @@ const wardrobe={
   face:['Expression',['calm','Neutral'],['focus','Focused',C],['smile','Cheeky',C],['panic','Panic',C],['grit','Gritted teeth',C],['sleep','Half asleep',U],['wink','Wink',C]],
   eyes:['Glasses',['none','No glasses'],['specs','Readers'],['sun','Shades',U],['goggles','Swim goggles',R],['mono','Cyber eye',L],['star','Star specs',E],['pixel','Pixel shades','secret',0,'parcel'],['glow','Glowing eyes','secret',0,'lights'],['police','Fashion police','secret',0,'fashion']],
   beard:['Facial hair',['none','Full beard'],['shave','Clean shave'],['tache','Fake moustache',C],['goatee','Goatee',C],['beard','Lumberjack',U],['whiskers','Silver whiskers','',2]],
-  top:['Tops',['plain','Plain T-shirt'],['coat','Coat',U],['hood','Hoodie'],['tee','Striped tee',C],['vest','Army vest',R],['bare','Shirtless',U],['suit','Dinner jacket',E]],
+  top:['Tops',['plain','Plain T-shirt'],['coat','Coat',U],['hood','Hoodie'],['tee','Striped tee',C],['vest','Army vest',R],['bare','Shirtless',U],['suit','Dinner jacket',E],['netball','Netball top',U]],
   chest:['Neckwear',['none','No accessory'],['scarf','Scarf'],['tie','Silk tie',C],['ammo','Bandolier',R],['tags','Dog tags',U],['bow','Bow tie',U],['badge','Laboratory ID','secret',0,'clearance']],
   arms:['Arms',['none','No accessory'],['float','Swim armbands',R],['armor','Shoulder pads',E],['captain','Captain band',C],['parrot','Pirate parrot','',5],['flame','Ghost flame','',10],['buddy','Pocket zombie','',30]],
-  legs:['Bottoms',['jeans','Jeans'],['shorts','Beach shorts'],['sweats','Joggers'],['army','Camo trousers',U],['smart','Suit trousers',U],['disco','Disco pants',E]],
+  legs:['Bottoms',['jeans','Jeans'],['shorts','Beach shorts'],['sweats','Joggers'],['army','Camo trousers',U],['smart','Suit trousers',U],['disco','Disco pants',E],['skirt','Netball skirt',U]],
   knees:['Knees',['none','No pads'],['pads','Knee pads',C],['riot','Riot guards',R],['neon','Neon pads',U],['tape','Duct tape','secret',0,'screw']],
   shoes:['Footwear',['white','Plain trainers'],['boots','Trail boots'],['heels','High heels',R],['wellies','Wellies',C],['smart','Smart shoes',C],['skates','Roller skates',L],['kicks','High-tops',U]],
   back:['Back',['none','Nothing'],['pack','Backpack',C],['sport','Sports bag',U],['ruck','Military rucksack',U],['spare','Spare gun',R],['katana','Katana',R],['pouch','Duck in a pouch',E],['case','Emotional baggage',E],['sword','Sword and shield',L],['exit','Emergency exit',L],['house','Duck penthouse','mythic'],['david','Dave\'s son, David','mythic']],
@@ -6244,7 +6409,8 @@ const outfitSets=[
   ['tank','Walking Wall',{hat:'helmet',arms:'armor',knees:'riot'},'Sandbags take 20% less damage',{guard:.2}],
   ['pirate','Dead Man\'s Chest Hair',{arms:'parrot',top:'tee',eyes:'mono'},'Bosses pay double',{bounty:1}],
   ['sport','Sunday League',{arms:'captain',legs:'sweats',knees:'pads',shoes:'kicks'},'Moving no longer widens your aim',{steady:1}],
-  ['pink','Think Pink',{hair:'pink',shoes:'heels',bags:'pink',burst:'hearts'},'Headshot kills patch up your weakest sandbags',{mend:.02}]
+  ['pink','Think Pink',{hair:'pink',shoes:'heels',bags:'pink',burst:'hearts'},'Headshot kills patch up your weakest sandbags',{mend:.02}],
+  ['netball','Interception',{top:'netball',legs:'skirt'},'You sometimes catch a brick, for $100',{bib:.15}]
 ].map(([key,name,wear,text,buff])=>({key,name,wear,text,buff}));
 const setsWorn=outfit=>outfitSets.filter(s=>Object.entries(s.wear).every(([slot,item])=>outfit?.[slot]===item));
 // ---------- One reward for every rank ----------
@@ -6254,7 +6420,7 @@ const rankRewards=[
   [18,{gun:9}],[21,{kit:{car:2,freeze:1}}],[22,{tier:1}],[24,{cash:1000}],[25,{gun:4}],[26,{kit:{freeze:3,ammo:2,cash:2}}],[28,{kit:{nuke:1,turret:2,car:3}}],
   ...Object.entries(catalog).flatMap(([slot,items])=>items.filter(i=>i.rank).map(i=>[i.rank,{slot,item:i}]))
 ].map(([rank,what])=>({rank,...what})).sort((a,b)=>a.rank-b.rank);
-const kitNames={grenade:['grenade','grenades'],mine:['landmine','landmines'],molotov:['Molotov','Molotovs'],combo:['combo boost','combo boosts'],freeze:['deep freeze','deep freezes'],ammo:['endless ammo','endless ammos'],cash:['double cash','double cash'],turret:['turret','turrets'],car:['runaway car','runaway cars'],nuke:['nuke','nukes']};
+const kitNames={grenade:['grenade','grenades'],mine:['landmine','landmines'],molotov:['Molotov','Molotovs'],pillow:['Cosy cushion','Cosy cushions'],combo:['combo boost','combo boosts'],freeze:['deep freeze','deep freezes'],ammo:['endless ammo','endless ammos'],cash:['double cash','double cash'],turret:['turret','turrets'],car:['runaway car','runaway cars'],nuke:['nuke','nukes']};
 const startNames={1:'Vector',2:'Desert Eagle',9:'Shotgun',4:'AK-47'};
 function rewardText(r){
   if(r.kit)return Object.entries(r.kit).map(([k,n])=>n+' '+kitNames[k][n>1?1:0]).join(', ');
@@ -6293,6 +6459,8 @@ function selection(profile,slot,id=0){
 }
 const madeFree=['skin.porcelain','skin.honey','skin.umber','skin.espresso','style.messy','style.curls','style.bob','style.bald','hair.black','hair.gold','hair.ginger','beard.shave'];
 const madeFree2=['style.ponytail','hat.cap','eyes.specs','top.hood','legs.shorts','legs.sweats','shoes.boots'];
+// The number on the back of the netball top. Well, the front
+const okBib=n=>Number.isInteger(n)&&n>=1&&n<=99,readBib=(raw,o)=>{delete o.bib;if(okBib(raw?.bib)&&raw.bib!==23)o.bib=raw.bib};
 // One-off payments, by name, so that two devices can never both be paid for the same thing
 const paidKey=/^[a-z]{2,5}:[\w.:\-]{1,40}$/;
 function readPaid(raw){const out={};if(raw&&typeof raw==='object')for(const [k,v] of Object.entries(raw).slice(-250))if(paidKey.test(k)&&Number.isSafeInteger(v)&&v>0)out[k]=v;return out}
@@ -6359,7 +6527,7 @@ function readProfile(data={}){
   p.duos=(Array.isArray(data.duos)?data.duos:[]).filter(d=>d&&typeof d.id==='string'&&d.id.length<20&&[d.wave,d.kills,d.again,d.at].every(n=>Number.isSafeInteger(n)&&n>=0)&&d.wave>0).slice(0,5).map(d=>({id:d.id,wave:d.wave,kills:d.kills,mate:tagName(d.mate),again:d.again,at:d.at}));
   p.book=readBook(data.book);p.name=tagName(data.name);p.picked=data.picked===true;
   if(data.co&&typeof data.co.id==='string'&&data.co.id.length<20&&[data.co.paid,data.co.done].every(n=>Number.isSafeInteger(n)&&n>=0))p.co={id:data.co.id,paid:data.co.paid,done:data.co.done,...(Number.isSafeInteger(data.co.spent)&&data.co.spent>0?{spent:data.co.spent}:{}),log:duoLog(data.co.log)};
-  readDyes(data.outfit?.dyes,p);readDyeOf(data.dyeOf,p);
+  readBib(data.outfit,p.outfit);readDyes(data.outfit?.dyes,p);readDyeOf(data.dyeOf,p);
   // Every ordinary kill used to count as a skewer of one.
   if(p.stats['max.skewer']===1)delete p.stats['max.skewer'];
   p.sets=readSets(data.sets,p);
@@ -6376,7 +6544,7 @@ function readSets(raw,p){
     const valid=(slot,key,id=0)=>catalog[slot].find(i=>i.key===key&&owns(p,slot,i,id))?.key||catalog[slot][0].key;
     for(const slot of Object.keys(catalog))if(slot!=='perk'&&slot!=='paint')out.outfit[slot]=valid(slot,s.outfit[slot]);
     out.paint=Array.from({length:numberOfGuns},(_,i)=>valid('paint',s.paint?.[i],i));
-    readDyes(s.outfit.dyes,{outfit:out.outfit,unlocks:p.unlocks});return out
+    readBib(s.outfit,out.outfit);readDyes(s.outfit.dyes,{outfit:out.outfit,unlocks:p.unlocks});return out
   })
 }
 // Today's daily run: where the counters stood this morning, what is done, and the streak.
@@ -6448,8 +6616,8 @@ const tonal=new Set(['stripes','checks','dots','camo']),moving=new Set(['fish','
 // What counts as cloth: the main colour, and how far from it another colour can be and still be cloth.
 const dyeable={
   hat:{cap:['#f04a25',32],beanie:['#5b74a8',25],top:['#31304a',40],helmet:['#859955',45],duck:['#ffda31',13],cat:['#594974',40],crown:['#ffcc41',13],nightcap:['#5b6fd0',30],chef:['#f4f6fa',0],hard:['#ffc42e',16],pillow:['#f7f4ff',0]},
-  top:{plain:['#8db4d8',40],coat:['#489ed6',35],hood:['#984bc8',30],tee:['#f6e8ca',20],vest:['#778343',28],suit:['#32394c',45]},
-  legs:{jeans:['#485e81',40],shorts:['#f34859',24],sweats:['#9097ad',45],army:['#77864b',45],smart:['#34354a',45],disco:['#f75ed9',30]},
+  top:{plain:['#8db4d8',40],coat:['#489ed6',35],hood:['#984bc8',30],tee:['#f6e8ca',20],vest:['#778343',28],suit:['#32394c',45],netball:['#7d3fc4',30]},
+  legs:{jeans:['#485e81',40],shorts:['#f34859',24],sweats:['#9097ad',45],army:['#77864b',45],smart:['#34354a',45],disco:['#f75ed9',30],skirt:['#7d3fc4',30]},
   shoes:{white:['#f1f4f7',0],boots:['#79513a',30],heels:['#ff3158',22],wellies:['#f9c22e',13],smart:['#292633',70],skates:['#49d4e4',35],kicks:['#e53039',22]},
   eyes:{specs:['#c6d1df',0],sun:['#1d283d',30],goggles:['#37ebda',16],star:['#ffe02e',14]},
   chest:{scarf:['#f35228',20],tie:['#ec3456',22],bow:['#f72656',22]},
@@ -6554,7 +6722,7 @@ const hairColors={brown:['#63342a','#a65b34'],black:['#252334','#4f4c6c'],gold:[
 const clothes={
   coat:['#489ed6','#255685','#86e2fb'],hood:['#984bc8','#5c3193','#e8adff'],
   tee:['#f6e8ca','#b5333d','#fff'],vest:['#778343','#475136','#bbcc72'],
-  suit:['#32394c','#191e2f','#78829a']
+  suit:['#32394c','#191e2f','#78829a'],netball:['#7d3fc4','#54258c','#b98af0']
 };
 // A plain T-shirt, in a colour each.
 const plainTop={james:['#8db4d8','#5d86ad','#c9e1f5'],lottie:['#e59bb1','#b46a85','#ffd2de']};
@@ -6940,11 +7108,25 @@ function torso(o,cloth,skin,bob){
     case 'coat':
       // Collar, buttons and a skirt that comes down past the belt
       path('M-5 -60L-12 -51L1 -45L7 -53L14 -45L21 -51L16 -59L7 -55Z',dark,INK,2.6);line('M7 -52V-38',INK,2);for(const y of [-47,-41])dot(11,y,1.7,'#ffd257',INK,1.2);break;
+    case 'netball':{
+      // Sleeveless, trimmed in white, with the position on a bib and the number small underneath
+      const x=her?2:2.5;for(const d of her?['M-14.5 -52Q-7 -47 -9 -39','M16 -55Q12 -48 15 -40']:['M-16 -53Q-9 -47 -11 -38','M18 -55.500Q13.5 -48 16 -40'])line(d,'#fff',3.2);
+      line(her?'M-7 -57Q3 -50 12 -58':'M-8 -58.500Q3 -51 14 -59.5','#fff',3.2);
+      rect(x-7.6,-55.5,16.4,18,'#ffffff',INK,1.9,2.5);flat('M'+(x-6.6)+' -41V-39.5Q'+(x-6.6)+' -38.500 '+(x-5.5)+' -38.500H'+(x+6.8)+'Q'+(x+7.8)+' -38.500 '+(x+7.8)+' -39.5V-41Z','#d9d9e6');for(const u of [x-5,x+6.2])dot(u,-55.6,1.5,'#d9d9e6',INK,1.1);label('C',x+.6,-49.6,12,'#2a1748',null);label(String(o.bib||23),x+.6,-42,7.6,'#2a1748',null);break
+    }
     case 'plain':line('M-4 -57Q5 -50 14 -57',dark,2.6);break;
     default:line('M8 -50L9 -38',trim,2);
   }
-  path(her?'M-16 -36L16 -38L17 -28L-15 -26Z':'M-19 -36L17 -38L17 -28L-17 -26Z',o.top==='suit'?INK:'#644439',INK,3);
-  rect(6,-36,9,7,'#ffc14c',INK,1.6,1);
+  // The belt comes with the jeans. Everything else has a waistband of its own colour
+  const waist=her?'M-16 -36L16 -38L17 -28L-15 -26Z':'M-19 -36L17 -38L17 -28L-17 -26Z';
+  if(o.legs==='jeans'||!pants[o.legs]){path(waist,o.top==='suit'?INK:'#644439',INK,3);rect(6,-36,9,7,'#ffc14c',INK,1.6,1)}
+  else{const was=dyeing;dyeing=null;if(o.legs!=='skirt')withDye(o,'legs',()=>{path(waist,pants[o.legs][0],INK,3);line(her?'M-13 -31.5L14 -33.5':'M-15 -31.5L14 -33.5',pants[o.legs][1],1.8)});
+    if(o.legs==='skirt')withDye(o,'legs',()=>{
+      // Short, pleated, and swings a little
+      const [light,dark]=pants.skirt,L=her?-16:-19,R=17,was2=dyeing;path('M'+L+' -34L'+R+' -36L'+(R+6)+' -19.5Q'+(R-1)+' -15.5 '+(R-6)+' -18Q'+(R-12)+' -15 '+(R-17)+' -17Q'+(L+10)+' -14 '+(L+4)+' -16.5Q'+(L-2)+' -14.5 '+(L-6)+' -18.5Z',light,INK,3);
+      for(const k of [.2,.42,.64,.85]){const a=L+(R-L)*k,b=L-6+(R-L+12)*k;flat('M'+a+' -31L'+(b-3.3)+' -17.5L'+(b+1.3)+' -17.5Z',dark)}
+      line('M'+(L-4)+' -20.5Q'+(L+12)+' -17.8 '+(R+4)+' -21.5','#fff',1.9);dyeing=null;label(String(o.bib||23),R-3.4,-25.6,9.6,'#fff',INK,2.4);dyeing=was2;const band=her?'M-16 -36L16 -38L16.5 -32.5L-16 -30.5Z':'M-19 -36L17 -38L17.5 -32.5L-19 -30.5Z';path(band,light,INK,2.6)});
+    if(o.legs==='sweats'||o.legs==='shorts')line('M9 -33L7 -27M11 -33L12.5 -27','#fff',1.9);dyeing=was}
   if(o.top==='coat'){
     // A proper jacket hem: it hugs the hips and stops there, so the legs still show
     const [L,R]=her?[-17,17]:[-20,18];
@@ -6961,7 +7143,7 @@ function neckwear(kind,bob){
     }else if(kind==='badge'){
       line('M-7 -5L0 8L8 -5',INK,3.6);line('M-7 -5L0 8L8 -5','#4f8fd0',1.8);local(0,18,1,.12,()=>{rect(-8.5,-10,17,21,'#fffaf0',INK,2.1,2);rect(-8.5,-10,17,5,'#e2342f',INK,1.8,1)});rect(-5,14,11,7,'#b9d3ea',INK,1.2);dot(.5,17.6,2.4,'#ffd83a',INK,1);line('M-4 24.500H5','#8a97ab',1.6)
     }else if(kind==='bow'){
-      path('M1 2L-13 -5L-13 12L1 6L15 13L15 -6Z','#f72656',INK,2.4);line('M-10 0L-5 2M-10 7L-5 5M12 -1L7 2M12 8L7 5','#ff8fa8',1.7);rect(-3,-1.4,8,9.400,'#fff',INK,2,2)
+      path('M1 2L-13 -5L-13 12L1 6L15 13L15 -6Z','#f72656',INK,2.4);line('M-10 0L-5 2M-10 7L-5 5M12 -1L7 2M12 8L7 5','#ff8fa8',1.7);rect(-3,-1.4,8,9.4,'#fff',INK,2,2)
     }else if(kind==='ammo'){
       local(-3,10,1,-.61,()=>{
         rect(-27,-5,52,11,'#483733',INK,2.1,2);
@@ -6989,7 +7171,7 @@ function armwear(kind,rotation){
     local(-4,-4,1,-rotation+.06*Math.sin((game.mode==='fight'&&!overlay?game.time:0)*3),()=>{
       path('M-10 13L-9 -1Q-2 -5 7 -1L9 13Z','#a267ac',INK,2.6);path('M7 2L17 -1L18 4L8 8Z','#9ed659',INK,2.2);path('M-9 3L-18 9L-15 13L-7 9Z','#639842',INK,2.2);
       path('M-13 -9Q-14 -25 1 -25Q16 -25 15 -10Q15 1 1 2Q-13 1 -13 -9Z','#9ed659',INK,2.8);flat('M-10 -13Q-9 -22 1 -22Q-6 -18 -7 -11Z','#c6ec77');
-      path('M-16 2L-11 6L-6 2L-1 6L5 2L10 6L16 2L14 18H-14Z','#8b4fa8',INK,2.6);line('M-12 9H12','#c79ae0',1.6);for(const x of [-9,8])path('M'+(x-4)+' 6V0Q'+x+' -4 '+(x+4)+' 0V6L'+(x+1.400)+' 3L'+(x-1.400)+' 6Z','#9ed659',INK,1.8);
+      path('M-16 2L-11 6L-6 2L-1 6L5 2L10 6L16 2L14 18H-14Z','#8b4fa8',INK,2.6);line('M-12 9H12','#c79ae0',1.6);for(const x of [-9,8])path('M'+(x-4)+' 6V0Q'+x+' -4 '+(x+4)+' 0V6L'+(x+1.4)+' 3L'+(x-1.4)+' 6Z','#9ed659',INK,1.8);
       dot(-3,-12,4.4,'#fff7c0',INK,1.8);dot(8,-12,5,'#fff7c0',INK,1.8);dot(-2,-12,1.7,INK);dot(9,-12,1.8,INK);
       path('M-3 -4Q3 -7 10 -4Q7 0 2 0Q-2 0 -3 -4Z','#3c2431',INK,1.4);rect(0,-5.4,2.6,2.6,'#fff2b7');line('M0 -25L-2 -30M3 -25L5 -29',INK,2)
     })
@@ -7011,12 +7193,12 @@ function armwear(kind,rotation){
     path('M-19 9Q-21 -12 0 -15Q19 -13 18 8Q9 13 0 13Q-11 13 -19 9Z','#51627b',INK,3.4);path('M-15 0Q-12 -11 0 -12Q12 -11 14 -1Q0 -6 -15 0Z','#8ea3bd',null);
     line('M-18 3Q0 -4 17 2',INK,2.4);line('M-14 -6Q-8 -11 0 -11','#dbe7f2',2.2);for(const x of [-13,13])dot(x,6,2,'#ffb433',INK,1.4);star(0,6,5,'#ffb433')
   }else if(kind==='captain'){
-    rect(-8,-9,16,20,'#fae245',INK,2.4,2);line('M4.500 -3Q-4 -8 -4.500 1Q-4 9 4.500 5',INK,3.4)
+    rect(-8,-9,16,20,'#fae245',INK,2.4,2);line('M4.5 -3Q-4 -8 -4.5 1Q-4 9 4.5 5',INK,3.4)
   }
 }
-const pants={jeans:['#485e81','#324667'],shorts:['#f34859','#be3744'],sweats:['#9097ad','#545c6f'],army:['#77864b','#4b583b'],smart:['#34354a','#25263b'],disco:['#f75ed9','#a0309e']};
+const pants={jeans:['#485e81','#324667'],shorts:['#f34859','#be3744'],sweats:['#9097ad','#545c6f'],army:['#77864b','#4b583b'],smart:['#34354a','#25263b'],disco:['#f75ed9','#a0309e'],skirt:['#7d3fc4','#54258c']};
 function survivorLeg(x,phase,back,o,skin){
-  const col=pants[o.legs][+back],short=o.legs==='shorts';
+  const col=pants[o.legs][+back],short=o.legs==='shorts'||o.legs==='skirt';
   local(x,-26,1,0,()=>{
     c.scale(-1,1);
     const foot=phase*8,lift=-Math.max(0,phase)*4,k=foot*.6-2,h=10+lift;
@@ -7024,12 +7206,12 @@ function survivorLeg(x,phase,back,o,skin){
     for(let i=0;i<2;i++){
       c.beginPath();c.moveTo(0,0);c.lineTo(k,h);c.lineTo(foot,19+lift);paint(null,i?(short?skin[+back]:col):INK,i?10:16)
     }
-    if(short){path('M-9 -4H9L'+(k+10)+' '+(h-1)+'H'+(k-10)+'Z',col,INK,2.8);line('M-7.500 '+(h*.16)+'H'+(k*.4+8),'#ffd444',3);line('M'+(k*.8-8)+' '+(h*.6)+'H'+(k*.8+8.500),'#fff4d0',3)}
-    if(o.legs==='army'){seg(1,1,k-2,h-5,'#474c30',5);seg(k*.8+3,h,k*.8-2,h+4,'#b2bf73',4.500);const px=k*.7+3,py=h-6;rect(px,py,11,12,col,INK,2.6,2);rect(px,py,11,4.600,'#b2bf73',INK,1.8,1)}
+    if(o.legs==='shorts'){path('M-9 -4H9L'+(k+10)+' '+(h-1)+'H'+(k-10)+'Z',col,INK,2.8);line('M-7.5 '+(h*.16)+'H'+(k*.4+8),'#ffd444',3);line('M'+(k*.8-8)+' '+(h*.6)+'H'+(k*.8+8.5),'#fff4d0',3)}
+    if(o.legs==='army'){seg(1,1,k-2,h-5,'#474c30',5);seg(k*.8+3,h,k*.8-2,h+4,'#b2bf73',4.5);const px=k*.7+3,py=h-6;rect(px,py,11,12,col,INK,2.6,2);rect(px,py,11,4.6,'#b2bf73',INK,1.8,1)}
     if(o.legs==='sweats'){
       // Baggy down to the ankle, then not
       path('M-9 -2H9Q'+(k+14)+' '+(h*.6)+' '+(foot+9)+' '+(15+lift)+'H'+(foot-9)+'Q'+(k-13)+' '+(h*.7)+' -9 -2Z',col,INK,2.8);line('M6 0Q'+(k+10)+' '+(h*.6)+' '+(foot+5)+' '+(14+lift),'#ff6a5a',3.4);rect(foot-7,14+lift,14,5,pants.sweats[1],INK,2.2,2)}
-    if(o.legs==='smart'){path('M-8 -2H8L'+(foot+9)+' '+(19+lift)+'H'+(foot-9)+'Z',col,INK,2.8);seg(-1,1,foot-2,17+lift,'#7a7c9c',2.2);seg(5,3,foot+5,16+lift,'#4d4f6e',1.800)}
+    if(o.legs==='smart'){path('M-8 -2H8L'+(foot+9)+' '+(19+lift)+'H'+(foot-9)+'Z',col,INK,2.8);seg(-1,1,foot-2,17+lift,'#7a7c9c',2.2);seg(5,3,foot+5,16+lift,'#4d4f6e',1.8)}
     if(o.legs==='disco'){const y=19+lift;path('M'+(k-6)+' '+(h-3)+'L'+(foot-17)+' '+(y+4)+'Q'+foot+' '+(y+9)+' '+(foot+17)+' '+(y+4)+'L'+(k+7)+' '+(h-3)+'Z',col,INK,2.8);star((k+foot)/2,h+5,7.5,'#fff78e');const t=dyeClock();for(const [i,[x,Y,s]] of [[k-1,h-9,3.4],[foot-10,y+1,3.2],[foot+9,y+1,3.2],[1,-1,2.6]].entries()){c.save();c.globalAlpha=.55+.45*Math.sin(t*5+i*1.9+back*2);star(x,Y,s,i%2?'#8ffff2':'#fff78e',null);c.restore()}}
     });
     local(foot,19+lift,1,.08*phase,()=>{
@@ -7044,7 +7226,7 @@ function survivorLeg(x,phase,back,o,skin){
         if(shoe==='boots'){path('M-7 -12H7V7H-14Q-16 -2 -7 -2Z',color,INK,3.2);rect(-16,5,24,5,'#2b2230',INK,2.4,1.5);rect(-8,-14,16,5,'#c98f5a',INK,2.4,2);for(const y of [-6,-2])line('M-6 '+y+'L-1 '+(y+2),'#ffd9a0',2);return}
         if(shoe==='kicks'){path('M-7 -15H7V7H-14Q-16 -3 -8 -3Z',color,INK,3.2);rect(-15,4.5,23,4.6,'#fff',INK,2.2,2);path('M-7 -15H7V-10H-7Z','#fff',INK,2);dot(1,-5,3.6,'#fff',INK,1.6);line('M-9 0L-4 -2M-8 -4L-4 -6','#fff',2);return}
         if(shoe==='smart'){path('M-6 -4Q-14 -1 -21 5L-20 7H-3L-1 5H2V9H8V-4Z',color,INK,2.8);line('M-15 3L-6 -1','#b9b6cc',2.4);return}
-        path('M-7 -2Q-15 -2 -14 5L-13 7H7L6 -3L0 -4Z',color,INK,3.2);if(shoe==='wellies')rect(-15,5,23,4.6,'#39404f',INK,2,1.500);
+        path('M-7 -2Q-15 -2 -14 5L-13 7H7L6 -3L0 -4Z',color,INK,3.2);if(shoe==='wellies')rect(-15,5,23,4.6,'#39404f',INK,2,1.5);
         line('M-11 4H5',shoe==='boots'?'#a58060':shoe==='smart'?'#695553':shoe==='white'?'#a9b5c2':'#fff4bb',2);
         line('M-10 0L-5 -1',shoe==='boots'?'#ce9763':'#fffbdb',1.8);
         if(shoe==='skates')for(const n of [-9,3])dot(n,9.5,3.5,'#ff5684',INK,1.8);
@@ -7053,15 +7235,15 @@ function survivorLeg(x,phase,back,o,skin){
       })
     });
     withDye(o,'knees',()=>{
-    if(o.knees==='tape'){for(const [y,a,w] of [[-6,.3,17],[0,-.22,18],[6,.24,16]])local(k*(1-y*.05),h+y,1,a,()=>{rect(-w/2,-2.700,w,5.400,'#c3ccd7',INK,2,1);line('M'+(-w/2+3)+' -1H'+(w/2-4),'#eef3f8',1.300)});path('M'+(k+6)+' '+(h+4)+'L'+(k+15)+' '+(h+7+Math.sin(dyeClock()*4)*1.5)+'L'+(k+13)+' '+(h+11)+'L'+(k+6)+' '+(h+9)+'Z','#c3ccd7',INK,1.900)}
+    if(o.knees==='tape'){for(const [y,a,w] of [[-6,.3,17],[0,-.22,18],[6,.24,16]])local(k*(1-y*.05),h+y,1,a,()=>{rect(-w/2,-2.7,w,5.4,'#c3ccd7',INK,2,1);line('M'+(-w/2+3)+' -1H'+(w/2-4),'#eef3f8',1.3)});path('M'+(k+6)+' '+(h+4)+'L'+(k+15)+' '+(h+7+Math.sin(dyeClock()*4)*1.5)+'L'+(k+13)+' '+(h+11)+'L'+(k+6)+' '+(h+9)+'Z','#c3ccd7',INK,1.9)}
     else if(o.knees!=='none'){
       const riot=o.knees==='riot',col=o.knees==='neon'?'#79ff5c':riot?'#768495':'#887150';
       if(riot){
         // Knee plate, then a second one all the way down the shin
-        local((k+foot)/2,h+6,1,Math.atan2(k-foot,12)*.6,()=>{line('M-7 -1H8M-6 5H7',INK,4.400);path('M-9 -6H8L6 9H-6Z','#93a3b8',INK,2.600);line('M-5 -3L-3.500 6','#e6eef7',2)});
-        path('M'+(k-9)+' '+(h-7)+'Q'+k+' '+(h-11)+' '+(k+8)+' '+(h-7)+'V'+(h+1)+'Q'+k+' '+(h+6)+' '+(k-9)+' '+(h+1)+'Z','#c6d1de',INK,2.600);line('M'+(k-5)+' '+(h-5)+'H'+(k+2),'#fff',2);return
+        local((k+foot)/2,h+6,1,Math.atan2(k-foot,12)*.6,()=>{line('M-7 -1H8M-6 5H7',INK,4.4);path('M-9 -6H8L6 9H-6Z','#93a3b8',INK,2.6);line('M-5 -3L-3.5 6','#e6eef7',2)});
+        path('M'+(k-9)+' '+(h-7)+'Q'+k+' '+(h-11)+' '+(k+8)+' '+(h-7)+'V'+(h+1)+'Q'+k+' '+(h+6)+' '+(k-9)+' '+(h+1)+'Z','#c6d1de',INK,2.6);line('M'+(k-5)+' '+(h-5)+'H'+(k+2),'#fff',2);return
       }
-      if(o.knees==='neon'){glow(k-1,h-1,15,'#79ff5c99');path('M'+(k-9)+' '+(h-1)+'L'+(k-5)+' '+(h-8)+'H'+(k+4)+'L'+(k+8)+' '+(h-1)+'L'+(k+4)+' '+(h+6)+'H'+(k-5)+'Z',col,INK,2.600);flat('M'+(k-5)+' '+(h-1)+'L'+(k-3)+' '+(h-4.500)+'H'+(k+2)+'L'+(k+4)+' '+(h-1)+'L'+(k+2)+' '+(h+2.500)+'H'+(k-3)+'Z','#fbfff2');return}
+      if(o.knees==='neon'){glow(k-1,h-1,15,'#79ff5c99');path('M'+(k-9)+' '+(h-1)+'L'+(k-5)+' '+(h-8)+'H'+(k+4)+'L'+(k+8)+' '+(h-1)+'L'+(k+4)+' '+(h+6)+'H'+(k-5)+'Z',col,INK,2.6);flat('M'+(k-5)+' '+(h-1)+'L'+(k-3)+' '+(h-4.5)+'H'+(k+2)+'L'+(k+4)+' '+(h-1)+'L'+(k+2)+' '+(h+2.5)+'H'+(k-3)+'Z','#fbfff2');return}
       rect(k-7,h-6,14,11,col,INK,2.5,4);seg(k-3,h-3,k+3,h-3,'#ffefbf',1.7)
     }
     })
@@ -7338,6 +7520,46 @@ function drawBorrower(){
   if(t>1.9&&t<3.6){rect(8,6,284,44,'#fffdf4',INK,3.6,13);path('M138 48L150 66L164 48Z','#fffdf4',null);line('M138 50L150 66L164 50',INK,3.4);label('This is difficult to explain.',150,29,19,'#1b2436',null)}
   c=prev
 }
+// ---------- Lottie and the cheese ----------
+let cheeseTaps=0,cheeseLast=0,cheeseAt=0;
+const mouthAt=()=>armedLook?[143,190]:[179,165];
+document.addEventListener('pointerdown',e=>{
+  if(e.target.id!=='tryArt'||overlay!=='locker'||storeTab!=='style'||cheeseAt||borrowed)return;
+  const b=e.target.getBoundingClientRect(),x=300*(rotated?(e.clientY-b.top)/b.height:(e.clientX-b.left)/b.width),y=320*(rotated?1-(e.clientX-b.left)/b.width:(e.clientY-b.top)/b.height),[mx,my]=mouthAt(),now=performance.now();
+  const who=storeSlot==='survivor'?previewItem:career.outfit.survivor;
+  if(who!=='lottie'||storeSlot==='body'&&previewItem!=='none'||Math.hypot(x-mx,y-my)>(e.pointerType==='touch'?34:24)){cheeseTaps=0;return}
+  if(now-cheeseLast>2500)cheeseTaps=0;cheeseLast=now;cheeseTaps++;fx(380+cheeseTaps*45,460+cheeseTaps*45,.05,.07,'triangle');
+  if(cheeseTaps>=10){cheeseTaps=0;cheeseAt=now;fx(523,1046,.08,.2,'triangle')}
+});
+const cheeseBites=[1.15,1.95,2.75];let cheeseHeard=0;
+function cheeseBlock(left){
+  // A block with holes in it. Each bite takes a round piece off the side nearest her
+  c.save();for(let i=0;i<left;i++)for(const y of [-14,0,13]){const clip=new Path2D;clip.rect(-60,-60,120,120);clip.arc(-25+i*16,y,11.5,0,TAU);c.clip(clip,'evenodd')}
+  path('M-26 -8L20 -20L28 -6L28 18L-26 18Z','#ffcf3f',INK,3.4);path('M-26 -8L20 -20L28 -6L-26 -6Z','#ffe58a',INK,2.6);
+  for(const [x,y,s] of [[-12,5,4.5],[4,11,3.4],[14,1,5],[-1,-1,2.4],[21,12,2.6]])dot(x,y,s,'#e79a1e');c.restore()
+}
+function drawCheese(){
+  const el=$('tryArt');if(!el||overlay!=='locker'||storeTab!=='style'){cheeseAt=0;cheeseHeard=0;return}
+  const t=(performance.now()-cheeseAt)/1000;if(t>7.6){cheeseAt=0;cheeseHeard=0;return renderPanel()}
+  const eaten=cheeseBites.filter(b=>t>b).length,last=eaten?t-cheeseBites[eaten-1]:9,chew=eaten&&t<3.9?Math.abs(Math.sin(t*15)):0,glad=t>3.7&&t<5.7,crumb=clamp((t-6)/.55,0,1),prev=c;
+  if(eaten>cheeseHeard){cheeseHeard=eaten;fx(260,120,.16,.09,'noise');fx(180,90,.1,.08,'square',.03)}
+  if(glad&&cheeseHeard<4){cheeseHeard=4;[659,784,988,1319].forEach((f,i)=>fx(f,f,.07,.22,'triangle',i*.09))}
+  if(t>6.56&&cheeseHeard<5){cheeseHeard=5;fx(1500,700,.09,.05,'square');fx(900,300,.08,.05,'noise',.02)}
+  c=setup(el,300,320,2);oval(150,302,93,14,'#0a1d32af','#81dfef',2);oval(150,300,63,8,'#071627aa');
+  const hop=glad?Math.abs(Math.sin((t-3.7)*8))*15*Math.max(0,1-(t-3.7)/2.6):0,open=cheeseBites.some(b=>t>b-.28&&t<b+.03)||t>6.34&&t<6.56;
+  const o={...career.outfit,survivor:'lottie',body:'none',face:open?'panic':t<.5?'calm':'smile'};
+  player({player:{x:150,y:298-hop,step:0,walk:0},angle:()=>glad?Math.sin(t*8)*.12:t>5.95&&t<6.6?-.5+crumb*1.1:0,time:t,scale:1.95,kick:0,reload:0,portrait:true,outfit:o});
+  if(eaten<3||last<.05){const come=clamp(t/.7,0,1),near=cheeseBites.reduce((n,b)=>Math.max(n,1-Math.min(1,Math.abs(t-b+.05)/.24)),0);local(214+(1-come)**2*120-near*17-eaten*7,176+Math.sin(t*5)*2,1.15,-.08,()=>cheeseBlock(eaten))}
+  // Crumbs after every bite, and a cheek full of cheese
+  if(chew){oval(160,164-hop,13+chew*5,10+chew*4,'#ffc09c',null);line('M'+(150-chew*4)+' '+(172-hop)+'Q'+160+' '+(180+chew*3-hop)+' '+(171+chew*3)+' '+(172-hop),'#d98a63',2)}
+  // One was hiding in her hair
+  if(t>5.85&&t<6.56)dot(211-crumb*crumb*13+Math.sin(crumb*3)*3,78+crumb*crumb*92-(t<6?Math.sin((t-5.85)*21)*4:0),4,'#ffcf3f',INK,1.6);
+  if(t>6.6&&t<7.2){const k=Math.abs(Math.sin(t*16));oval(162,165,9+k*3,7+k*2,'#ffc09c',null)}
+  if(last<.7)for(let i=0;i<8;i++){const a=i*2.4;dot(190+Math.cos(a)*last*70,172+last*last*190-Math.abs(Math.sin(a))*last*60,2.6,i%2?'#ffcf3f':'#ffe58a',INK,1)}
+  if(glad){const k=t-3.7;for(let i=0;i<7;i++){const p=(k*.55+i/7)%1;c.save();c.globalAlpha=Math.min(1,k*3)*Math.sin(p*PI);local(150+(i%2?1:-1)*(98+Math.sin(i*2.5+k)*28),230-p*170,.9+i%3*.25,Math.sin(k*3+i)*.25,()=>path('M0 8C-15 -3 -8 -14 0 -6C8 -14 15 -3 0 8Z',i%2?'#ff6fa3':'#ff9ec2',INK,2.2));c.restore()}
+    rect(66,8,168,42,'#fffdf4',INK,3.6,13);path('M138 48L150 64L164 48Z','#fffdf4',null);line('M138 50L150 64L164 50',INK,3.4);label(k<1.3?'CHEEEEESE!':'Best day ever.',150,29,20,'#1b2436',null)}
+  c=prev
+}
 function openLocker(to){gearNew(false);
   // Not the first time, and not often
   borrowed=0;if(!to&&storeTab!=='perks'&&++opened>1&&Math.random()<.04){borrowed=1;borrowAt=performance.now();storeTab='style';storeSlot='survivor';quack()}
@@ -7502,6 +7724,10 @@ function pickDye(pick,pay){
   if(clashing(career.outfit)&&!stat('feat.fashion')){tracker.feat('fashion');keepLog()}
   notice=mine?'':item.name+' works on everything you can colour';fx(670,920,.09,.16)
 }
+// The number on the netball top, 1 to 99. An empty or silly one goes back to what it was
+document.addEventListener('input',e=>{if(e.target.id!=='bibNo')return;e.target.value=e.target.value.replace(/\D/g,'');const n=+e.target.value;if(!okBib(n))return;syncCareer();readBib({bib:n},career.outfit);persist();tracker.dirty=true;suitUp(game);frozen=false;paintPreviews()});
+document.addEventListener('change',e=>{if(e.target.id==='bibNo')e.target.value=career.outfit.bib||23});
+document.addEventListener('keydown',e=>{if(e.target.id==='bibNo'&&e.key==='Enter')e.target.blur()});
 // The last few colours somebody mixed themselves
 const ownDyes=()=>{try{return JSON.parse(localStorage.getItem('corpsecontrol.colours')||'[]').filter(ownColour).slice(0,6)}catch{return []}};
 function recentDye(k){try{localStorage.setItem('corpsecontrol.colours',JSON.stringify([k,...ownDyes().filter(x=>x!==k)].slice(0,6)))}catch{}}
@@ -7535,7 +7761,7 @@ function fittingRoom(){
   const place=['place','pal'].includes(slot),secret=item.rarity==='secret',won=item.feat&&stat('feat.'+item.feat),feat=!secret&&item.feat&&feats.find(f=>f.id===item.feat);
   const dyes=canDye(),trying=storeDye&&dyePick&&dyePatterns.find(i=>'p.'+i.key===dyePick);if(!dyes)storeDye=false;
   const preview='<section class="fitting"><div class="tryout">'+(gun?guns[storeGun].name:kinds2[slot][0])+'</div>'+(dyes?button(storeDye?'Back':'Patterns','dye-'+(storeDye?'close':'open'),'dyeBtn '+(storeDye?'':'gold')):'')+(gun?button(gunDressed?'Hide upgrades':'Show upgrades','parts-x','dyeBtn wide '+(gunDressed?'gold':''))+(practice?'':button(icon('aim')+'Try it','range-open','tryIt')):'')+
-    '<div class="showcase">'+(hush(item)?'<span class="unknown">?</span>':'<canvas id="tryArt"></canvas>')+'</div>'+(storeTab==='style'?button(armedLook?'Put the gun down':'With your gun','armed-x','armedBtn'+(armedLook?' gold':'')):'')+(slot==='bags'?'<div class="stagePick">'+button('‹','stage-0','')+'<span>'+wallNames[wallLook][1]+'<small>Level '+(wallLook+1)+' of 6</small></span>'+button('›','stage-1','')+'</div>':'')+'<h2>'+(trying?trying.name:pieceName(slot,item))+'</h2>'+((trying||item).rarity?'<div class="rarity '+(trying||item).rarity+'">'+rarities[(trying||item).rarity][0]+'</div>':'')+(feat?'<div class="needs">'+(won?'Won with the feat '+feat.name+'.':'Free if you do this: '+feat.text.replace(/^./,ch=>ch.toLowerCase())+'.')+'</div>':'')+(secret&&!won?'<div class="needs">There is a way to win this. Nobody is going to tell you what it is.</div>':'')+(item.need?'<div class="needs">Get '+fmt(item.need[storeGun])+' headshot kills with the '+gunNames[storeGun]+'<div class="recTrack"><i style="width:'+Math.min(100,100*heads/item.need[storeGun])+'%"></i></div></div>':'')+
+    '<div class="showcase">'+(hush(item)?'<span class="unknown">?</span>':'<canvas id="tryArt"></canvas>')+'</div>'+(storeTab==='style'?button(armedLook?'Put the gun down':'With your gun','armed-x','armedBtn'+(armedLook?' gold':'')):'')+(slot==='bags'?'<div class="stagePick">'+button('‹','stage-0','')+'<span>'+wallNames[wallLook][1]+'<small>Level '+(wallLook+1)+' of 6</small></span>'+button('›','stage-1','')+'</div>':'')+(slot==='top'&&item.key==='netball'&&!storeDye?'<label class="bibPick">Number <input id="bibNo" type="text" inputmode="numeric" maxlength="2" autocomplete="off" value="'+(career.outfit.bib||23)+'" aria-label="Number on your top, 1 to 99"></label>':'')+'<h2>'+(trying?trying.name:pieceName(slot,item))+'</h2>'+((trying||item).rarity?'<div class="rarity '+(trying||item).rarity+'">'+rarities[(trying||item).rarity][0]+'</div>':'')+(feat?'<div class="needs">'+(won?'Won with the feat '+feat.name+'.':'Free if you do this: '+feat.text.replace(/^./,ch=>ch.toLowerCase())+'.')+'</div>':'')+(secret&&!won?'<div class="needs">There is a way to win this. Nobody is going to tell you what it is.</div>':'')+(item.need?'<div class="needs">Get '+fmt(item.need[storeGun])+' headshot kills with the '+gunNames[storeGun]+'<div class="recTrack"><i style="width:'+Math.min(100,100*heads/item.need[storeGun])+'%"></i></div></div>':'')+
     (trying?button(career.bits<trying.cost?'Need '+bits(trying.cost-career.bits)+' more':'Buy '+bits(trying.cost),'paid-x','act pink',career.bits<trying.cost):button(action,'buy-'+item.key,'act '+(owned?'green':'pink'),active||!owned&&(item.rank||item.need||secret||career.bits<item.cost)))+'</section>';
   const categories=gun?knownGuns().map(i=>button('<canvas data-gun="'+i+'"></canvas><span>'+guns[i].name+'</span>','model-'+i,i===storeGun?'gold':'')).join(''):
     Object.entries(storeTab==='fx'?extras:wardrobe).filter(([s])=>s!=='place'&&s!=='pal').map(([s,[name]])=>button(slotIcon(s)+'<span>'+name+'</span>','slot-'+s,s===slot?'gold':'')).join('');
@@ -7627,7 +7853,7 @@ function paintPreviews(){
     c=prev
   };
   if($('tryArt'))draw($('tryArt'),previewItem,false);
-  if(borrowed)drawBorrower();
+  if(borrowed)drawBorrower();if(cheeseAt)drawCheese();
   for(const el of panel.querySelectorAll('[data-dye]')){
     const [kind,key='']=el.dataset.dye.split('.'),now=dyeNow(),o={...career.outfit,[storeSlot]:previewItem,dyes:{[storeSlot]:kind==='c'?[key,now[1]]:[now[0],key]}},prev=c;
     c=setup(el,104,44,2);withDye(o,storeSlot,()=>{rect(3,3,98,38,dyeBase(storeSlot,o)[0],null,0,9)});rect(3,3,98,38,null,INK,3.4,9);c=prev
@@ -7665,7 +7891,7 @@ let kitNext=null;const kitGone={};
 function useKit(k,atCrosshair=false){
   if(practice||lessonOn())return;
   if(overlay||game.mode!=='fight'||!kitCount(k))return;
-  if(k==='nuke'&&game.nuked){pop(game.player.x+60*game.scale,game.player.y-120*game.scale,'One nuke per wave','#ffd257',26,1.4);fx(220,150,.1,.16,'square');return}
+  if(k==='nuke'&&game.nuked){pop(game.player.x+60*game.scale,game.player.y-120*game.scale,'Next nuke in '+game.nukeWait+(game.nukeWait>1?' waves':' wave'),'#ffd257',26,1.4);fx(220,150,.1,.16,'square');return}
   if(game.useCool>0){kitNext={k,atCrosshair,wave:game.wave};return}
   if(coop){const at=atCrosshair&&kitItem(k).aimed?{x:Math.round(game.aim.x),y:Math.round(game.aim.y)}:{};if(coop.guest)game.useCool=.35;if(kitCount(k)===1)kitGone[k]=performance.now();coop.order('use',{key:k,...at});return renderKit()}
   if(atCrosshair&&kitItem(k).aimed?game.use(k,game.aim.x,game.aim.y):game.use(k)){changeKit(k,-1);if(!kitCount(k))kitGone[k]=performance.now();renderKit()}
@@ -7674,6 +7900,7 @@ const kitSVG={
   grenade:'<path fill="#6f8f3f" d="M14 26Q14 14 26 14Q40 14 40 30Q40 46 27 46Q14 46 14 26Z"/><path fill="#a9c95f" stroke="none" d="M18 26Q18 18 25 17L22 30Z"/><path d="M27 14V46M14 30H40M17 21H37M17 39H37" stroke-width="2"/><path fill="#98acc3" d="M20 6H33V15H20Z"/><path fill="none" d="M33 9Q46 10 44 26"/><circle cx="14" cy="9" r="5" fill="none"/>',
   mine:'<path fill="#465573" d="M6 36Q6 24 26 24Q46 24 46 36V42H6Z"/><path fill="#98acc3" stroke="none" d="M10 34Q14 28 26 28V32Z"/><path fill="#ff5a3c" d="M19 24Q19 15 26 15Q33 15 33 24Z"/><path d="M4 42H48M12 24L8 17M40 24L44 17"/>',
   molotov:'<path fill="#c2703d" d="M17 24L21 16V9H31V16L35 24V44Q35 47 32 47H20Q17 47 17 44Z"/><path fill="#ffb35c" stroke="none" d="M20 30H32V44H20Z"/><path fill="#fff3cf" d="M21 9L18 3L25 5L30 1L31 9Z"/><path fill="#ff6a2c" d="M34 12Q44 8 40 -1Q50 6 47 16Q43 23 36 19Z"/>',
+  pillow:'<path fill="#fff" d="M-2 9Q5 13 10 11Q26 5 42 11Q47 13 54 9Q49 16 51 20Q55 26 51 32Q49 36 54 43Q47 39 42 41Q26 47 10 41Q5 39 -2 43Q3 36 1 32Q-3 26 1 20Q3 16 -2 9Z"/><path fill="#e2e2ec" stroke="none" d="M2 33Q26 40 50 33Q48 36 50 39Q46 37.5 42 39Q26 45 10 39Q6 37.5 2 39Q4 36 2 33Z"/><text x="26" y="33" text-anchor="middle" font-family="Barlow" font-weight="700" font-style="italic" font-size="20" fill="#ffc62e" stroke="#8a5a10" stroke-width="3" paint-order="stroke">COSY</text>',
   combo:'<path fill="#ffcc41" d="M26 3L33 18L49 20L37 31L40 47L26 39L12 47L15 31L3 20L19 18Z"/><path fill="none" d="M26 17V33M18 25H34" stroke-width="5"/>',
   freeze:'<path fill="#8fe3ff" d="M26 2L31 9L26 14L21 9ZM26 50L31 43L26 38L21 43ZM4 14L13 14L14 21L6 22ZM48 38L39 38L38 31L46 30ZM48 14L39 14L38 21L46 22ZM4 38L13 38L14 31L6 30Z"/><path d="M26 12V40M13 18L39 34M39 18L13 34" stroke-width="9"/><path d="M26 12V40M13 18L39 34M39 18L13 34" stroke="#8fe3ff" stroke-width="4.4"/><circle cx="26" cy="26" r="6" fill="#eafcff"/>',
   ammo:'<path fill="#ffb93f" d="M8 22H18V46H8ZM22 22H32V46H22ZM36 22H46V46H36Z"/><path fill="#ff7a4a" d="M8 22Q8 10 13 5Q18 10 18 22ZM22 22Q22 10 27 5Q32 10 32 22ZM36 22Q36 10 41 5Q46 10 46 22Z"/><path d="M8 40H46"/>',
@@ -7693,12 +7920,42 @@ const kitSVG={
 };
 const kitIcon=(k,cls='')=>'<svg class="'+cls+'" aria-hidden="true" viewBox="-3 -3 58 58" stroke="#0b1424" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" fill="none">'+kitSVG[k]+'</svg>';
 let bagOpen=false;
+// ---------- On a phone, everything slows right down while you choose and throw ----------
+// Not in duo, where the other player is still fighting at full speed.
+let throwing=null,slowLeft=8,slowNow=1,chooseFor=0;
+const slowTo=.1,slowMost=8,slowRefill=slowMost/20;
+const choosing=()=>touch&&!overlay&&game.mode==='fight'&&(bagOpen||!!throwing);
+function kitSlow(dt){
+  // One allowance, however often the bag is opened. When it runs out the bag stays usable at full speed.
+  // A choice nobody finishes is put away after the same eight seconds, so you can always get back to shooting.
+  if(choosing()){slowLeft=Math.max(0,slowLeft-dt);chooseFor+=dt;if(chooseFor>=slowMost){chooseFor=0;bagOpen=false;stopThrow();renderKit()}}else chooseFor=0;
+  if(!choosing()&&game.mode==='fight'&&!overlay)slowLeft=Math.min(slowMost,slowLeft+dt*slowRefill);
+  const to=choosing()&&!coop&&slowLeft>0?slowTo:1;slowNow=to<slowNow?Math.max(to,slowNow-dt*6):Math.min(to,slowNow+dt*3);
+  stage.classList.toggle('slowed',slowNow<.6);return slowNow
+}
+function stopThrow(){if(!throwing)return;throwing=null;$('throwRing').hidden=$('throwTip').hidden=true;renderKit()}
+function startThrow(k){
+  throwing={k,id:null};bagOpen=false;liftStick();rightPointer=null;fireHeld=false;
+  $('throwTip').innerHTML='<b>'+kitItem(k).name+'</b> Tap where you want it';$('throwTip').hidden=false;fx(700,900,.05,.08);renderKit()
+}
+function ringAt(p){const el=$('throwRing');el.hidden=false;el.style.left=100*p.x/game.W+'%';el.style.top=100*p.y/game.H+'%'}
+// Every touch on the field belongs to the throw until it is over. True means it has been dealt with.
+function throwDown(e,p){
+  if(bagOpen&&!throwing){bagOpen=false;renderKit();return true}
+  if(!throwing)return false;if(throwing.id===null){throwing.id=e.pointerId;ringAt(p)}return true
+}
+function throwMove(e,p){if(!throwing||throwing.id!==e.pointerId)return false;ringAt(p);return true}
+function throwUp(e,p){
+  if(!throwing||throwing.id!==e.pointerId)return false;const k=throwing.k;stopThrow();
+  if(e.type==='pointerup'&&p.x>game.line){const was=game.aim;game.aim={x:clamp(p.x,0,game.W),y:clamp(p.y,0,game.H)};useKit(k,true);if(!kitNext)game.aim=was}
+  return true
+}
 function renderKit(){
   if(kitNext&&!(game.useCool>0)){const n=kitNext;kitNext=null;if(n.wave===game.wave)useKit(n.k,n.atCrosshair)}
   const recent=i=>performance.now()-(kitGone[i.key]||-1e9)<1100,list=game.mode==='fight'?kitList.filter(i=>kitCount(i.key)||recent(i)):[],ready=list.filter(i=>kitCount(i.key));
   if(ready.length&&!ready.some(i=>i.key===kitPick))kitPick=ready[0].key;
-  const bagged=touch&&list.length>1;if(!bagged||game.mode!=='fight')bagOpen=false;
-  const now=list.map(i=>i.key+kitCount(i.key)).join()+bagged+bagOpen+'|'+kitPick+'|'+touch+'|'+game.nuked+(kitNext?.k||'');
+  const bagged=touch&&list.length>1;if(!bagged||game.mode!=='fight')bagOpen=false;if(throwing&&(game.mode!=='fight'||overlay||!kitCount(throwing.k)))stopThrow();
+  const now=list.map(i=>i.key+kitCount(i.key)).join()+bagged+bagOpen+'|'+kitPick+'|'+touch+'|'+game.nuked+(kitNext?.k||'')+(throwing?.k||'');
   $('kit').classList.toggle('cooling',game.useCool>0);
   if(now===kitShown)return;kitShown=now;
   $('kit').classList.toggle('bagged',bagged);$('kit').innerHTML=(bagged?'<button class="kitSlot bag'+(bagOpen?' open':'')+'" data-bag aria-label="'+(bagOpen?'Close':'Open')+' power-ups">'+(bagOpen?'<i>×</i>':kitIcon(kitPick)+'<b>'+ready.reduce((n,i)=>n+kitCount(i.key),0)+'</b>')+'</button>':'')+(bagged&&!bagOpen?[]:list).map(i=>'<button class="kitSlot'+(i.key===kitPick&&!touch?' picked':'')+(kitNext?.k===i.key?' next':'')+(!kitCount(i.key)||i.key==='nuke'&&game.nuked?' spent':'')+'" data-kit="'+i.key+'" title="'+i.name+'" aria-label="Use '+i.name+', '+kitCount(i.key)+' left">'+kitIcon(i.key)+'<b>'+kitCount(i.key)+'</b></button>').join('')+
@@ -7718,14 +7975,17 @@ function stackLeft(){
   stage.style.setProperty('--row',row.toFixed(0)+'rem');stage.style.setProperty('--drop',(row+tall('boosts')).toFixed(0)+'rem')
 }
 document.addEventListener('click',e=>{
-  if(e.target.closest?.('[data-bag]')){bagOpen=!bagOpen;renderKit();return field.focus({preventScroll:true})}
-  const b=e.target.closest?.('[data-kit]');if(!b)return;bagOpen=false;
+  if(e.target.closest?.('[data-bag]')){if(throwing){stopThrow();return}bagOpen=!bagOpen;if(bagOpen&&!coop){fireHeld=queued=false;rightPointer=null}renderKit();return field.focus({preventScroll:true})}
+  const b=e.target.closest?.('[data-kit]');if(!b)return;
+  if(throwing){const same=throwing.k===b.dataset.kit;stopThrow();if(same)return}
+  if(touch&&kitItem(b.dataset.kit).aimed&&kitCount(b.dataset.kit)&&!practice&&!lessonOn()&&!overlay&&game.mode==='fight'){kitPick=b.dataset.kit;return startThrow(kitPick)}
+  bagOpen=false;
   kitPick=b.dataset.kit;useKit(b.dataset.kit);field.focus({preventScroll:true})
 });
 function kitShopHTML(){
   return '<div class="kitNote">'+(coop?'In co-op, power-ups last until the end of this run.':'Power-ups are yours to keep. Use them now, or save them for another run.')+'</div><div class="kitGrid">'+kitList.map(i=>{
-    const n=kitCount(i.key),full=n>=i.most,cost=game.price(kitCost(i,n));
-    return '<div class="kitCard'+(n?' has':'')+'">'+kitIcon(i.key)+'<h3>'+i.name+'</h3><p>'+i.text+(i.key==='nuke'&&game.nuked&&game.mode==='fight'?' <b>Already used this wave.</b>':'')+'</p><footer><span'+(n>i.most?' title="The shop stops at '+i.most+'. Rewards do not."':'')+'>'+(n>i.most?n+' owned':n+' / '+i.most)+'</span>'+button(full?'Full':CASH(cost)+lacks(cost,game.cash),'kit-'+i.key,'act gold',full||game.cash<cost)+'</footer></div>'
+    const n=kitCount(i.key),wait=i.key==='nuke'?game.nukeWait:0,full=n>=i.most,cost=game.price(kitCost(i,n));
+    return '<div class="kitCard'+(n?' has':'')+'">'+kitIcon(i.key)+'<h3>'+i.name+'</h3><p>'+i.text+(i.key==='nuke'?wait?' <b>Ready again in '+wait+(wait>1?' waves':' wave')+'.</b>':' One every '+nukeEvery+' waves.':'')+'</p><footer><span'+(n>i.most?' title="The shop stops at '+i.most+'. Rewards do not."':'')+'>'+(n>i.most?n+' owned':n+' / '+i.most)+'</span>'+button(full?'Full':CASH(cost)+lacks(cost,game.cash),'kit-'+i.key,'act gold',full||game.cash<cost)+'</footer></div>'
   }).join('')+'</div>'
 }
 // ---------- Boss rewards ----------
@@ -8047,7 +8307,7 @@ function recordsHTML(){
 
 // ---------- menu.js ----------
 // The main menu, the settings screen and the living title picture behind them.
-const version='0.27.1';
+const version='0.27.2';
 let askReset=false;
 // The sign over the door. Drawn, not typed: two words the same width, a bite, some slime and a guest.
 const wordmark=(()=>{
@@ -8084,7 +8344,7 @@ function menuHTML(){
     // Play takes a newcomer to the lesson, so one who came with a friend's code needs a door of their own
     '<div class="frontFoot">'+button(icon('manual')+'<span>How to play</span>','help','howto')+(firstTimer()&&!live?button('<span>Join a friend</span>','co-open','howto join'):'')+'</div></div>'+
     '<div class="topRight"><div class="idCard">'+button('<canvas id="idFace"></canvas><span class="who"><b>'+(career.name||birthName(career.outfit))+'</b><i class="rankTrack"><i style="width:'+Math.min(100,100*(career.lifetime-rank.start)/(rank.next-rank.start))+'%"></i></i></span><span class="mine"><span class="rankTap"><b>'+rank.level+'</b>'+rank.title+'</span>'+bits(career.bits)+'</span>','ranks')+syncChip()+'</div>'+button(icon('cog'),'settings','cogBtn')+'</div>'+
-    (matchMedia('(pointer:coarse)').matches?'<div class="wip">Mobile version is WIP. Expect bugs'+installButton()+'</div>':'')+'<div class="menuCorner">'+'<div class="version">Version '+version+'</div></div>'
+    (matchMedia('(pointer:coarse)').matches?'<div class="wip">Mobile version is WIP. Expect bugs'+installButton()+'</div>':'')+countNote()+'<div class="menuCorner">'+'<div class="version">Version '+version+'</div></div>'
 }
 // ---------- Choose a mode ----------
 const modeOps=['play','co-open','daily'];
@@ -8155,7 +8415,7 @@ function settingsHTML(){
   };
   return closeButton+'<h1 id="panelTitle">Settings</h1><div class="settingCols">'+settingGroups.map(col=>'<div>'+col.map(([title,keys])=>'<section><h2>'+title+'</h2>'+keys.map(row).join('')+'</section>').join('')+'</div>').join('')+'</div><div class="wipe">'+
     (askReset?'<span>This erases <b>every</b> unlock, Bit, stat, record and saved run. Type RESET to go ahead.</span><input id="resetBox" maxlength="5" autocomplete="off" spellcheck="false" aria-label="Type RESET">'+button('Erase','wipe','act red',true)+button('Keep everything','keep','act green'):
-      button('Report a bug','bug','act')+button('Transfer save','codes','act blue')+button('Restore defaults','defaults','act')+'<i class="gap"></i>'+button('Reset progress','reset','act danger'))+'</div>'
+      button('Report a bug','bug','act')+button('Transfer save','codes','act blue')+button('What stats are sent','count-show','act')+button('Restore defaults','defaults','act')+'<i class="gap"></i>'+button('Reset progress','reset','act danger'))+'</div>'
 }
 // Sliders move without redrawing the page, or the handle would be pulled out from under your finger.
 function showLevels(){
@@ -8184,13 +8444,14 @@ function settingAction(op){
   if(action==='reset')askReset=true;
   if(action==='keep')askReset=false;
   if(action==='wipe'&&askReset){if($('resetBox')?.value.trim().toUpperCase()!=='RESET')return;askReset=false;wipeCareer({});return}
-  if(action==='defaults'){Object.assign(settings,freshSettings);setMute('master',false);saveSettings();touch=wantsTouch();resize();fx(600,700,.05,.1)}
+  if(action==='defaults'){Object.assign(settings,freshSettings,{stats:settings.stats});setMute('master',false);saveSettings();touch=wantsTouch();resize();fx(600,700,.05,.1)}
   if(action==='set'){
     if(key==='mute'){if(!levels3.some(l=>l[0]===v))return;const on=!channelMuted(v);setMute(v,on);if(!on&&!settings[v])settings[v]=freshSettings[v];saveSettings();if(!on&&v!=='music')fx(780,1100,.12,.16);renderPanel();return}
     if(key==='screen'){toggleScreen();return}
     if(settingList.some(s=>s[0]===key&&s[2].some(c=>c[0]===v)))settings[key]=v;
     saveSettings();
     if(key==='touch'){touch=wantsTouch();resize()}
+    if(key==='stats'&&v==='off')countDrop();
     if(key==='progress'&&v!=='off'){$('progressNote').className=v}
     fx(600,700,.05,.1);priorMode=''
   }
@@ -8470,7 +8731,7 @@ function wakeUp(){
 }
 window.addEventListener('keydown',wakeUp,{capture:true});
 window.addEventListener('pointermove',()=>{if(!dozing)idle=0});
-function drawSnores(x,y,S,seed){c.save();for(let i=0;i<3;i++){const k=(performance.now()*.0003+i/3+seed)%1;c.globalAlpha=Math.sin(k*PI)*.95;label('z',x+k*34*S,y-k*62*S,(17+k*19)*S,'#fff',INK,3)}c.restore()}
+function drawSnores(x,y,S,seed){c.save();for(let i=0;i<3;i++){const k=(performance.now()*.0003+i/3+seed)%1;c.globalAlpha=Math.sin(k*PI)*.95;label('z',x+k*34*S,y-k*62*S,(15+k*30)*S,'#fff',INK,4)}c.restore()}
 // ---------- The light switch ----------
 let lights=0;
 const switchAt=(W,H,S)=>[W*.968,H*.715,S];
@@ -9348,10 +9609,10 @@ const music=(()=>{
 // Goes up whenever what the two sides say to each other changes
 // Where the two sides meet. The test page is served from the same place. The website is not.
 const coHere=location.hostname.endsWith('.workers.dev')||location.port==='8799',coBase=coHere?location.origin:'https://corpse-control-coop.andrewjamesh11.workers.dev';
-const coVersion=11,coStale='You two have different versions of the game. Both of you: refresh the page, then try again.';
+const coVersion=12,coStale='You two have different versions of the game. Both of you: refresh the page, then try again.';
 const coTones=['#4fc3ff','#ffa63d'],coShare=[1,.57,.42,.34],coCrowd=[1,1.8,2.5,3.2],coPace=[1,1.75,2.4,3],coBoss=[1,2.1,3,3.9],coTeam=new Set(['slow','wall']),coRate=1/15;
 // Everything that belongs to one player rather than to the run
-const seatKeys=['player','aim','gun','arsenal','ammo','bloom','settleDelay','hand','lastHand','cool','reload','kick','heat','combo','gift','held','best','chargeStep','chargeReady','charged','mending','mendTime','daze','safeAt','spins','spunUntil','heading','edge','laneAt','laneFor','laneMost','away','permanent','paint','buff','outfit','speed','repairFactor','cash','earnings','waveMoney','kit','offer','rerolls','useCool','perkCash','interest','spent','headkills','missed','lostCash','trod','active','shots','fired','saved','prime','dry','petUsed'];
+const seatKeys=['player','aim','gun','arsenal','ammo','bloom','settleDelay','hand','lastHand','cool','reload','kick','heat','combo','gift','held','best','chargeStep','chargeReady','charged','mending','mendTime','daze','safeAt','spins','spunUntil','heading','edge','laneAt','laneFor','laneMost','away','permanent','paint','buff','outfit','speed','repairFactor','cash','earnings','waveMoney','kit','offer','rerolls','useCool','perkCash','interest','spent','headkills','missed','lostCash','trod','active','shots','fired','saved','prime','dry','petUsed','had'];
 // Plays back what the other side sent, a moment late and at an even pace. The moment grows on a patchy connection.
 // Every report carries the sender's own time, so it does not matter that some arrive in clumps.
 class Playback{
@@ -9375,6 +9636,7 @@ class Playback{
 }
 const blend=(a,b,k)=>a+(b-a)*k;
 class Duo extends Run{
+  sweep(){} // Buying everything only counts on your own
   constructor(out,players=2){
     super((k,d)=>this.out(k,d,this.cur||0));
     this.out=out;this.cur=0;this.size(1440,810);
@@ -9461,7 +9723,7 @@ class Duo extends Run{
   }
   // Everything as it stood when the wave began, so losing a rich wave on purpose earns nothing
   snapshot(){
-    const team={tier:this.tier,sentry:this.sentry,sentryMode:this.sentryMode,score:this.score,kills:this.kills,bosses:this.bosses,contract:this.contract,fate:this.fate},seats=[];
+    const team={nukeAt:this.nukeAt||0,tier:this.tier,sentry:this.sentry,sentryMode:this.sentryMode,score:this.score,kills:this.kills,bosses:this.bosses,contract:this.contract,fate:this.fate},seats=[];
     this.everyone(()=>seats.push(structuredClone({cash:this.cash,earnings:this.earnings,spent:this.spent,combo:this.combo,gift:this.gift,held:this.held||0,best:this.best,headkills:this.headkills,chargeStep:this.chargeStep,chargeReady:this.chargeReady,charged:this.charged,kit:this.kit,active:this.active,rerolls:this.rerolls,gun:this.gun.id,guns:this.arsenal.filter(g=>this.ammo[g.id]!==undefined).map(g=>[g.id,[...g.mods]])})));
     return {team,seats,board:structuredClone(this.board),wall:[...this.wall]}
   }
@@ -9527,7 +9789,7 @@ class Duo extends Run{
   spill(){const n=this.coins.length;super.spill();for(const o of this.coins.slice(n))o.seat=this.cur}
   // Whoever threw it gets the credit
   gear(dt,S,power){
-    const kinds=['bombs','fires','mines','turrets','cars'],all={};for(const k of kinds){all[k]=this[k];this[k]=[]}
+    const kinds=['bombs','fires','mines','turrets','cars','pillows'],all={};for(const k of kinds){all[k]=this[k];this[k]=[]}
     const kept={};for(const k of kinds)kept[k]=[];
     for(let i=0;i<this.seats.length;i++){
       for(const k of kinds)this[k]=all[k].filter(o=>(o.seat||0)===i);
@@ -9650,13 +9912,13 @@ class Echo extends Duo{
   }
 }
 // ---------- What travels ----------
-const zFlags=['swing','biting','crawl','helmet','shield','armour','windup','charge','fade','rise','parked','rally','lift','frozen','burning','slip','slipMax','gold','special','build','groove','under','plates','reel'];
+const zFlags=['swing','biting','crawl','helmet','shield','armour','windup','charge','fade','rise','parked','rally','lift','frozen','burning','slip','slipMax','gold','special','build','groove','under','plates','reel','sleep'];
 const tidy=n=>typeof n==='number'?Math.round(n*100)/100:n;
-const shareable=new Set(['impact','cash','wall','boss','roar','scream','spit','splash','blast','blasted','broken','cripple','summon','mend','gold','shot','buy','used','fire','tracer','zap','lift','lob','bricked','hammer','built','plank','dig','mound','climb','slip','bump','coin','stubborn','panic','insured','petsave','faded','charged','stocked','skint','returned','fin','clang','stagger','claim']);
+const shareable=new Set(['cosy','dozed','impact','cash','wall','boss','roar','scream','spit','splash','blast','blasted','broken','cripple','summon','mend','gold','shot','buy','used','fire','tracer','zap','lift','lob','bricked','hammer','built','plank','dig','mound','climb','slip','bump','coin','stubborn','panic','insured','petsave','faded','charged','stocked','skint','returned','fin','clang','stagger','claim']);
 // Things that only concern the player they happen to
-const personal=new Set(['cash','loading','loaded','equip','miss','mend','buy','coin','faded','stocked','skint','charged','guarded','insured','returned']);
+const personal=new Set(['sold','cash','loading','loaded','equip','miss','mend','buy','coin','faded','stocked','skint','charged','guarded','insured','returned']);
 // What lies about on the field, and which parts of it the picture needs
-const coLists={marks:['x','y','thrown'],planks:['lane','x','hp','max','flash','born'],coins:['x','y','n','mine','left','x0','y0','t'],bombs:['key','x','y','t'],fires:['x','y','left','rx','ry'],mines:['lane','x','arm'],turrets:['x','y','left','aim','cool'],cars:['lane','x'],peels:['lane','x','t']};
+const coLists={marks:['x','y','thrown'],planks:['lane','x','hp','max','flash','born'],coins:['x','y','n','mine','left','x0','y0','t'],bombs:['key','x','y','t'],fires:['x','y','left','rx','ry'],pillows:['x','y','left'],mines:['lane','x','arm'],turrets:['x','y','left','aim','cool'],cars:['lane','x'],peels:['lane','x','t']};
 function pack(d){
   if(!d||typeof d!=='object')return d;const o={};
   for(const [k,v] of Object.entries(d)){
@@ -9727,6 +9989,7 @@ class Session{
           g.equip(m.id);return
         }
         case 'mod':{const mod=optionsFor(g.gun.id).find(i=>i.key===m.key);if(m.gun!==g.gun.id||!mod)return;if(g.price(mod.cost)>seen)return 'price';if(g.price(mod.cost)>g.cash)return 'cash';g.install(m.key);return}
+        case 'sell':if(whole(m.id))g.sell(m.id);return
         case 'fix':if(!whole(m.i)||m.i>=LANES)return;if(!g.repairCost(m.i))return 'late';if(g.repairCost(m.i)>g.cash)return 'cash';g.repair(m.i);return
         case 'all':if(!g.damage)return 'late';if(g.fixAll>seen*1.15)return 'price';g.fixAll>g.cash?g.fixSome():g.restore();return
         case 'some':if(!g.damage)return 'late';g.fixSome();return
@@ -9765,10 +10028,10 @@ class Session{
     const now=JSON.stringify(s);if(now===this.lastMine)return undefined;this.lastMine=now;return {...s,n:this.doneTo[seat]}
   }
   guns(){const g=this.g;return g.seats.map((s,i)=>{const o=i===g.cur?g:s;return {id:o.gun.id,mods:o.gun.mods,ch:o.gun.charged?1:0}})}
-  team(){const g=this.g;return {tier:g.tier,wall:g.wall.map(Math.round),sentry:g.sentry,mode:g.sentryMode,nuked:g.nuked?1:0,deal:g.contract,fate:g.fate,done:g.done,again:g.continues,ask:this.askAt.map(t=>t>performance.now()?1:0)}}
+  team(){const g=this.g;return {tier:g.tier,wall:g.wall.map(Math.round),sentry:g.sentry,mode:g.sentryMode,nk:g.nukeAt||0,deal:g.contract,fate:g.fate,done:g.done,again:g.continues,ask:this.askAt.map(t=>t>performance.now()?1:0)}}
   asking(i){return this.askAt[i]>performance.now()}
   fromTeam(m){
-    const g=this.g;if(!m)return;g.tier=m.tier;g.wall=m.wall;g.sentry=m.sentry;g.sentryMode=m.mode;g.nuked=!!m.nuked;g.contract=m.deal==='used'||Object.hasOwn(contracts,m.deal)?m.deal:'';if(Number.isSafeInteger(m.fate))g.fate=m.fate;g.done=m.done;g.continues=m.again;
+    const g=this.g;if(!m)return;g.tier=m.tier;g.wall=m.wall;g.sentry=m.sentry;g.sentryMode=m.mode;g.nukeAt=Number.isSafeInteger(m.nk)?m.nk:0;g.contract=m.deal==='used'||Object.hasOwn(contracts,m.deal)?m.deal:'';if(Number.isSafeInteger(m.fate))g.fate=m.fate;g.done=m.done;g.continues=m.again;
     (m.ask||[]).forEach((on,i)=>{if(on&&!this.asking(i)&&i!==this.seat)askSound();this.askAt[i]=on?performance.now()+400:0})
   }
   dropped(code,why){
@@ -9820,9 +10083,10 @@ class Session{
     if(m.t==='do'){if(!Number.isInteger(m.q)||m.q<=this.doneTo[seat]||m.q>this.doneTo[seat]+1e4)return;this.doneTo[seat]=m.q;const why=this.carry(seat,m);if(why)this.tellWhy(seat,why);this.lastMine='';this.changed()}
     if(m.t==='p')this.shopping(seat,!!m.b);
     if(m.t==='s')this.g.shot(seat,m);
-    if(m.t==='me'){if(m.v!==coVersion)return this.end(coStale);this.doneTo[seat]=0;this.lastMine='';this.meet(seat,m);this.lobby()}
+    if(m.t==='me'){if(m.v!==coVersion)return this.end(coStale);this.doneTo[seat]=0;this.lastMine='';this.mateCounts=false;this.meet(seat,m);this.lobby()}
     if(m.t==='em'&&emoteAllowed(seat)&&Object.hasOwn(emoteArt,m.k))showEmote(seat,m.k);
     if(m.t==='pt')matePetted(seat,m);
+    if(m.t==='ct'){this.mateCounts=m.v===true;if(!this.mateCounts)countDrop()}
     if(m.t==='r'){this.ready[seat]=!!m.v;this.lobby();this.go()}
     if(m.t==='?'){this.tell({t:'!',n:+m.n||0});if(this.quiet){this.quiet=false;this.resume()}}
   }
@@ -9860,7 +10124,7 @@ class Session{
     if(m.t==='pt')matePetted(0,m);
     if(m.t==='lore'&&typeof m.k==='string')playLore(m.k,m.i===1?1:0);
     if(m.t==='go'){
-      g.wave=m.wave;g.event=shifts[shiftKey(g,m.wave)]?.dark?'dark':'';g.total=m.total;g.waveKills=0;g.mode='fight';g.enemies=[];g.fin=null;g.play=new Playback;g.globs=[];g.bullets=[];g.nuked=false;g.offer=null;for(const k in coLists)g[k]=[];for(const a of g.arsenal)if(g.ammo[a.id]!==undefined)g.ammo[a.id]=a.mag;g.waveMoney=0;g.reload=g.cool=g.bloom=g.kick=0;g.ammo[g.gun.id]=g.gun.mag;this.view=this.after='';looking=false;this.paused=false;setOverlay('');if(!m.back)this.cry(m.wave)
+      g.wave=m.wave;g.event=shifts[shiftKey(g,m.wave)]?.dark?'dark':'';g.total=m.total;g.waveKills=0;g.mode='fight';g.enemies=[];g.fin=null;g.play=new Playback;g.globs=[];g.bullets=[];g.offer=null;for(const k in coLists)g[k]=[];for(const a of g.arsenal)if(g.ammo[a.id]!==undefined)g.ammo[a.id]=a.mag;g.waveMoney=0;g.reload=g.cool=g.bloom=g.kick=0;g.ammo[g.gun.id]=g.gun.mag;this.view=this.after='';looking=false;this.paused=false;setOverlay('');if(!m.back)this.cry(m.wave)
     }
     if(m.t==='n')news1(String(m.text).slice(0,90));
     if(m.t==='got'&&m.n>0)gotCash(this.name(0),+m.n);
@@ -9913,7 +10177,7 @@ class Session{
     if(shareable.has(kind))this.events.push([kind,pack(d),seat]);
     if(kind==='start'){this.killsAt=this.g.board.map(s=>s.kills);return this.cry(d)}
     if(kind==='clear'||kind==='over'){
-      if(kind==='clear')this.helpers();
+      countEvent(kind,d||{});if(kind==='clear')this.helpers();
       this.after=kind==='over'?'over':'ready';this.g.stall=null;this.news();setTimeout(()=>{if(coop===this){
         // A lost wave is put back at once, so there is time to shop before trying it again
         this.last=this.g.scores();if(this.after==='over')this.g.revive();
@@ -10034,12 +10298,12 @@ async function coopAction(op){
     coop=new Session('guest',code);coop.view='hold';coop.note='Joining...';resize();return setOverlay('coop')
   }
   if(!coop)return;
-  if(op==='co-ready'||op==='co-unready'){const v=op==='co-ready';coop.ready[coop.seat]=v;if(coop.guest){coop.tell({t:'r',v});renderPanel()}else{coop.lobby();coop.go()}}
+  if(op==='co-ready'||op==='co-unready'){const v=op==='co-ready';coop.ready[coop.seat]=v;if(coop.guest){countTell();coop.tell({t:'r',v});renderPanel()}else{coop.lobby();coop.go()}}
   if(op==='co-resume'){coop.tell({t:'hold',v:false});coop.resume()}
   if(op==='co-back')setOverlay('');
   if(op==='co-copy'){try{await navigator.clipboard.writeText(coop.code);const b=panel.querySelector('[data-op="co-copy"]');if(b)b.textContent='Copied'}catch{}return}
   if(op==='co-shop'){tab='guns';setOverlay('shop')}
-  if(op==='co-finish'&&!coop.guest&&coop.after==='over'){coop.ready=[false,false];coop.after='done';dropDuo();coop.show('done');coop.lobby()}
+  if(op==='co-finish'&&!coop.guest&&coop.after==='over'){countEnd(true);coop.ready=[false,false];coop.after='done';dropDuo();coop.show('done');coop.lobby()}
 }
 function saveTyped(){
   const el=$('coName');if(!el)return;const name=tagName(el.value);typedName=null;
@@ -10066,7 +10330,8 @@ const coPriceOf=op=>{
 function coShop(op){
   if(overlay!=='shop'||['guns','mods','wall','kit','shelf','close'].includes(op))return false;
   const g=game,[cost]=coPriceOf(op),n=+op.replace(/\D/g,'');
-  if(op.startsWith('mod-'))coop.order('mod',{key:op.slice(4),gun:g.gun.id,p:cost});
+  if(op.startsWith('sell-')){if(!sellPress(n))return true;coop.order('sell',{id:n})}
+  else if(op.startsWith('mod-'))coop.order('mod',{key:op.slice(4),gun:g.gun.id,p:cost});
   else if(op.startsWith('kit-'))coop.order('kit',{key:op.slice(4),p:cost});
   else if(op==='all')coop.order('all',{p:g.fixAll});
   else if(op==='some')coop.order('some');
@@ -10436,6 +10701,86 @@ function syncArrive(){
   setOverlay('sync')
 }
 
+// ---------- counts.js ----------
+// ---------- Anonymous stats ----------
+// One short message when a run ends, to help balance the game. No name, no id, no save, nothing about the device but phone or computer.
+// It is never kept or sent again if it does not arrive, and nothing in the game waits for it.
+const countKey='corpsecontrol.count.v1',toldKey='corpsecontrol.told.v1';
+const countHere=()=>syncHere(),askedNot=()=>navigator.globalPrivacyControl===true||navigator.doNotTrack==='1';
+const wasTold=()=>{try{return localStorage.getItem(toldKey)==='1'}catch{return false}};
+const setTold=()=>{try{localStorage.setItem(toldKey,'1')}catch{}};
+const countsOn=()=>countHere()&&settings.stats==='on'&&!askedNot()&&wasTold();
+const newCount=run=>({run,by:{},used:[],nukes:0,time:0,frames:0,slow:0,cause:-1});
+let countNow=null,countStop=false,countSkip='';
+// Only on this device, so a refresh in the middle of a run does not lose half of it
+function countFor(run){
+  if(countNow?.run===run)return countNow;
+  let old=null;try{old=JSON.parse(localStorage.getItem(countKey))}catch{}
+  const n=v=>Number.isFinite(v)&&v>=0?v:0,plain=o=>o&&typeof o==='object'&&!Array.isArray(o)?o:{};
+  countNow=newCount(run);if(old&&old.run===run){for(const k of ['nukes','time','frames','slow'])countNow[k]=n(old[k]);countNow.by=plain(old.by);countNow.used=Array.isArray(old.used)?old.used.filter(i=>guns[i]):[]}
+  return countNow
+}
+const keepCount=()=>{if(countNow)try{localStorage.setItem(countKey,JSON.stringify(countNow))}catch{}};
+const countRun=()=>coop?'duo:'+coop.run:'solo:'+career.runs;
+// In duo your partner has to be happy with it too. The guest tells the host, and silence means no
+const mateAgrees=()=>!coop||coop.mateCounts===true;
+function countTell(){if(coop?.guest)coop.tell({t:'ct',v:countsOn()})}
+const countable=()=>countHere()&&!practice&&!coop?.guest;
+// Nothing is noted down, not even on this device, without a yes. A run counts from its first wave or not at all,
+// so one that was partly played without a yes is left out completely.
+function countForget(){countNow=null;try{localStorage.removeItem(countKey)}catch{}}
+function countDrop(){countForget();countSkip=countRun()}
+function countReady(){
+  if(!countable())return false;const run=countRun();
+  if(!countsOn()||!mateAgrees()){if(countNow||countSkip!==run)countDrop();return false}
+  if(countSkip===run)return false;if(countNow?.run===run)return true;
+  let kept=false;try{kept=JSON.parse(localStorage.getItem(countKey))?.run===run}catch{}
+  if(kept||game.wave<=1&&!game.done)return true;
+  countDrop();return false
+}
+function countEvent(kind,d){
+  if(game.mode==='ready'||!countReady())return;
+  if(kind==='kill'&&d.id>=0&&guns[d.id]){
+    const k=countFor(countRun()),w=game.wave,row=k.by[w]||(k.by[w]={});row[d.id]=(row[d.id]||0)+Math.round(d.z.hpMax||1);if(!k.used.includes(d.id))k.used.push(d.id);
+    for(const old of Object.keys(k.by))if(+old<w-4)delete k.by[old]
+  }
+  if(kind==='over'){const z=[...game.enemies].sort((a,b)=>a.x-b.x)[0];countFor(countRun()).cause=z?z.type:-1}
+  if(kind==='counted'&&game.wave>30)countFor(countRun()).nukes++;
+  if(kind==='clear'||kind==='over')keepCount()
+}
+function countFrame(dt){if(game.mode!=='fight'||document.hidden||!countReady())return;const k=countFor(countRun());k.time+=Math.min(.1,dt);k.frames++;if(dt>.034)k.slow++}
+const countBand=(n,steps)=>{let i=0;while(i<steps.length&&n>=steps[i])i++;return i};
+// Everything there is to send, and nothing else
+function countMessage(lost){
+  const k=countFor(countRun()),g=game,wave=Math.min(999,lost?g.wave:g.done),total={};
+  for(const row of Object.values(k.by))for(const [id,n] of Object.entries(plainRow(row)))total[id]=(total[id]||0)+n;
+  const best=Object.entries(total).sort((a,b)=>b[1]-a[1])[0],steps=perks.reduce((n,p)=>n+perkLevel(career.unlocks,p.key),0)/(perks.length*3),fps=k.time?k.frames/k.time:60;
+  return {schema:1,version,mode:coop?'duo':g.daily?'daily':'solo',device:touch?'phone':'computer',wave,outcome:lost?'lost':'ended',minutes:countBand(k.time/60,[5,10,15,20,30,45,60]),cause:lost?k.cause:-1,guns:[...k.used].sort((a,b)=>a-b),mainGun:best?+best[0]:-1,prototypes:[],nukes:Math.min(99,k.nukes),cashLeft:countBand(g.cash,[1000,5000,10000,25000,50000]),progression:steps===0?0:countBand(steps,[.0001,.34,.67]),performance:fps>=50&&k.slow<k.frames*.05?'smooth':fps>=28?'choppy':'poor'}
+}
+const plainRow=o=>Object.fromEntries(Object.entries(o||{}).filter(([id,n])=>guns[id]&&Number.isFinite(n)));
+function countEnd(lost){
+  try{
+    if(!countReady())return;
+    const m=countMessage(lost);countForget();if(countStop||m.wave<1)return;
+    // Sent as plain text, so the browser does not need to ask first. The answer only matters if it says stop
+    fetch(coBase+'/count',{method:'POST',body:JSON.stringify(m),keepalive:true,credentials:'omit',referrerPolicy:'no-referrer'}).then(r=>{if(r.status===410)countStop=true},()=>{})
+  }catch{}
+}
+// ---------- What the player sees ----------
+const countNote=()=>countHere()&&settings.stats==='on'&&!askedNot()&&!wasTold()?'<div class="countNote" role="status"><p><b>Help us balance Corpse Control</b>When a run ends, we send gameplay stats such as your wave, weapons and performance. No names or player IDs. You can turn this off at any time in Settings.</p><div>'+button('Keep on','count-ok')+button('What is sent','count-show')+button('Turn off','count-off')+'</div></div>':'';
+const countWords={minutes:['under 5','5 to 10','10 to 15','15 to 20','20 to 30','30 to 45','45 to 60','over 60'],cashLeft:['under $1k','$1k to $5k','$5k to $10k','$10k to $25k','$25k to $50k','over $50k'],progression:['none','some','many','most']};
+function countsHTML(){
+  const rows=[['Game version',version],['Mode','solo, duo or daily'],['Device','phone or computer, nothing more'],['Wave you reached','34'],['How it ended','lost, or you ended it'],['Fighting time','20 to 30 minutes'],['What got through',kinds[3].name],['Guns you got kills with',[0,5,8].map(i=>guns[i].name).join(', ')],['Your main gun at the end',guns[5].name],['Prototypes used','none'],['Nukes used after wave 30','2'],['Cash left','$1k to $5k'],['Perks owned','none, some, many or most'],['How smoothly it ran','smooth, choppy or poor']];
+  const on=settings.stats==='on'&&!askedNot(),asking=on&&!wasTold();
+  return closeButton+'<h1 id="panelTitle">Anonymous stats</h1><p>One short message when a run ends. It is added to daily totals and then thrown away, and the totals are deleted after 400 days. In duo, nothing is sent unless you both have this on.</p><div class="countRows">'+rows.map(r=>'<div><span>'+r[0]+'</span><b>'+r[1]+'</b></div>').join('')+'</div><p><b>Never in it:</b> your name, any ID, your save, sync code or location. Like any website, our host can see your internet address and browser when a message arrives. Your address is used to stop spam: it is held in memory for up to an hour, and never added to the stats.</p><p class="countOn '+(on?'on':'')+'">'+(asking?'Nothing is sent until you choose.':'Stats are <b>'+(on?'on':'off')+'</b>.')+(askedNot()?' Your browser asks sites not to track you, so they stay off.':'')+'</p><div class="row">'+(asking?button('Keep on','count-ok')+button('Turn off','count-off'):(askedNot()?'':button(on?'Turn off':'Turn on',on?'count-off':'count-on'))+button('Done','count-done','green'))+'</div>'
+}
+function countAction(op){
+  if(op==='count-show'){return setOverlay('counts')}
+  if(op==='count-off'||op==='count-on'){settings.stats=op.slice(6);saveSettings();setTold();countTell();if(op==='count-off')countDrop();if(overlay==='counts')return renderPanel()}
+  if(op==='count-ok'){setTold();countTell()}
+  setOverlay('menu')
+}
+
 // ---------- main.js ----------
 const $=id=>document.getElementById(id), field=$('field'), stage=$('stage'), panel=$('panel');
 let screenCtx,background=document.createElement('canvas'),foreground=document.createElement('canvas');
@@ -10494,6 +10839,7 @@ function shotSound(id,done){
   }
 }
 function eventFX(kind,d){
+  countEvent(kind,d);
   if(coop&&coop.event(kind,d))return;
   if(coop)bookDuo(kind,d);
   if(!coop&&!practice)tracker.on(kind,d,game);
@@ -10520,6 +10866,7 @@ function eventFX(kind,d){
       burst(game.line,game.foot(d.i)-27,d.broken?21:6,['#ffc865','#e48d47','#803e35']);
       if(d.broken){pop(game.line-70*game.scale,game.foot(d.i)-128*game.scale,'BREACH!','#ff874f',35,1.4);fx(270,94,.075,.52,'sawtooth')}
       break;
+    case 'sold':saveRun();fx(1430,860,.08,.16);fx(1990,1600,.05,.22,'sine',.08);break;
     case 'buy':if(d?.cost>0&&game.cash===0&&!lessonOn())found('calc');if(d.what==='wall')builtWall=true;saveRun();fx(860,1430,.09,.22);fx(1600,1990,.04,.19,'sine',.09);break;
     case 'start':
       fx(190,60,.24,.28,'triangle');fx(760,130,.28,.23,'noise');
@@ -10611,6 +10958,7 @@ function eventFX(kind,d){
 function usedKit({key,x,y}){
   const p=game.player,S=game.scale;
   switch(key){
+    case 'pillow':fx(380,760,.07,.3,'sine');fx(900,400,.05,.25,'noise');break;
     case 'grenade':case 'molotov':fx(500,1100,.09,.22,'triangle');fx(1900,700,.1,.2,'noise');break;
     case 'mine':fx(1400,300,.14,.1,'noise');fx(520,760,.07,.12,'square',.08);break;
     case 'combo':pop(p.x,p.y-130*S,'+25 COMBO','#ffcc41',34,1.1);fx(660,1320,.1,.25,'triangle');fx(990,1980,.07,.3,'sine',.1);break;
@@ -10746,7 +11094,9 @@ const gunReady=g=>!g.secret||game.ammo[g.id]!==undefined||!!stat('feat.'+g.secre
 // The test is a Bruiser, all headshots, in under a second and a half. Guns go out of date, and so does the label.
 const heavyTime=(g,w)=>{const n=Math.ceil(healthOf(3,w)/(g.dmg*(g.pellets||1)*2.5)-1e-9);return (n-1)/g.rate+Math.floor((n-1)/g.mag)*g.reload};
 const beatsHeavies=g=>game.wave+(game.mode==='clear'?1:0)>=5&&heavyTime(g,game.wave+(game.mode==='clear'?1:0))<1.5;
-let secretShelf=false;
+let secretShelf=false,sellSure=-1;
+// Two presses, so nobody sells a gun by accident
+function sellPress(id){if(sellSure===id){sellSure=-1;return true}sellSure=id;fx(420,360,.06,.09,'triangle');renderPanel();return false}
 function gunCard(id){
   const g=game,gun=g.arsenal[id],owns=g.ammo[id]!==undefined,active=g.gun===gun;
   if(!gunReady(gun)){
@@ -10756,7 +11106,7 @@ function gunCard(id){
   const label=active?'Upgrade':owns?'Equip':CASH(gun.cost)+lacks(gun.cost,g.cash);
   // A gun you own but are not holding can be picked up by clicking anywhere on its card.
   const full=gun.mods.length>5;
-  return '<div class="card '+(active?'equipped':owns?'mine':'')+(gun.charged?' charged':'')+'"'+(owns&&!active?' data-op="gun'+id+'"':'')+'><header><div><h3>'+gun.name+'</h3><small>'+gun.type+(gun.charged?' · <b>Charged</b>':full&&!active?' · <b>Max</b>':full?'':gun.mods.length?' · <b>'+gun.mods.length+' of 6</b>':'')+'</small></div><span>'+(beatsHeavies(gun)?'<i class="heavy" title="Headshots drop a Bruiser in under 1.5 seconds on the next wave">Beats heavies</i>':active?'Equipped':'')+'</span></header><main><canvas data-gun="'+id+'"></canvas>'+(active&&full?'<b class="maxed">Max</b>':button(label,active?'mods':'gun'+id,'act '+(owns?'green':'gold'),!owns&&g.cash<gun.cost))+'</main><div class="stats"><span>DMG <b>'+(gun.pellets?gun.pellets+'×':'')+Number(gun.dmg.toFixed(1))+'</b></span><span>'+(gun.money?'Shot <b>'+CASH(g.fee):'Mag <b>'+gun.mag)+'</b></span><span><b>'+Number(gun.rate.toFixed(2))+'</b>/s</span><span>Cash <b>×'+gun.pay+'</b></span></div></div>'
+  return '<div class="card '+(active?'equipped':owns?'mine':'')+(gun.charged?' charged':'')+'"'+(owns&&!active?' data-op="gun'+id+'"':'')+'><header><div><h3>'+gun.name+'</h3><small>'+(sellSure===id&&(gun.charged||gun.mods.length)?'<b class="lose">You lose '+[gun.mods.length?gun.mods.length+' upgrade'+(gun.mods.length>1?'s':''):'',gun.charged?'its charge':''].filter(Boolean).join(' and ')+'</b>':gun.type)+(sellSure===id?'':gun.charged?' · <b>Charged</b>':full&&!active?' · <b>Max</b>':full?'':gun.mods.length?' · <b>'+gun.mods.length+' of 6</b>':'')+(owns&&id&&!practice&&sellSure!==id&&!gun.charged&&gun.mods.length<6&&beatsHeavies(gun)?' · <b class="heavyText" title="Headshots drop a Bruiser in under 1.5 seconds on the next wave">Beats heavies</b>':'')+'</small></div><span>'+(owns&&id&&!practice?'<button class="sell'+(sellSure===id?' sure':'')+'" data-op="sell-'+id+'" title="A fifth of what the gun and its attachments cost">'+(sellSure===id?'Sure? ':'Sell ')+CASH(g.sellPrice(id))+'</button>':beatsHeavies(gun)?'<i class="heavy" title="Headshots drop a Bruiser in under 1.5 seconds on the next wave">Beats heavies</i>':active?'Equipped':'')+'</span></header><main><canvas data-gun="'+id+'"></canvas>'+(active&&full?'<b class="maxed">Max</b>':button(label,active?'mods':'gun'+id,'act '+(owns?'green':'gold'),!owns&&g.cash<gun.cost))+'</main><div class="stats"><span>DMG <b>'+(gun.pellets?gun.pellets+'×':'')+Number(gun.dmg.toFixed(1))+'</b></span><span>'+(gun.money?'Shot <b>'+CASH(g.fee):'Mag <b>'+gun.mag)+'</b></span><span><b>'+Number(gun.rate.toFixed(2))+'</b>/s</span><span>Cash <b>×'+gun.pay+'</b></span></div></div>'
 }
 // Before and after for one upgrade, worked out from the real gun rather than written by hand.
 const sustained=g=>g.dmg*(g.pellets||1)*(g.splash?1.3:1)*g.mag/(g.mag/g.rate+g.reload);
@@ -10797,7 +11147,7 @@ function shopHTML(){
   const top='<div class="notes"><h1 id="panelTitle">Shop</h1><div class="tabs">'+button('Weapons','guns',tab==='guns'?'gold':'')+button('Attachments','mods',tab==='mods'?'gold':'')+button('Defences','wall',tab==='wall'?'gold':'')+button('Power-ups','kit',tab==='kit'?'gold':'')+(g.mode==='clear'&&!coop&&!practice?button(icon('aim')+'Try guns','range-open','tryGuns'):'')+'</div><div class="cashDisplay">'+icon('notes')+CASH(g.cash)+'</div></div>'+closeButton;
   if(tab==='mods')return top+upgradeHTML(g.gun);
   if(tab==='kit')return top+kitShopHTML();
-  if(tab==='guns')return top+'<div class="inventory'+(secretShelf?' secrets':'')+'">'+(secretShelf?secretGuns:regularGuns).map(gunCard).join('')+(secretShelf?'</div>':'<button class="card door" data-op="shelf">'+(secretGuns.some(i=>gunReady(g.arsenal[i]))?'<span class="fan">'+secretGuns.filter(i=>gunReady(g.arsenal[i])).slice(-3).map(i=>'<canvas data-gun="'+i+'"></canvas>').join('')+'</span>':'<span class="unknown">?</span>')+'<b>Secret weapons</b><small>'+secretGuns.filter(i=>gunReady(g.arsenal[i])).length+' of '+secretGuns.length+' found</small></button></div>')+
+  if(tab==='guns')return top+'<div class="inventory'+(secretShelf?' secrets':'')+'">'+(secretShelf?secretGuns:regularGuns).map(gunCard).join('')+(secretShelf?'</div>':'<button class="card door" data-op="shelf">'+(secretGuns.some(i=>gunReady(g.arsenal[i]))?'<span class="fan">'+secretGuns.filter(i=>gunReady(g.arsenal[i])).slice(-3).map(i=>'<canvas data-gun="'+i+'"></canvas>').join('')+'</span>':'<span class="unknown">?</span>')+'<b>Secret weapons</b><small>'+secretGuns.filter(i=>gunReady(g.arsenal[i])).length+' of '+secretGuns.length+' found</small>'+(!coop&&!practice&&!stat('feat.maxed')&&g.swept>=8?'<small class="lose">'+g.swept+' of '+regularGuns.length+' regular guns this run</small>':'')+'</button></div>')+
     (secretShelf?'<div class="shelf"><span>Do the secret feat once and that weapon is in the shop for good.</span>'+button('Back to the weapons','shelf')+'</div>':'');
   return top+defenceHTML(g)
 }
@@ -10833,6 +11183,7 @@ function renderPanelNow(){
   if(overlay==='daily')html=dailyHTML();
   if(overlay==='codes')html=codesHTML();
   if(overlay==='kept')html=keptHTML();
+  if(overlay==='counts')html=countsHTML();
   if(overlay==='bug')html=bugHTML();
   if(overlay==='app')html=appHTML();
   if(overlay==='sync')html=syncHTML();
@@ -10864,7 +11215,7 @@ function tooSoon(){
 }
 // Panels that open on top of another screen and go back to it when closed.
 const subPanels=new Set(['shop','locker','restart','records','settings','help','daily','codes','bug','book','playmenu','range']);
-subPanels.add('kept');
+subPanels.add('kept').add('counts');
 subPanels.add('app').add('sync');
 function setOverlay(next,back=false){
   if(!back){if(!subPanels.has(next))trail=[];else if(next!==overlay)trail.push(overlay)}
@@ -10872,7 +11223,7 @@ function setOverlay(next,back=false){
   // The second half of a double click on a button should not fire the gun.
   if(next==='menu'){idle=0;if(overlay&&overlay!=='menu')lookAway()}
   if(overlay&&!next)armedAt=performance.now()+250;
-  calmUntil=0;frozen=false;overlay=next;release();$('shade').hidden=!next;$('hud').inert=!!next;field.inert=!!next;
+  calmUntil=0;frozen=false;overlay=next;stopThrow();bagOpen=false;release();$('shade').hidden=!next;$('hud').inert=!!next;field.inert=!!next;
   $('shade').className=next;stage.classList.toggle('home',home);
   if(next)renderPanel();else{field.focus({preventScroll:true});overButton=false}
   hud();showUpdate()
@@ -10943,7 +11294,7 @@ function shop(){
 panel.addEventListener('click',e=>{
   if(overlay==='menu'&&!e.target.closest('button'))return secretTap(e.target)||menuPoke(point(e));
   const el=e.target.closest('[data-op]');if(!el||el.disabled||tooSoon())return;
-  let op=el.dataset.op;
+  let op=el.dataset.op;if(!op.startsWith('sell-'))sellSure=-1;
   if(op==='start')return start();
   if(op.startsWith('co-'))return coopAction(op);
   if(op.startsWith('app'))return appAction(op);
@@ -10971,6 +11322,7 @@ panel.addEventListener('click',e=>{
   if(overlay==='stall')return stallAction(op);
   if(op==='kept'){keptSure='';return setOverlay('kept')}
   if(op.startsWith('kept-'))return keptAction(op);
+  if(op.startsWith('count-'))return countAction(op);
   if(overlay==='codes')return codeAction(op);
   if(op==='bug'){bugNote='';return setOverlay('bug')}
   if(op==='bug-send')return sendBug();
@@ -10979,7 +11331,7 @@ panel.addEventListener('click',e=>{
   if(overlay==='records')return recordAction(op);
   if(op==='carry'&&overlay==='over')return carryOn();
   if(op==='bank'&&['restart','over'].includes(overlay)){
-    retired=overlay==='restart';game.mode='over';bankRun();setOverlay('summary');calmClicks(350);return
+    retired=overlay==='restart';countEnd(!retired);game.mode='over';bankRun();setOverlay('summary');calmClicks(350);return
   }
   if(op==='again')return reset(true);
   if(op==='mods'&&stat('tip.mods')<4)tracker.add('tip.mods');
@@ -10990,6 +11342,7 @@ panel.addEventListener('click',e=>{
   else if(op==='shelf')secretShelf=!secretShelf;
   else if(op.startsWith('kit-'))buyKit(op.slice(4));
   else if(op.startsWith('mod-'))game.install(op.slice(4));
+  else if(op.startsWith('sell-')){if(!sellPress(+op.slice(5)))return;game.sell(+op.slice(5))}
   else if(op==='all')game.restore();
   else if(op==='some')game.fixSome();
   else if(op==='upgrade')game.upgrade();
@@ -11069,6 +11422,7 @@ window.addEventListener('pointerdown',e=>{
   if(overlay||e.button!==0||e.target!==field)return;
   if(lessonTap())return e.preventDefault();
   const pt=point(e);
+  if(touch&&e.pointerType!=='mouse'&&throwDown(e,pt))return e.preventDefault();
   // A tap on a zombie is a shot, even over on the moving side
   const got=touch&&e.pointerType!=='mouse'&&game.mode==='fight'&&pt.x<game.W/2&&underThumb(pt);
   if(got&&rightPointer!==null)rightPointer=null;
@@ -11086,6 +11440,7 @@ window.addEventListener('pointermove',e=>{
   if(overlay)return;
   // Pressing the right button while the left one is down arrives here, not as a new press.
   if(e.button===2&&e.buttons&2)aimedKit(e);
+  if(throwMove(e,point(e)))return;
   if(e.pointerId===leftPointer)moveStick(e);
   else if(e.pointerId===rightPointer)pointAim(point(e));
   else if(e.pointerType!=='touch'){
@@ -11095,6 +11450,7 @@ window.addEventListener('pointermove',e=>{
 });
 function aimedKit(e){if(overlay||e.pointerType==='touch'||game.mode!=='fight'||e.target!==field||!kitPick)return;pointAim(point(e));useKit(kitPick,true)}
 function pointerUp(e){
+  if(e.type!=='lostpointercapture'&&throwUp(e,point(e)))return;
   if(leftPointer===e.pointerId)liftStick();
   if(rightPointer===e.pointerId){rightPointer=null;fireHeld=false}
 }
@@ -11169,14 +11525,14 @@ let last=0,bank=0,frozen=false;
 function frame(t){
   let dt=Math.min(.1,(t-last)*.001);last=t;const rawDt=dt;
   if(!overlay){
-    frozen=false;
+    countFrame(rawDt);frozen=false;dt*=kitSlow(rawDt);
     const held=(a,b)=>keys.has(a)||keys.has(b)?1:0;
     const x=move.x+held('KeyD','ArrowRight')-held('KeyA','ArrowLeft');
     const y=move.y+held('KeyS','ArrowDown')-held('KeyW','ArrowUp');
     bank+=dt;
     lessonTick(dt);if(lessonPaused())bank=0;
     if(coop){const input={x,y,fire:fireHeld||spaceHeld||queued,mend:mendHeld||keys.has('KeyF')};while(bank>=TICK){coop.tick(TICK,input);queued=false;bank-=TICK}}
-    while(bank>=TICK&&!overlay&&!lessonPaused()){game.tick(TICK,{x,y,fire:(fireHeld||spaceHeld||queued)&&performance.now()>=armedAt,mend:mendHeld||keys.has('KeyF')});queued=false;bank-=TICK}
+    while(bank>=TICK&&!overlay&&!lessonPaused()){game.tick(TICK,{x,y,fire:!choosing()&&(fireHeld||spaceHeld||queued)&&performance.now()>=armedAt,mend:mendHeld||keys.has('KeyF')});queued=false;bank-=TICK}
     if(game.mode==='fight'&&!coop&&!practice)tracker.log.time=(tracker.log.time||0)+dt;
     hud();
   }else if(coop){bank+=dt;while(bank>=TICK){coop.tick(TICK,{x:0,y:0});bank-=TICK}frozen=false;hud()}
@@ -11194,6 +11550,7 @@ function frame(t){
   if(overlay==='playmenu')paintModes(rawDt);
   if(ending)drawEnding(rawDt);
   if(overlay==='locker'&&borrowed)drawBorrower();
+  if(overlay==='locker'&&cheeseAt)drawCheese();
   if(overlay==='coop')drawLobby(rawDt);
   emoteFrame();
   if(overlay==='menu')drawMenu(dt);
