@@ -3087,7 +3087,7 @@ const palArt={
     path('M31 -45Q40 -46 44 -41Q41 -37 30 -38Z','#ff9a2e',INK,2.4);dot(24,-44,2.4,INK);dot(24.7,-45,.8,'#fff');path('M17 -29L9 -34L9 -24L17 -28L25 -23L25 -33Z','#e8334e',INK,2);dot(17,-28.6,2.4,'#ff7d8c',INK,1.4)
   },
   // The same duck, with a job
-  ceo(t,step){palArt.duck(t,step);path('M12 -31L22 -31L20 -26L24 -10L17 -3L11 -10L15 -26Z','#27406b',INK,2.4);line('M14 -20L21 -16M13 -13L21 -9','#ffd257',2.2);const jump=Math.sin(t*.8)>.985?Math.sin(t*50)*1.4:0;rect(-24,-13+jump,17,13,'#7a4a28',INK,2.6,2);path('M-19 -13V-17H-12V-13',null,INK,2.6);rect(-17,-8,3.6,3.6,'#ffd257',INK,1.2)},
+  ceo(t,step){palArt.duck(t,step);path('M12 -31L22 -31L20 -26L24 -10L17 -3L11 -10L15 -26Z','#27406b',INK,2.4);line('M14 -20L21 -16M13 -13L21 -9','#ffd257',2.2);const jump=Math.sin(t*.8)>.985?Math.sin(t*50)*1.4:0;rect(-28,-16+jump,22,16,'#7a4a28',INK,2.6,2);path('M-21 -16V-20.500H-13V-16',null,INK,2.8);rect(-19,-10,4.2,4.2,'#ffd257',INK,1.3)},
   cone(){path('M-22 1L-19 -6H19L22 1Z','#e8641f',INK,3);path('M-13 -6L-3 -44Q0 -47 3 -44L13 -6Z','#ff7a2c',INK,3.2);flat('M-9.6 -18L-6.4 -30H6.4L9.6 -18Z','#fff6e6');flat('M-9 -8L-3 -38L-1 -8Z','#ffa35e90');googly(-4,-24,4.6);googly(6,-24,4.6)},
   hand(t,step){
     const s=Math.sin(step*1.4)*3;path('M-31 -6L-20 -17L-10 -15L-8 -3L-20 2L-30 0Z','#6b8fb5',INK,3);dot(-31,-3,3.4,'#f1ead6',INK,2);
@@ -3123,7 +3123,7 @@ const palPace={duck:175,ceo:175,pixel:190,pigeon:165,snail:7,hand:155,vac:130,cl
 function movePal(g,dt,P=pal,p=g.player,outfit=g.outfit,mine=true){
   const kind=outfit?.pal,S=g.scale;if(!palArt[kind])return P.kind='';
   tickPet(P,dt||0);
-  const x=Math.max(28*S,p.x-62*S),y=clamp(p.y+7*S,g.top,g.end+8*S);
+  const x=Math.max(28*S,p.x-(['duck','ceo'].includes(kind)?72:62)*S),y=clamp(p.y+7*S,g.top,g.end+8*S);
   if(P.kind!==kind||P.scale!==S||P.x<0||P.x>g.W){Object.assign(P,{x,y,kind,scale:S,wait:0,joy:0,say:null});return}
   if(!dt)return;
   const dx=x-P.x,dy=y-P.y,far=Math.hypot(dx,dy),pace=palPace[kind]*S;
@@ -4332,13 +4332,15 @@ document.getElementById('lesson').addEventListener('click',e=>{
 function professor(x,y,s,t,o={}){
   oval(x,y,28*s,7*s,'#0d2d3080');
   local(x,y,s,0,()=>{
-    c.scale(o.face||1,1);const nod=o.talk?Math.sin(t*16)*1.4:0;c.translate(0,nod*.5);palArt.duck(t,o.step||0);
+    c.scale(o.face||1,1);const nod=o.talk?Math.sin(t*16)*1.4:0;c.translate(0,nod*.5);
+    // Now and then it slips, and for a moment you see the back. Otherwise it stays behind him, clear of his face
+    const k=o.slip>0&&o.slip<1?o.slip:0,back=k>.25&&k<.8,a=-.92+(k?Math.sin(k*PI)*1.32:Math.sin(t*2)*.05);
+    const stick=()=>local(-2,-16,1,a,()=>{line('M0 0L62 0',INK,6);line('M0 0L62 0','#c98a4b',2.8);if(back){rect(20,-14,74,24,'#e8c48e',INK,2.2,3);label('PROPERTY OF',57,-7,8.5,'#5a3522',null);label('THE LABORATORY',57,3,8.5,'#5a3522',null)}else rect(54,-6,13,12,'#ff5a5a',INK,2.2,3)});
+    if(o.pointer!==false&&!k)stick();palArt.duck(t,o.step||0);
     // Reading glasses, which he does not need
     dot(24,-44,6.4,'#dff6ff50',INK,2.2);line('M18 -45L12 -47',INK,2);
     if(o.pointer!==false){
-      // Now and then it slips, and for a moment you see the back.
-      const k=o.slip>0&&o.slip<1?o.slip:0,back=k>.25&&k<.8,a=-.75+(k?Math.sin(k*PI)*1.15:Math.sin(t*2)*.05);
-      local(-2,-16,1,a,()=>{line('M0 0L58 0',INK,6);line('M0 0L58 0','#c98a4b',2.8);if(back){rect(20,-14,74,24,'#e8c48e',INK,2.2,3);label('PROPERTY OF',57,-7,8.5,'#5a3522',null);label('THE LABORATORY',57,3,8.5,'#5a3522',null)}else rect(50,-6,13,12,'#ff5a5a',INK,2.2,3)});
+      if(k)stick();
       path('M-16 -19Q-6 -26 7 -18Q3 -10 -6 -11Q-14 -13 -16 -19Z','#dfe5ec',INK,2.4)
     }
     if(o.thumb)local(-12,-24,1,-.5,()=>{path('M-9 5Q-10 -12 2 -13Q10 -12 9 4Z','#dfe5ec',INK,2.6);path('M-3 -11Q-5 -24 1 -25Q6 -23 4 -11Z','#dfe5ec',INK,2.6)})
@@ -4656,7 +4658,8 @@ function buttonArt(g,f){
   if(f.stage===4){const y=b.y-(96+Math.abs(Math.sin(g.time*4))*12)*S;local(b.x,y,S,0,()=>path('M-17 -16H17L0 12Z','#ffd257',INK,4))}
 }
 // ---------- In front of everyone ----------
-const hardHat=()=>local(0,-7,1,-.06,()=>{path('M6 -36Q6 -56 22 -56Q38 -55 38 -34Z','#ffd257',INK,2.6);path('M19 -55.500L18 -38M27 -55.500L29 -37',null,'#d9952a',2);path('M2 -36Q21 -44 44 -33L43 -29.500Q21 -39 3 -32Z','#ffe58f',INK,2.4)});
+// Pulled down over the top of his head, with the brim just clear of his eye
+const hardHat=()=>{path('M8.500 -48Q8 -64.500 21.500 -65Q35.500 -64.500 35.500 -48Q22 -53 8.500 -48Z','#ffd257',INK,2.7);path('M17 -64Q15.500 -57 16.500 -50.500M26.500 -64Q28.500 -57 28 -50.500',null,'#d9952a',2);line('M12 -53Q12.500 -58 14 -60','#fff3b8',1.8);path('M5 -45.500Q4 -48.500 7.500 -49.200Q22 -54.500 37 -49.400L42.500 -47.700Q43 -46 40.500 -46.200Q22 -51 5 -45.500Z','#ffe58f',INK,2.4)};
 function plugArt(s,a=0,wet=0){local(0,0,s,a,()=>{path('M-58 -20H58L42 26Q0 38 -42 26Z','#39465a',INK,5);oval(0,-20,58,17,'#53647c',INK,4.6);oval(0,-22,38,9,'#6e8199');path('M-13 -24V-40Q-13 -52 0 -52Q13 -52 13 -40V-24',null,INK,12);path('M-13 -24V-40Q-13 -52 0 -52Q13 -52 13 -40V-24',null,'#c3cfdb',6);flat('M-48 -6L-38 20Q-32 23 -26 25L-34 -2Z','#53647c')})}
 function truckArt(g,f){
   const S=g.scale*1.12,p=finTruckAt(g,f),d=finDrain(g),t=g.time,roll=f.stall>0||f.arrived?0:1,bump=roll*Math.sin(t*16)*1.6,gag=f.arrived?f.gag*(f.brief?2:1):0;
@@ -4669,7 +4672,7 @@ function truckArt(g,f){
     for(const x of [-50,48]){dot(x,-9,14,'#26303f',INK,4);dot(x,-9,6,'#aab6c4',INK,2.4);const a=roll*t*9;seg(x,-9,x+Math.cos(a)*6,-9+Math.sin(a)*6,INK,2)}
     seg(-14,-32,-14,-104,INK,13);seg(-14,-32,-14,-104,'#e0a02c',7);
     // Geoffrey drives from the roof. The cab is for his clipboard
-    local(47,-68,.92,0,()=>{palArt.duck(t,0);hardHat()});rect(-70,-42,22,9,'#1b2436',null,0,2);label('GDS',-59,-25.500,10,'#1b2436',null);
+    local(46,-68,1.08,0,()=>{palArt.duck(t,0);hardHat()});rect(-70,-42,22,9,'#1b2436',null,0,2);label('GDS',-59,-25.500,10,'#1b2436',null);
     if(roll)for(let i=0;i<3;i++){const k=(t*1.6+i/3)%1;c.globalAlpha=(1-k)*.5;dot(-84-k*34,-20-k*22,4+k*9,'#cfd8e4');c.globalAlpha=1}
     if(f.stall>0){const w=Math.sin(t*20)*2;local(-4+w,-124,1,0,()=>{path('M0 -22L22 14H-22Z','#ffb45e',INK,4);label('!',0,2,24,INK,null)})}
   });
@@ -4679,23 +4682,27 @@ function truckArt(g,f){
   if(gag>1.9&&gag<3&&f.stage===3&&once('dots',6000))finTalk('...','...',1.3);
   if(gag>3.2&&f.stage===3&&once('wayup',6000))finTalk('Quack.','Other way up.',2.6)
 }
+const finGeoffrey=g=>({x:g.line*.74,y:g.foot(6)+13*g.scale});
 function finAbove(g,dt){
   const f=g.fin;if(!f){finSay=null;return}const S=g.scale,t=g.time;
   if(f.stage===1&&f.valves.every(v=>!v.turn))f.valves.forEach((v,i)=>{const p=finValveAt(g,i),y=p.y-(62+Math.abs(Math.sin(t*4))*9)*S;local(p.x,y,S,0,()=>{path('M-14 -14H14L0 9Z','#ffd257',INK,3.4);label('SHOOT',0,-27,18,'#ffd257',INK,5)})});
   if(f.stage>=3)truckArt(g,f);
   for(const b of g.globs)if(b.truck&&!b.gone)brickArt(b.x,b.y,S*1.7,-b.t*11);
   // Until the last stage he directs operations from the road
-  let at={x:g.line*.74,y:g.foot(6)+20*S};
-  if(f.stage<3){const flash=f.stage===2&&f.t>.9&&f.t<4;professor(at.x,at.y,S*1.35,t,{pointer:false,talk:!!finSay});local(at.x,at.y,S*1.35,0,()=>{hardHat();
-      if(f.stage===2&&f.t>.9&&f.t<4){const back=f.t>2.1&&f.t<3.3,a=back?-2.5:-.25;local(2,-20,1,a,()=>{rect(0,-4,20,8,'#e8432e',INK,2.4,2);rect(18,-6,7,12,'#c3cfdb',INK,2.4,2)});if(back)glow(26,-46,24,'#fffbe0ee')}
-      else local(4,-18,1,PI+.12,()=>{rect(-13,-2,26,30,'#a5693a',INK,2.6,2);rect(-10,2,20,23,'#fffaf0',INK,1.4);line('M-6 8H6M-6 13H4M-6 18H6','#8fa0b5',1.6);rect(-5,-5,10,6,'#aab6c4',INK,2,1)})})}
+  let at=finGeoffrey(g);
+  if(f.stage<3){const flash=f.stage===2&&f.t>.9&&f.t<4;professor(at.x,at.y,S*1.6,t,{pointer:false,talk:!!finSay});local(at.x,at.y,S*1.6,0,()=>{hardHat();
+      if(f.stage===2&&f.t>.9&&f.t<4){const a=f.t<2.7?-2.7:-.2;local(2,-20,1,a,()=>{rect(0,-4,20,8,'#e8432e',INK,2.4,2);rect(18,-6,7,12,'#c3cfdb',INK,2.4,2)})}
+      else local(-9,-13,.86,PI+.16,()=>{rect(-13,-2,26,30,'#a5693a',INK,2.6,2);rect(-10,2,20,23,'#fffaf0',INK,1.4);line('M-6 8H6M-6 13H4M-6 18H6','#8fa0b5',1.6);rect(-5,-5,10,6,'#aab6c4',INK,2,1)})})}
   else{const p=finTruckAt(g,f);at={x:p.x+58*S,y:p.y-46*S}}
   if(finSay){finSay.x=at.x;finSay.y=at.y}
 }
 // What he says goes over the darkness, and beside him while he is on our side, so it never covers anybody
 function finSpeech(g,dt){
-  const f=g.fin,s=finSay,S=g.scale;if(!f||!s||s.x===undefined)return;s.t+=dt;if(s.t>s.time){finSay=null;return}
-  if(!touch&&s.x<g.line)finBubble(s.x+(f.stage<3?44:74)*S,Math.min(g.H-10*S,s.y+34*S),S,s,true);else finBubble(clamp(s.x,190*S,g.W-190*S),s.y-(f.stage<3?92:86)*S,S,s)
+  const f=g.fin,s=finSay,S=g.scale;
+  // His torch, which starts off pointing the wrong way
+  if(f?.stage===2&&f.t>.9&&f.t<4&&!(f.t>1&&f.t<1.12)){const o=finGeoffrey(g),wrong=f.t<2.7;local(o.x,o.y,S*1.6,0,()=>local(2,-20,1,wrong?-2.7:-.2,()=>{for(const [w,a] of [[1,.2],[.55,.3]]){c.globalAlpha=a;path('M24 -5L128 '+-30*w+'Q138 0 128 '+30*w+'L24 5Z','#fff3b0',null)}c.globalAlpha=1}))}
+if(!f||!s||s.x===undefined)return;s.t+=dt;if(s.t>s.time){finSay=null;return}
+  if(!touch&&s.x<g.line)finBubble(s.x+(f.stage<3?56:74)*S,Math.min(g.H-10*S,s.y+34*S),S,s,true);else finBubble(clamp(s.x,190*S,g.W-190*S),s.y-(f.stage<3?92:86)*S,S,s)
 }
 function finBubble(x,y,S,s,beside){
   const k=Math.min(1,s.t*7),lines=[];c.font='700 19px Nunito, sans-serif';let row='';for(const w of s.words.split(' ')){if(row&&c.measureText(row+' '+w).width>292){lines.push(row);row=w}else row=row?row+' '+w:w}lines.push(row);
@@ -4707,7 +4714,7 @@ const finDark=g=>!!g.fin&&g.fin.stage===2&&g.fin.boxes.some(b=>b<1)&&g.fin.t>.25
 function finLamps(g,hole){
   const f=g.fin,S=g.scale;if(!f)return;
   finBoxes[finDuo(g)].forEach(([,lanes],i)=>{const b=finBoxAt(g,i);hole(b.x-14*S,b.y-70*S,(f.boxes[i]>=1?230:90+70*Math.max(0,Math.sin(g.time*23+i*2)))*S,f.boxes[i]>=1?1:.7);if(f.boxes[i]>=1)for(const l of lanes)for(let x=g.W*.12;x<g.W+60;x+=150*S)hole(x,g.foot(l)-34*S,170*S,.95)});
-  const d=finDrain(g);hole(d.x,d.y,d.rx*1.25,.55)
+  const d=finDrain(g),o=finGeoffrey(g);hole(d.x,d.y,d.rx*1.25,.55);hole(o.x+4*S,o.y-44*S,118*S,.92)
 }
 // ---------- The bar at the top ----------
 function finBar(){
@@ -4760,9 +4767,9 @@ function drawEnding(dt){
     path('M0 '+H*.8+'Q'+W*.5+' '+H*.72+' '+W+' '+H*.8+'V'+H+'H0Z','#4c7a3f',null);rect(0,H*.86,W,H*.14,'#3b6533');
     const jump=i=>Math.abs(Math.sin(k*5+i*1.4))*(calm2?6:26)*S,x0=e.mate?.3:.36,y=H*.9;
     const hop=(o,x,i,face)=>endPerson(o,W*x,y-jump(i),2.5*S,face,k,[-2.15+Math.sin(k*9+i)*.25,41],-300);
-    if(!e.card||W/H>1.2){hop(e.look,e.card?.1:x0,0,1);if(e.mate)hop(e.mate,e.card?.9:.7,1,-1);local(W*(e.card?(e.mate?.5:.88):e.mate?.5:.62),(e.card&&e.mate?H*.985:y)-jump(2)*(e.card&&e.mate?.1:.6),(e.card&&e.mate?2:3.4)*S,0,()=>{palArt.duck(k,0);hardHat()})}
     if(!e.bits.length)e.bits=Array.from({length:calm2?30:120},(_,i)=>({x:Math.random(),y:-Math.random()*1.4,s:.12+Math.random()*.16,r:Math.random()*6,c:['#ffd257','#b5f252','#ff7fb0','#7fd0ff','#ff8a4a'][i%5]}));
     for(const b of e.bits){const Y=((b.y+k*b.s)%1.25+1.25)%1.25-.1;local((b.x+Math.sin(k*2+b.r)*.012)*W,Y*H,S,b.r+k*3,()=>rect(-7,-4,14,8,b.c,null))}
+    if(!e.card||W/H>1.2){hop(e.look,e.card?.1:x0,0,1);if(e.mate)hop(e.mate,e.card?.9:.7,1,-1);local(W*(e.card?(e.mate?.5:.88):e.mate?.5:.62),(e.card&&e.mate?H*.985:y)-jump(2)*(e.card&&e.mate?.1:.6),(e.card&&e.mate?2:3.4)*S,0,()=>{palArt.duck(k,0);hardHat()})}
     if(!e.card){const p=Math.min(1,k*3.2),z=1+(1-p)**2*1.6;c.globalAlpha=p;local(W/2,H*.26,S*z,-.03,()=>{label('WAVE 30',0,-46,120,'#fff7da',INK,20);label('CLEARED!',0,56,120,'#b5f252',INK,20)});c.globalAlpha=1}
     cue(11.4,'sting',()=>[[523,0],[523,.16],[523,.32],[698,.48],[880,.8],[784,1.02],[1047,1.24]].forEach(([f,at])=>{fx(f,f,.12,.42,'triangle',at);fx(f*1.5,f*1.5,.06,.4,'square',at);fx(f/2,f/2,.14,.44,'triangle',at)}));
     if(t>14.6&&!e.card){e.cardAt=t;endCard()}
@@ -7313,7 +7320,7 @@ function toast(kind,title,note){
   toastQueue.push([kind,title,note]);if(!toastBusy)nextToast()
 }
 // Anything past the sandbags matters more than a pop-up.
-const danger=()=>lessonOn()||!overlay&&game.mode==='fight'&&game.enemies.some(z=>z.hp>0&&z.x<game.line-30*game.scale);
+const danger=()=>lessonOn()||!!game.fin||!overlay&&game.mode==='fight'&&game.enemies.some(z=>z.hp>0&&z.x<game.line-30*game.scale);
 function nextToast(){
   if(toastQueue.length&&danger()){toastBusy=true;setTimeout(nextToast,300);return}
   const item=toastQueue.shift();toastBusy=!!item;if(!item)return;
@@ -7416,7 +7423,7 @@ function recordsHTML(){
 
 // ---------- menu.js ----------
 // The main menu, the settings screen and the living title picture behind them.
-const version='0.25.1';
+const version='0.25.2';
 let askReset=false;
 // The sign over the door. Drawn, not typed: two words the same width, a bite, some slime and a guest.
 const wordmark=(()=>{
@@ -7635,7 +7642,7 @@ function paintHelp(){
     }
     c=prev
   }
-  const el=$('helpDuck');if(el){const prev=c;c=setup(el,64,54,2);local(30,52,1.02,0,()=>palArt.duck(1,0));c=prev}
+  const el=$('helpDuck');if(el){const prev=c;c=setup(el,82,56,2);local(33,54,.98,0,()=>palArt.duck(1,0));c=prev}
 }
 // Two people who are definitely covering each other
 function paintDuo(){
