@@ -7191,7 +7191,7 @@ function paintQR(canvas,text){
 
 // ---------- locker.js ----------
 const profileKey='corpsecontrol.career.v1',legacyKey='corpsecontrol.checkpoint.v1';
-let localOnly=false,oldRanks=false;
+let localOnly=false,oldRanks=false,startSave=null,startBroken=false;
 // The saved career, or null if there is nothing usable in storage.
 function loadCareer(){
   let key=profileKey,text;
@@ -7209,7 +7209,9 @@ function loadCareer(){
     return null
   }
 }
+try{startSave=localStorage.getItem(profileKey)}catch{}
 let career=loadCareer()||readProfile({}),runNumber=career.runs,receipt=null,retired=false;
+if(startSave)try{startBroken=localStorage.getItem(profileKey)===null}catch{}
 function syncCareer(){
   if(!localOnly)career=loadCareer()||career
 }
@@ -8045,7 +8047,7 @@ function recordsHTML(){
 
 // ---------- menu.js ----------
 // The main menu, the settings screen and the living title picture behind them.
-const version='0.27.0';
+const version='0.27.1';
 let askReset=false;
 // The sign over the door. Drawn, not typed: two words the same width, a bite, some slime and a guest.
 const wordmark=(()=>{
@@ -8221,7 +8223,7 @@ function drawAim(dt){
 function wipeCareer(data){
   syncWiped(!Object.keys(data).length);
   const runs=Math.max(career.runs,Number(data.runs)||0)+1;
-  career=readProfile({...data,runs});tracker.log={};shownRank=rankFor(career.lifetime).level;persist();
+  career=readProfile({...data,runs});tracker.log={};shownRank=rankFor(career.lifetime).level;persist();keptMoved();
   savedBest=stat('max.wave');try{localStorage.setItem('corpsecontrol.best',savedBest)}catch{}
   levels=null;const {W,H}=game;reset();if(career.checkpoint){openRun();game.size(W,H)}
   openDay();resize();setOverlay('menu')
@@ -8582,7 +8584,7 @@ async function readCode(raw){
   return readProfile(data)
 }
 const hasUndo=()=>{try{return !!localStorage.getItem(undoKey)}catch{return false}};
-const digest=p=>{const rank=rankFor(p.lifetime);return 'Rank '+rank.level+' · '+fmt(p.bits)+' Bits · '+fmt(p.stats.kills||0)+' kills · '+p.unlocks.length+' unlocks'};
+const digest=p=>{const rank=rankFor(p.lifetime);return 'Rank '+rank.level+' · '+fmt(p.bits)+' Bits · '+fmt(p.stats.kills||0)+' kills · '+p.unlocks.length+(p.unlocks.length===1?' unlock':' unlocks')};
 async function codeAction(op){
   if(codeBusy)return;codeBusy=true;
   try{
@@ -8614,7 +8616,51 @@ function codesHTML(){
   return closeButton+'<h1 id="panelTitle">Transfer save</h1><p>Move your Bits, unlocks, records and current run to another phone or computer. Nothing is sent anywhere.</p>'+
     (codeFound?'<div class="found"><section><small>On this device now</small><b>'+digest(career)+'</b></section><section class="new"><small>In the code</small><b>'+digest(codeFound)+'</b></section></div><p>Loading it replaces what is on this device. You can undo it.</p><div class="row">'+button('Cancel','code-cancel')+button('Load this save','code-load','green')+'</div>':
     '<div class="desk"><section><canvas id="deskArt"></canvas><h3>Take your save with you</h3><p>Copy your progress, then paste it on the other device.</p>'+button('Copy save code','code-make','green')+'</section><section><canvas id="deskArt2"></canvas><h3>Bring a save here</h3><p>Paste a code you copied somewhere else.</p>'+button('Paste a save code','code-paste','blue')+'</section></div>'+
-    (codeText||codePaste?'<textarea id="codeBox" spellcheck="false" autocomplete="off" aria-label="Save code" placeholder="Paste your code here.">'+codeText.replace(/[^\w.\-]/g,'')+'</textarea>':'')+'<div class="codeNote" role="status">'+codeNote+'</div><div class="row">'+(codePaste?button('Check this code','code-check','green'):'')+(hasUndo()?button('Undo last load','code-undo'):'')+'</div>')
+    (codeText||codePaste?'<textarea id="codeBox" spellcheck="false" autocomplete="off" aria-label="Save code" placeholder="Paste your code here.">'+codeText.replace(/[^\w.\-]/g,'')+'</textarea>':'')+'<div class="codeNote" role="status">'+codeNote+'</div><div class="row">'+(codePaste?button('Check this code','code-check','green'):'')+button('Backups','kept')+(hasUndo()?button('Undo last load','code-undo'):'')+'</div>')
+}
+
+// ---------- backups.js ----------
+// ---------- Backups: the last three days you played, and one from before an update ----------
+const keptKey='corpsecontrol.kept.v1',keptDays=3,keptEvery=20*3600000,preFor=3*864e5;
+const readKept=()=>{let k=null;try{k=JSON.parse(localStorage.getItem(keptKey))}catch{}
+  const good=b=>!!b&&typeof b.text==='string'&&Number.isFinite(b.at)&&!!openKept(b);
+  return {days:(Array.isArray(k?.days)?k.days:[]).filter(good).slice(0,keptDays),pre:good(k?.pre)?k.pre:null,v:typeof k?.v==='string'?k.v:'',top:Number.isSafeInteger(k?.top)?k.top:0,moved:k?.moved===true}};
+const writeKept=k=>{try{localStorage.setItem(keptKey,JSON.stringify(k));return true}catch{return false}};
+// Null unless it opens as a real save with something in it
+function openKept(b){try{const d=JSON.parse(b.text);if(!d||typeof d!=='object'||Array.isArray(d)||!Number.isSafeInteger(d.lifetime)||!Array.isArray(d.unlocks))return null;const p=readProfile(d);return p.lifetime||p.unlocks.length?p:null}catch{return null}}
+let keptSure='',keptWhy='';
+// Once, as the game opens, before anything new has been written
+function keepBackup(){
+  const k=readKept(),now=Date.now(),text=startSave,mine=text&&openKept({text});
+  // Less was ever earned than we last saw, and nobody asked for that: something went wrong with it
+  const last=!k.moved&&k.days[0]&&openKept(k.days[0]),gone=!!mine&&!!last&&last.unlocks.some(u=>!mine.unlocks.includes(u));
+  const lost=gone||k.top>0&&(mine?mine.lifetime:0)<k.top;
+  if(lost&&(k.days.length||k.pre)){keptWhy=startBroken?'Your save could not be read.':'Some of your save seems to be missing.';return}
+  if(!mine)return;
+  const b={at:now,v:k.v||version,text};
+  if(k.v!==version&&k.v&&(!k.pre||now-k.pre.at>preFor))k.pre=b;
+  if(!k.days.length||now-k.days[0].at>keptEvery&&k.days[0].text!==text){k.days=[b,...k.days].slice(0,keptDays);k.moved=false}
+  k.v=version;k.top=mine.lifetime;
+  // If the browser is short of room, fewer copies are better than none
+  while(!writeKept(k)&&k.days.length>1)k.days.pop()
+}
+// A reset, a loaded code or a synced save may well have less in it, and that is fine
+function keptMoved(){const k=readKept();k.top=career.lifetime;k.moved=true;writeKept(k)}
+const keptList=()=>{const k=readKept();return [...k.days.map((b,i)=>({...b,id:'d'+i})),...(k.pre&&!k.days.some(b=>b.text===k.pre.text)?[{...k.pre,id:'p'}]:[])].sort((a,b)=>b.at-a.at)};
+function keptHTML(){
+  const list=keptList();
+  return closeButton+'<h1 id="panelTitle">'+(keptWhy?'Get your progress back':'Backups')+'</h1><p>'+(keptWhy?'<b>'+keptWhy+'</b> Here is what this device kept for you.':'This device keeps up to three recent backups, and sometimes one from before an update.')+' Restoring one replaces your current progress and ends any active run.</p><div class="oldList">'+
+    (list.length?list.map(b=>{const p=openKept(b);return '<div><span><b>'+new Date(b.at).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})+(b.id==='p'?' · before an update':'')+'</b><small>'+digest(p)+'</small></span>'+button(keptSure===b.id?'Press again':'Restore','kept-'+b.id,keptSure===b.id?'red':'')+'</div>'}).join(''):'<p>No backups yet. The first is made the next time you open the game.</p>')+
+    '</div><div class="row">'+button(keptWhy?'Continue without restoring':'Back',keptWhy?'kept-no':'codes')+'</div>'
+}
+function keptAction(op){
+  const id=op.slice(5);
+  if(id==='no'){keptWhy=keptSure='';keptMoved();return setOverlay('menu')}
+  if(keptSure!==id){keptSure=id;return renderPanel()}
+  const b=keptList().find(b=>b.id===id),p=b&&openKept(b);keptSure='';if(!p)return renderPanel();
+  // What is here now can still be undone from Transfer save
+  keepLog();try{localStorage.setItem(undoKey,JSON.stringify(career))}catch{}
+  p.checkpoint=null;keptWhy='';wipeCareer(p);codeNote='Your backup is back.';setOverlay('codes')
 }
 
 // ---------- emotes.js ----------
@@ -10240,7 +10286,7 @@ async function ask(method,path,code,body,quiet){
 // Only swap the save underneath you when nothing is going on
 const syncSafe=()=>['menu','sync'].includes(overlay)&&game.mode!=='fight'&&!coop&&!practice&&!ending;
 function takeSave(p){
-  const back=overlay,{W,H}=game;career=readProfile(JSON.parse(JSON.stringify(p)));tracker.log={};shownRank=rankFor(career.lifetime).level;levels=null;persist();
+  const back=overlay,{W,H}=game;career=readProfile(JSON.parse(JSON.stringify(p)));tracker.log={};shownRank=rankFor(career.lifetime).level;levels=null;persist();keptMoved();keptWhy='';
   savedBest=stat('max.wave');try{localStorage.setItem('corpsecontrol.best',savedBest)}catch{}
   reset();if(career.checkpoint){openRun();game.size(W,H)}openDay();resize();setOverlay('menu');if(back==='sync')setOverlay('sync')
 }
@@ -10257,6 +10303,8 @@ async function syncNow(quiet){
         const m=syncMeta();if(!m)return;keepLog();syncCareer();const mine=canon(career);
         if(!quiet&&overlay==='sync')setSync('busy');
         // Nothing new here and we are only passing: a quick look at the server
+        // This device's own save was lost or damaged, so it no longer follows on from what was synced. Never count that as spending
+        if(m.base&&career.lifetime<(m.base.lifetime||0)){if(freshSave(career)){if(!syncSafe())return setSync('wait');const g=await ask('GET','/sync',m.code);if(g.status===200&&!newerGame(g.v)){takeSave(g.save);keepMeta({...m,rev:g.rev,era:g.era,base:JSON.parse(canon(g.save)),sent:[],done:Date.now()});toast('Synced','Your save is back','It was missing from this device');continue}}m.base=null;m.sent=[];keepMeta(m)}
         const lost=m.base&&m.sent||[],r=await ask('GET','/sync?rev='+(m.base?m.rev:0)+(lost.length?'&sent='+lost.map(s=>s.id).join():''),m.code,null,quiet);
         if(r.status===410||r.status===404)return lostLink(r.status===410?'The synced save was deleted, or given a new code, on another device. Everything is still on this one.':'That synced save no longer exists. Everything is still on this device.');
         if(r.status!==200)throw 0;
@@ -10314,7 +10362,7 @@ const saveCard=(p,title,op,label,look)=>'<section><small>'+title+'</small><b>Ran
 function syncHTML(){
   const m=syncMeta(),top=closeButton+'<h1 id="panelTitle">Sync my devices</h1>',say=sync.say?'<p class="syncSay" role="status">'+sync.say+'</p>':'';
   if(sync.choice&&m)return top+'<p><b>These are two different saves.</b> Pick the one to use on every device. The other is kept under Older copies.</p><div class="syncPick">'+saveCard(career,'On this device','sync-keep','Use this device\'s save','green')+saveCard(sync.choice.save,'Online','sync-take','Use online save','green')+'</div><div class="row">'+button('Not now','sync-cancel')+'</div>';
-  if(sync.old)return top+'<p>Putting one back replaces your save on <b>every</b> device. The save you have now is kept here too.</p><div class="oldList">'+(sync.old.length?sync.old.map(o=>'<div><span><b>'+new Date(o.at).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})+'</b><small>Rank '+rankFor(o.lifetime).level+' · '+(o.run?'run at wave '+o.run:'no run going')+' · best wave '+o.wave+'<br>'+o.unlocks+(o.unlocks===1?' unlock':' unlocks')+' · '+fmt(o.bits)+' Bits</small></span>'+button(sync.sure==='o'+o.rev?'Press again':'Put this back','sync-old'+o.rev,sync.sure==='o'+o.rev?'red':'')+'</div>').join(''):'<p>No older copies yet.</p>')+'</div>'+say+'<div class="row">'+button('Back','sync-back')+'</div>';
+  if(sync.old)return top+'<p>Putting one back replaces your save on <b>every</b> device. The save you have now is kept here too.</p><div class="oldList">'+(sync.old.length?sync.old.map(o=>'<div><span><b>'+new Date(o.at).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})+'</b><small>Rank '+rankFor(o.lifetime).level+' · '+(o.run?'run at wave '+o.run:'no run going')+' · best wave '+o.wave+'<br>'+o.unlocks+(o.unlocks===1?' unlock':' unlocks')+' · '+fmt(o.bits)+' Bits</small></span>'+button(sync.sure==='o'+o.rev?'Press again':'Restore','sync-old'+o.rev,sync.sure==='o'+o.rev?'red':'')+'</div>').join(''):'<p>No older copies yet.</p>')+'</div>'+say+'<div class="row">'+button('Back','sync-back')+'</div>';
   if(!m){
     const from=sync.link;
     return top+'<p>Play on your phone and your computer with the same character. No email, no password.</p>'+say+'<div class="desk syncDesk"><section><h3>'+(from?'Link this device':'I have a code')+'</h3><p>'+(from?'Only do this with a code from your own device.':'Type or paste the code from your other device.')+'</p><input id="syncCode" maxlength="140" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCDE-FGHJK-LMNPQ-RSTUV" aria-label="Sync code" value="'+(from?spaced(from):'')+'">'+button(sync.busy?'Linking...':'Link this device','sync-link','green',sync.busy)+(from?button('Copy the code instead','sync-copy','blue')+'<small>Playing from your Home Screen? Copy the code, open the app and paste it there.</small>':'')+'</section>'+
@@ -10323,7 +10371,7 @@ function syncHTML(){
   const when=m.done?new Date(m.done).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}):'';
   return top+'<p class="syncNow '+sync.state+'">'+cloudIcon+'<b>'+syncSays()+'</b>'+(when?'<span>Last synced '+when+'</span>':'')+'</p>'+say+(career.owe?'<p class="syncOwe">You owe <b>'+fmt(career.owe)+' Bits</b>, because more was spent on two devices than you had. What you earn next pays it off.</p>':'')+
     '<div class="syncCard'+(sync.shown?'':' shut')+'">'+(sync.shown?'<canvas id="syncQR"></canvas><div><p>Scan this with your other device, or type the code there.</p><b class="theCode">'+spaced(m.code)+'</b><p><small>Anybody with this code can use your save, so keep it to yourself.</small></p>'+button('Copy the code','sync-copy','blue')+button('Hide','sync-hide')+'</div>':'<div><p>To add another device, open this page there and enter your code.</p>'+button('Show my code','sync-show','gold')+'</div>')+'</div>'+
-    '<div class="row syncRow">'+button('Sync now','sync-now','green',sync.busy)+button('Older copies','sync-olds')+button(sync.sure==='new'?'Press again: others are cut off':'New code','sync-new',sync.sure==='new'?'red':'')+button('Stop on this device','sync-stop')+button(sync.sure==='del'?'Press again to delete':'Delete online save','sync-delete',sync.sure==='del'?'red':'padOption')+'</div>'
+    '<div class="row syncRow">'+button('Sync now','sync-now','green',sync.busy)+button('Older copies','sync-olds')+button(sync.sure==='new'?'Press again to disconnect them':'Disconnect other devices','sync-new',sync.sure==='new'?'red':'')+button('Stop on this device','sync-stop')+button(sync.sure==='del'?'Press again to delete':'Delete online save','sync-delete',sync.sure==='del'?'red':'padOption')+'</div>'
 }
 function paintSync(){const el=$('syncQR'),m=syncMeta();if(el&&m&&typeof el.getContext==='function')paintQR(el,location.origin+location.pathname+'#sync='+m.code)}
 async function syncAction(op){
@@ -10331,7 +10379,7 @@ async function syncAction(op){
   if(op==='sync'){sync.say='';sync.old=null;sync.shown=false;setOverlay('sync');if(m)syncNow();return}
   if(sync.busy&&['start','link','keep','take','new','delete'].includes(what))return;
   if(what==='cancel'){if(sync.choice&&!m?.base)lostLink('This device is not linked. Nothing was changed.');sync.choice=null}
-  if(what==='show')sync.shown=true;if(what==='hide')sync.shown=false;if(what==='back')sync.old=null;
+  if(what==='show'){sync.shown=true;sync.say=''}if(what==='hide')sync.shown=false;if(what==='back')sync.old=null;
   if(what==='now')return syncNow();
   if(what==='copy'){const code=m?.code||sync.link;try{await navigator.clipboard.writeText(spaced(code));sync.say='Copied.'}catch{sync.say='Press and hold the code to copy it.'}}
   if(what==='stop'){keepMeta(null);sync.choice=null;sync.shown=false;sync.state='';sync.say='This device has stopped syncing. Your save is still here, and online.'}
@@ -10784,6 +10832,7 @@ function renderPanelNow(){
   if(overlay==='stall')html=stallHTML();
   if(overlay==='daily')html=dailyHTML();
   if(overlay==='codes')html=codesHTML();
+  if(overlay==='kept')html=keptHTML();
   if(overlay==='bug')html=bugHTML();
   if(overlay==='app')html=appHTML();
   if(overlay==='sync')html=syncHTML();
@@ -10815,6 +10864,7 @@ function tooSoon(){
 }
 // Panels that open on top of another screen and go back to it when closed.
 const subPanels=new Set(['shop','locker','restart','records','settings','help','daily','codes','bug','book','playmenu','range']);
+subPanels.add('kept');
 subPanels.add('app').add('sync');
 function setOverlay(next,back=false){
   if(!back){if(!subPanels.has(next))trail=[];else if(next!==overlay)trail.push(overlay)}
@@ -10919,6 +10969,8 @@ panel.addEventListener('click',e=>{
   if(op.startsWith('take-')&&overlay==='reward')return takePrize(op.slice(5));
   if(['settings','help','codes'].includes(op))return setOverlay(op);
   if(overlay==='stall')return stallAction(op);
+  if(op==='kept'){keptSure='';return setOverlay('kept')}
+  if(op.startsWith('kept-'))return keptAction(op);
   if(overlay==='codes')return codeAction(op);
   if(op==='bug'){bugNote='';return setOverlay('bug')}
   if(op==='bug-send')return sendBug();
@@ -11162,7 +11214,7 @@ if(career.perkBack){toast('Perks are cheaper','Here is the difference','+'+fmt(c
 if(career.back){toast('Now free','More looks are free','+'+fmt(career.back)+' Bits');career.back=0;persist()}
 checkSets();
 requestAnimationFrame(frame);
-globalThis.syncReady=true;syncArrive();syncNow();
+globalThis.syncReady=true;keepBackup();syncArrive();syncNow();if(keptWhy&&!syncMeta()&&overlay==='menu')setOverlay('kept');
 
 
 // The game is running, so the loading message can go.
