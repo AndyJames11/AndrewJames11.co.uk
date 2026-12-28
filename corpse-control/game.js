@@ -353,7 +353,7 @@ class Run {
     this.emit=emit;this.mode='ready';this.wave=1;this.time=0;this.tier=0;this.buff=noBuff;this.wall=Array(LANES).fill(tiers[0]);
     this.dent=Array(LANES).fill(0);this.combo=0;this.best=0;this.kills=0;this.cash=0;this.earnings=0;this.shots=0;this.headshots=0;
     this.score=0;this.spent=0;this.continues=0;this.bosses=0;this.headkills=0;this.topKill=0;this.topGun=0;this.fired=0;this.revived=0;this.legacy=0;this.touched=0;this.missed=0;this.fixed=0;this.fitted=0;this.globs=[];
-    this.fate=Math.floor(Math.random()*2147483647);this.planned=null;this.boons={};this.contract='';this.stall=null;this.event='';this.report=null;this.active={};this.gift=this.held=0;this.offer=null;this.rules={};this.daily='';this.bears=0;this.charged=[];this.chargeStep=0;this.chargeReady=0;this.seen=0;this.spared=0;this.sight=[];this.mending=-1;this.mendTime=0;this.grace=0;this.rerolls=0;this.nana=0;this.landed=0;this.mends=0;this.boomkills=0;this.duckkills=0;this.trek=0;this.clock=0;this.still=0;this.tally=Array(guns.length).fill(0);this.heat=0;this.peelCount=0;this.away={};this.interest=0;this.coins=[];this.clearField();
+    this.fate=Math.floor(Math.random()*2147483647);this.rid=1+Math.floor(Math.random()*2147483646);this.planned=null;this.boons={};this.contract='';this.stall=null;this.event='';this.report=null;this.active={};this.gift=this.held=0;this.offer=null;this.rules={};this.daily='';this.bears=0;this.charged=[];this.chargeStep=0;this.chargeReady=0;this.seen=0;this.spared=0;this.sight=[];this.mending=-1;this.mendTime=0;this.grace=0;this.rerolls=0;this.nana=0;this.landed=0;this.mends=0;this.boomkills=0;this.duckkills=0;this.trek=0;this.clock=0;this.still=0;this.tally=Array(guns.length).fill(0);this.heat=0;this.peelCount=0;this.away={};this.interest=0;this.coins=[];this.clearField();
     this.spins=[];this.spunUntil=-1;this.heading=0;this.finAt=1;this.won=false;
     this.bullets=[];this.enemies=[];this.pending=[];this.queueTime=0;
     this.sentry=0;this.sentryMode=0;this.perkCash=0;this.done=0;this.total=waveCount(1);this.waveMoney=0;this.waveKills=0;
@@ -452,7 +452,7 @@ class Run {
     const failed=this.mode==='over';
     if(!failed&&this.mode!=='clear'&&!(this.mode==='ready'&&(this.done>0||this.continues>0)))return null;
     const {done,wall,tier,cash,kills,earnings,shots,headshots,best,combo,gun,ammo,score,spent,continues,bosses,headkills,topKill,topGun,fired,revived,legacy,touched,missed,fixed,fitted,gift,held,bears,chargeStep,chargeReady,seen,spared,rerolls,nana,landed,mends,boomkills,duckkills,still,daily,sentry,sentryMode,perkCash}=this;
-    return {v:2,failed,done,wall:[...wall],tier,cash,kills,earnings,shots,headshots,best,combo,score,spent,continues,bosses,headkills,topKill,topGun,fired,revived,legacy,touched,missed,fixed,fitted,gift,held,bears,chargeStep,chargeReady,seen,spared,rerolls,nana,landed,mends,boomkills,duckkills,still,daily,sentry,sentryMode,perkCash,fin:this.finAt,trek:Math.round(this.trek),clock:Math.round(this.clock),contract:this.contract,fate:this.fate,boons:{...this.boons},stall:this.stall?[...this.stall]:null,tally:[...this.tally],charged:[...this.charged],
+    return {v:2,failed,done,wall:[...wall],tier,cash,kills,earnings,shots,headshots,best,combo,score,spent,continues,bosses,headkills,topKill,topGun,fired,revived,legacy,touched,missed,fixed,fitted,gift,held,bears,chargeStep,chargeReady,seen,spared,rerolls,nana,landed,mends,boomkills,duckkills,still,daily,sentry,sentryMode,perkCash,fin:this.finAt,trek:Math.round(this.trek),clock:Math.round(this.clock),contract:this.contract,fate:this.fate,rid:this.rid,boons:{...this.boons},stall:this.stall?[...this.stall]:null,tally:[...this.tally],charged:[...this.charged],
       offer:this.offer?[...this.offer]:null,active:Object.fromEntries(Object.entries(this.active).map(([k,v])=>[k,Math.max(.1,Math.round(v*10)/10)])),
       gun:gun.id,mods:this.arsenal.map(g=>[...g.mods]),owned:guns.filter(g=>ammo[g.id]!==undefined).map(g=>g.id)};
   }
@@ -492,6 +492,8 @@ class Run {
     for(let k of keys)if(k!=='gun')this[k]=data[k];
     if(Array.isArray(data.tally))this.tally=this.tally.map((n,i)=>valid(data.tally[i])?data.tally[i]:0);
     this.offer=Array.isArray(data.offer)&&data.offer.length===3&&data.offer.every(k=>Object.hasOwn(prizes,k))?[...data.offer]:null;
+    // The same run keeps the same number on every device
+    if(valid(data.rid)&&data.rid)this.rid=data.rid;else if(valid(data.fate)&&data.fate)this.rid=data.fate;
     if(valid(data.fate)&&!this.daily){this.fate=data.fate;this.planned=null}
     this.contract=Object.hasOwn(contracts,data.contract)?data.contract:'';
     this.boons={};if(data.boons&&typeof data.boons==='object')for(const [k,v] of Object.entries(data.boons))if(Object.hasOwn(boonMax,k)&&valid(v)&&v)this.boons[k]=Math.min(v,boonMax[k]);
@@ -5588,7 +5590,7 @@ const challengeList=[
   ['Combat','pierce','Two Birds, One Bullet','Kill # zombies with sniper rounds that already went through another','pierced',[15,60,200,600,1500]],
   ['Combat','reload','Click Clack','Reload # times','reloads',[100,500,1500,4000,10000]],
   ['Combat','items','Handle with Care','Kill # zombies with power-ups','itemkills',[25,100,300,800,2000]],
-  ['Survival','waves','Night Shift','Survive # waves','waves',[25,75,200,500,1000]],
+  ['Survival','waves','Graveyard Shift','Survive # waves','waves',[25,75,200,500,1000]],
   ['Survival','deep','Deep into the Night','Clear wave # in one run','max.wave',[8,12,18,25,35]],
   ['Survival','games','Regular','Finish # runs','games',[5,20,50,120,250]],
   ['Survival','perfect','Not a Scratch','Clear # waves without the barricade being touched','perfect',[10,40,120,300,700]],
@@ -6291,6 +6293,12 @@ function selection(profile,slot,id=0){
 }
 const madeFree=['skin.porcelain','skin.honey','skin.umber','skin.espresso','style.messy','style.curls','style.bob','style.bald','hair.black','hair.gold','hair.ginger','beard.shave'];
 const madeFree2=['style.ponytail','hat.cap','eyes.specs','top.hood','legs.shorts','legs.sweats','shoes.boots'];
+// One-off payments, by name, so that two devices can never both be paid for the same thing
+const paidKey=/^[a-z]{2,5}:[\w.:\-]{1,40}$/;
+function readPaid(raw){const out={};if(raw&&typeof raw==='object')for(const [k,v] of Object.entries(raw).slice(-250))if(paidKey.test(k)&&Number.isSafeInteger(v)&&v>0)out[k]=v;return out}
+function notePaid(p,key,n){if(!key||!(n>0))return;const had=p.paid[key]||0;delete p.paid[key];p.paid[key]=had+n;const all=Object.keys(p.paid);if(all.length>250)delete p.paid[all[0]]}
+// What was spent on two devices at once and is still owed. Earnings pay it off before anything else.
+function settleUp(p){if(p.owe>0&&p.bits>0){const n=Math.min(p.owe,p.bits);p.owe-=n;p.bits-=n}return p}
 // Handbook pages already looked at
 function readBook(b){
   const ok=id=>typeof id==='string'&&/^[zpd][a-z0-9]{1,14}$/.test(id);
@@ -6319,7 +6327,7 @@ function readProfile(data={}){
   readRecords(data,p);
   p.kit={};for(const k of Object.keys(kitNames)){const n=data.kit?.[k];if(Number.isSafeInteger(n)&&n>0)p.kit[k]=Math.min(99,n)}
   p.claimed=Number.isSafeInteger(data.claimed)&&data.claimed>0?data.claimed:1;p.start=Number.isSafeInteger(data.start)&&startNames[data.start]?data.start:0;
-  p.daily=readDaily(data.daily);
+  p.daily=readDaily(data.daily);p.paid=readPaid(data.paid);p.owe=Number.isSafeInteger(data.owe)&&data.owe>0?data.owe:0;
   for(const key of ['bits','lifetime','runs','kills','best','cleared']){
     p[key]=Number.isSafeInteger(data[key])&&data[key]>=0?data[key]:0;
   }
@@ -6357,6 +6365,7 @@ function readProfile(data={}){
   p.sets=readSets(data.sets,p);
   return claimRanks(p)
 }
+const runTag=r=>'run:'+(r.rid||r.fate||0);
 // ---------- Saved outfits ----------
 // Up to five. Each holds every choice in Customisation, and is checked like the rest of the save.
 const setSlots=5,cleanName=(s,i)=>(typeof s==='string'?s:'').replace(/[^\p{L}\p{N} '!?.\-]/gu,'').trim().slice(0,16)||'Outfit '+(i+1);
@@ -6416,7 +6425,7 @@ function settle(p,run,expected,at=Date.now()){
   mergeStats(p.stats,{games:1,bits:receipt.total});
   p.checkpoint=null;p.runs++;p.kills+=run.kills;
   p.best=Math.max(p.best,run.best);p.cleared=Math.max(p.cleared,run.done);
-  p.bits+=receipt.total;p.lifetime+=receipt.total;
+  p.bits+=receipt.total;p.lifetime+=receipt.total;notePaid(p,runTag(run),receipt.total);
   receipt.toRank=rankFor(p.lifetime).level;claimRanks(p);
   return receipt
 }
@@ -7082,6 +7091,104 @@ function paintDetail(gun,finish){
   for(let x=15;x<end;x+=10)seg(x+3,-4,x-2,3,light,3)
 }
 
+// ---------- sync.js ----------
+// ---------- Sync: the same save on every device ----------
+// The one rule: joining two saves can only ever add. Nothing bought, found or won is lost, whichever copy is older.
+// And it can only add what was earned: money spent on either is spent, and nothing pays out twice.
+const sameSave=(a,b)=>a===b||JSON.stringify(a)===JSON.stringify(b);
+const priceOf=(p,token)=>{
+  const [slot,key]=token.split('.');
+  if(slot==='perk'){const level=/[23]$/.test(key)&&catalog.perk.some(i=>i.key===key.slice(0,-1))?+key.slice(-1):1,item=catalog.perk.find(i=>i.key===(level>1?key.slice(0,-1):key));return item?perkCost(item,level)||0:0}
+  if(slot==='dye')return dyePatterns.find(i=>i.key===key)?.cost||0;
+  const item=catalog[slot]?.find(i=>i.key===key);return item&&!item.rank&&!item.need&&item.rarity!=='secret'?item.cost||0:0
+};
+// Both started from the same copy (base) and went their own way. Add up what each has done since.
+function mergeSaves(base,mine,theirs,mineNewer=true){
+  const [o,a,b]=[base,mine,theirs].map(x=>readProfile(structuredClone(x))),out=structuredClone(mineNewer?a:b),note={banked:0,refund:0,twice:0,owe:0};
+  const total=(x,y,z)=>Math.max(0,(x||0)+(y||0)-(z||0)),
+    counts=(x,y,z,most=1e15)=>{const r={};for(const k of new Set([...Object.keys(x),...Object.keys(y)])){const v=isMax(k)?Math.max(x[k]||0,y[k]||0):total(x[k],y[k],z[k]);if(v)r[k]=Math.min(most,v)}return r},
+    // A choice belongs to whoever changed it. If both did, the newer one wins.
+    choice=(x,y,z)=>sameSave(x,z)?y:sameSave(y,z)?x:mineNewer?x:y;
+  // ----- Things you own: everything from both, and everything that was paid for them
+  out.unlocks=[...new Set([...a.unlocks,...b.unlocks])];
+  for(const t of a.unlocks)if(b.unlocks.includes(t)&&!o.unlocks.includes(t))note.refund+=priceOf(out,t);
+  // ----- Runs. One run is one run, however many devices it was played on
+  const ends=p=>k=>(p.paid[k]||0)-(o.paid[k]||0),paidA=ends(a),paidB=ends(b),worth=r=>r?payout({done:r.done||0,kills:r.kills||0,bosses:r.bosses||0,best:r.best||0}).total:0;
+  let ra=a.checkpoint,rb=b.checkpoint;const extra={};
+  // Ended on one, still going on the other: it has ended. If the other got further, it is paid the difference
+  const close=(r,paid)=>{if(!r||!(paid(runTag(r))>0))return r;const more=worth(r)-paid(runTag(r));if(more>0)extra[runTag(r)]=more;return null};
+  ra=close(ra,paidB);rb=close(rb,paidA);
+  if(ra&&rb&&runTag(ra)===runTag(rb)){
+    const far=r=>(r.done||0)*4+(r.failed?1:0)+(r.continues||0)*2;
+    out.checkpoint=(ra.done||0)!==(rb.done||0)?(ra.done>rb.done?ra:rb):far(ra)>=far(rb)?ra:rb
+  }else if(ra&&rb){
+    // Two different runs: the further one stays, and the other is ended and paid out as usual
+    const keep=(ra.done||0)>=(rb.done||0)?ra:rb,lost=keep===ra?rb:ra,n=worth(lost);out.checkpoint=keep;
+    if(n){extra[runTag(lost)]=n;note.banked+=n}
+  }else out.checkpoint=ra||rb||null;
+  // ----- Money. Anything paid to both is only kept once
+  out.paid={...b.paid,...a.paid};
+  for(const k of new Set([...Object.keys(a.paid),...Object.keys(b.paid)])){const x=paidA(k),y=paidB(k);if(x>0&&y>0)note.twice+=Math.min(x,y);out.paid[k]=Math.max(a.paid[k]||0,b.paid[k]||0)}
+  const more=Object.values(extra).reduce((n,v)=>n+v,0);for(const [k,v] of Object.entries(extra))out.paid[k]=(out.paid[k]||0)+v;
+  const purse=p=>p.bits-p.owe,left=purse(a)+purse(b)-purse(o)+note.refund-note.twice+more;
+  out.bits=Math.max(0,left);out.owe=Math.max(0,-left);note.owe=out.owe;
+  out.lifetime=Math.max(a.lifetime,b.lifetime,a.lifetime+b.lifetime-o.lifetime-note.twice+more);
+  for(const k of ['runs','kills'])out[k]=Math.max(a[k],b[k],total(a[k],b[k],o[k]));
+  for(const k of ['best','cleared','claimed'])out[k]=Math.max(a[k],b[k]);
+  // ----- Counts
+  out.stats=counts(a.stats,b.stats,o.stats);
+  for(const k of new Set([...Object.keys(a.stats),...Object.keys(b.stats)]))if(/^(feat|seen|met|saw|set)\./.test(k))out.stats[k]=Math.max(a.stats[k]||0,b.stats[k]||0);
+  out.tokens=counts(a.tokens,b.tokens,o.tokens,bonusCap);
+  // Power-ups are bought with a run's cash, and both may have spent the same cash. So: everything used, but only the bigger pile gained
+  for(const k of Object.keys(kitNames)){const z=o.kit[k]||0,x=(a.kit[k]||0)-z,y=(b.kit[k]||0)-z,n=z+(x>0&&y>0?Math.max(x,y):x+y);if(n>0)out.kit[k]=Math.min(99,n);else delete out.kit[k]}
+  // The same rank reached on both comes with one set of gifts
+  for(const r of rankRewards)if(r.kit&&r.rank>o.claimed&&r.rank<=Math.min(a.claimed,b.claimed))for(const [k,n] of Object.entries(r.kit))if(out.kit[k]&&!(out.kit[k]-=Math.min(n,out.kit[k])))delete out.kit[k];
+  // ----- Choices
+  out.outfit=choice(a.outfit,b.outfit,o.outfit);out.paint=a.paint.map((v,i)=>choice(v,b.paint[i],o.paint[i]));
+  for(const k of ['off','start','dyeOf'])if(a[k]!==undefined||b[k]!==undefined)out[k]=choice(a[k],b[k],o[k]);
+  out.name=choice(a.name,b.name,o.name)||a.name||b.name;out.picked=a.picked||b.picked;
+  // Saved outfits: if both changed the same place, the other one moves to an empty one
+  out.sets=a.sets.map((v,i)=>choice(v,b.sets[i],o.sets[i]));
+  a.sets.forEach((v,i)=>{if(!sameSave(v,o.sets[i])&&!sameSave(b.sets[i],o.sets[i]))for(const s of [v,b.sets[i]])if(s&&!out.sets.some(q=>sameSave(q,s))){const free=out.sets.indexOf(null);if(free>=0)out.sets[free]=s}});
+  // ----- Records
+  out.book={on:a.book.on||b.book.on,read:[...new Set([...a.book.read,...b.book.read])]};
+  for(const {key} of boards)out.boards[key]=[...a.boards[key],...b.boards[key]].filter((e,i,l)=>l.findIndex(q=>sameSave(q,e))===i).sort((x,y)=>y.v-x.v).slice(0,5);
+  out.duos=[...a.duos,...b.duos].sort((x,y)=>y.wave-x.wave||x.again-y.again||y.kills-x.kills).filter((d,i,l)=>l.findIndex(q=>q.id===d.id)===i).slice(0,5);
+  const co=a.co&&b.co&&a.co.id===b.co.id?(a.co.done>=b.co.done?a.co:b.co):choice(a.co,b.co,o.co);if(co)out.co=co;else delete out.co;
+  const da=a.daily,db=b.daily,late=da.day>=db.day?da:db;
+  out.daily=da.day===db.day?{...late,done:[...new Set([...da.done,...db.done])].sort(),score:Math.max(da.score,db.score),wave:Math.max(da.wave,db.wave),runs:Math.max(da.runs,db.runs),goal:da.goal||db.goal,streak:Math.max(da.streak,db.streak),last:da.last>db.last?da.last:db.last}:{...late};
+  out.daily.bestStreak=Math.max(da.bestStreak,db.bestStreak);
+  return {save:readProfile(JSON.parse(JSON.stringify(out))),note}
+}
+// Would this save take anything away from that one?
+const missingFrom=(now,before)=>before.unlocks.filter(t=>!now.unlocks.includes(t)).length+Object.keys(before.stats).filter(k=>k.startsWith('feat.')&&!now.stats[k]).length+(now.lifetime<before.lifetime?1:0);
+
+// ---------- qr.js ----------
+// A QR code for a short link, worked out here so the code never goes to anyone else. Always the same size: version 5, level M, up to 84 letters.
+function qrGrid(text){
+  const bytes=[...new TextEncoder().encode(text)],N=37;if(bytes.length>84)return null;
+  // Arithmetic in the field the format uses
+  const exp=[],log=[];for(let i=0,x=1;i<255;i++){exp[i]=x;log[x]=i;x<<=1;if(x&256)x^=285}for(let i=255;i<512;i++)exp[i]=exp[i-255];const mul=(a,b)=>a&&b?exp[log[a]+log[b]]:0;
+  // Data, padded to 86 bytes, in two blocks with 24 check bytes each
+  let bin='0100'+bytes.length.toString(2).padStart(8,'0')+bytes.map(b=>b.toString(2).padStart(8,'0')).join('')+'0000';bin=bin.slice(0,688);while(bin.length%8)bin+='0';
+  const data=bin.match(/.{8}/g).map(b=>parseInt(b,2));for(let i=0;data.length<86;i++)data.push(i%2?17:236);
+  let gen=[1];for(let i=0;i<24;i++){const g=Array(gen.length+1).fill(0);gen.forEach((c,j)=>{g[j]^=c;g[j+1]^=mul(c,exp[i])});gen=g}
+  const check=block=>{const r=[...block,...Array(24).fill(0)];for(let i=0;i<block.length;i++){const f=r[i];if(f)gen.forEach((c,j)=>r[i+j]^=mul(c,f))}return r.slice(-24)};
+  const A=data.slice(0,43),B=data.slice(43),ea=check(A),eb=check(B),all=[];A.forEach((v,i)=>all.push(v,B[i]));ea.forEach((v,i)=>all.push(v,eb[i]));
+  const bitsOut=all.map(b=>b.toString(2).padStart(8,'0')).join('')+'0000000';
+  const g=Array.from({length:N},()=>Array(N).fill(null)),set=(x,y,v)=>{if(x>=0&&y>=0&&x<N&&y<N)g[y][x]=v?1:0};
+  for(const [cx,cy] of [[3,3],[N-4,3],[3,N-4]])for(let y=-4;y<5;y++)for(let x=-4;x<5;x++){const d=Math.max(Math.abs(x),Math.abs(y));set(cx+x,cy+y,d!==2&&d!==4)}
+  for(let y=-2;y<3;y++)for(let x=-2;x<3;x++)set(30+x,30+y,Math.max(Math.abs(x),Math.abs(y))!==1);
+  for(let i=8;i<N-8;i++){g[6][i]=g[i][6]=i%2?0:1}
+  // Level M, mask 0
+  const form=0b101010000010010;for(let i=0;i<15;i++){const v=form>>i&1;if(i<6)set(8,i,v);else if(i<8)set(8,i+1,v);else set(8,N-15+i,v);if(i<8)set(N-1-i,8,v);else if(i<9)set(7,8,v);else set(14-i,8,v)}set(8,N-8,1);
+  let k=0;for(let x=N-1,up=true;x>0;x-=2,up=!up){if(x===6)x--;for(let i=0;i<N;i++){const y=up?N-1-i:i;for(const q of [x,x-1])if(g[y][q]===null){const v=+bitsOut[k++]||0;g[y][q]=v^((y+q)%2?0:1)}}}
+  return g
+}
+function paintQR(canvas,text){
+  const g=qrGrid(text);if(!g)return;const n=g.length+8,s=6;canvas.width=canvas.height=n*s;const x=canvas.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,n*s,n*s);x.fillStyle='#101926';g.forEach((row,j)=>row.forEach((v,i)=>{if(v)x.fillRect((i+4)*s,(j+4)*s,s,s)}))
+}
+
 // ---------- locker.js ----------
 const profileKey='corpsecontrol.career.v1',legacyKey='corpsecontrol.checkpoint.v1';
 let localOnly=false,oldRanks=false;
@@ -7108,9 +7215,10 @@ function syncCareer(){
 }
 // Storage can be full for a moment, so keep trying. What is in memory is the newest copy until it works.
 function persist(){
+  settleUp(career);
   try{
     localStorage.setItem(profileKey,JSON.stringify(career));
-    localStorage.removeItem(legacyKey);localOnly=false
+    localStorage.removeItem(legacyKey);localOnly=false;if(typeof syncReady!=='undefined')syncSoon()
   }catch{localOnly=true}
 }
 // Counts gathered since the last save. They join the saved totals in the same write
@@ -7147,7 +7255,7 @@ function carryOn(){
 }
 const fmt=n=>n.toLocaleString('en-GB');
 function bits(n){return '<span class="bits">'+icon('brain')+fmt(n)+'</span>'}
-function wallet(){return '<span class="purse">'+bits(career.bits)+'<span>Brain Bits</span></span>'}
+function wallet(){return '<span class="purse'+(career.owe>0?' owed" title="What you earn next pays this off':'')+'">'+(career.owe>0?'Owe ':'')+bits(career.owe>0?career.owe:career.bits)+'<span>Brain Bits</span></span>'}
 function overHTML(g){
   const cost=continueCost(g.continues),short=cost-career.bits;
   if(short>0)return splash+'<h1 id="panelTitle">Line overrun!</h1><p>'+(g.done?'You cleared '+g.done+(g.done>1?' waves':' wave')+' and dropped ':'You dropped ')+fmt(g.kills)+' zombie'+(g.kills===1?'':'s')+'.</p>'+
@@ -7200,7 +7308,7 @@ let setsOn=new Set();
 function checkSets(){
   const worn=setsWorn(career.outfit);setsOn=new Set(worn.map(s=>s.key));
   for(const s of worn)if(!stat('set.'+s.key)){
-    toast('Hidden bonus',s.name,'+200 Bits');payBits(200,()=>{career.stats['set.'+s.key]=1});tracker.feat('set');
+    toast('Hidden bonus',s.name,'+200 Bits');payBits(200,()=>{career.stats['set.'+s.key]=1},'set:'+s.key);tracker.feat('set');
     if(outfitSets.every(o=>stat('set.'+o.key)))tracker.feat('sets');
     fx(523,1046,.1,.3,'triangle');fx(784,1568,.07,.35,'sine',.12)
   }
@@ -7628,7 +7736,7 @@ function takePrize(key){
   if(coop){coop.order('take',{key});fx(520,1240,.12,.3,'triangle');if(!coop.guest)coop.show(coop.view);return}
   const got=game.take(key);if(!got)return;
   if(got.kit)for(const [k,n] of Object.entries(got.kit))changeKit(k,n);
-  saveRun(p=>{if(got.bits){p.bits+=got.bits;p.lifetime+=got.bits;mergeStats(p.stats,{bits:got.bits});claimRanks(p)}});
+  saveRun(p=>{if(got.bits){p.bits+=got.bits;p.lifetime+=got.bits;mergeStats(p.stats,{bits:got.bits});notePaid(p,'boss:'+game.rid+':'+game.done,got.bits);claimRanks(p)}});
   fx(520,1240,.12,.3,'triangle');fx(1240,1860,.07,.35,'sine',.12);
   game.mode==='clear'?setOverlay('clear'):setOverlay('')
 }
@@ -7677,14 +7785,14 @@ function openDay(){
   career.daily={day:today,base,done:[],score:0,wave:0,runs:0,goal:false,streak:kept,last:d.last,bestStreak:d.bestStreak};persist()
 }
 const taskDone=(t,i)=>career.daily.done.includes(i)?t.goal:Math.min(t.goal,Math.max(0,stat(t.stat)-(career.daily.base[t.stat]||0)));
-function payBits(n,change){
-  syncCareer();change?.(career.daily);career.bits+=n;career.lifetime+=n;mergeStats(career.stats,{bits:n});claimRanks(career);persist()
+function payBits(n,change,key){
+  syncCareer();change?.(career.daily);notePaid(career,key,n);career.bits+=n;career.lifetime+=n;mergeStats(career.stats,{bits:n});claimRanks(career);persist()
 }
 function checkTasks(){
   openDay();
   tasksOf(career.daily.day).forEach((t,i)=>{
     if(career.daily.done.includes(i)||taskDone(t,i)<t.goal)return;
-    payBits(t.bits,d=>d.done.push(i));toast('Daily task',t.text,'+'+t.bits+' Bits')
+    payBits(t.bits,d=>d.done.push(i),'day:'+career.daily.day+':'+i);toast('Daily task',t.text,'+'+t.bits+' Bits')
   })
 }
 // Called when a wave of a daily run is cleared or lost.
@@ -7693,7 +7801,7 @@ function scoreDaily(){
   if(g.score>d.score||g.done>d.wave){syncCareer();career.daily.score=Math.max(career.daily.score,g.score);career.daily.wave=Math.max(career.daily.wave,g.done);persist()}
   if(g.done>=dailyTarget&&!career.daily.goal){
     const streak=career.daily.last===dayBefore(g.daily)?career.daily.streak+1:1,n=goalBits(streak);
-    payBits(n,x=>{x.goal=true;x.streak=streak;x.last=g.daily;x.bestStreak=Math.max(x.bestStreak,streak)});
+    payBits(n,x=>{x.goal=true;x.streak=streak;x.last=g.daily;x.bestStreak=Math.max(x.bestStreak,streak)},'goal:'+g.daily);
     toast('Daily run',streak>1?streak+' days in a row':'Wave '+dailyTarget+' cleared','+'+n+' Bits')
   }
 }
@@ -7784,7 +7892,7 @@ function checkRecords(){
   if(levels){
     const had=tokensNow;
     for(const f of feats)if(now['feat.'+f.id]>levels['feat.'+f.id]){
-      const pay=secretBits[f.id];toast(f.clue?'Secret found':'Feat unlocked',f.name,pay?'+'+fmt(pay)+' Bits':'+'+f.cred+' Cred');if(pay)payBits(pay);
+      const pay=secretBits[f.id];toast(f.clue?'Secret found':'Feat unlocked',f.name,pay?'+'+fmt(pay)+' Bits':'+'+f.cred+' Cred');if(pay)payBits(pay,null,'feat:'+f.id);
       const place=catalog.place.find(i=>i.feat===f.id),gun=guns.find(g=>g.secret===f.id),gift=Object.keys(catalog).flatMap(slot=>slot==='place'||slot==='perk'?[]:catalog[slot].filter(i=>i.feat===f.id));
       if(place)toast(place.rarity==='secret'?'Secret location':'Location won',place.name,'In Customisation');if(gun)toast('Secret weapon',gun.name,'In the shop');for(const g of gift)toast('Secret item',g.name,'In Customisation')
     }
@@ -7937,7 +8045,7 @@ function recordsHTML(){
 
 // ---------- menu.js ----------
 // The main menu, the settings screen and the living title picture behind them.
-const version='0.26.0';
+const version='0.27.0';
 let askReset=false;
 // The sign over the door. Drawn, not typed: two words the same width, a bite, some slime and a guest.
 const wordmark=(()=>{
@@ -7973,7 +8081,7 @@ function menuHTML(){
     button(icon('trophy')+'<span>Records</span>'+dot(bookNew().length||freeTokens()),'records','navy')+
     // Play takes a newcomer to the lesson, so one who came with a friend's code needs a door of their own
     '<div class="frontFoot">'+button(icon('manual')+'<span>How to play</span>','help','howto')+(firstTimer()&&!live?button('<span>Join a friend</span>','co-open','howto join'):'')+'</div></div>'+
-    '<div class="topRight"><div class="idCard">'+button('<canvas id="idFace"></canvas><span class="who"><b>'+(career.name||birthName(career.outfit))+'</b><i class="rankTrack"><i style="width:'+Math.min(100,100*(career.lifetime-rank.start)/(rank.next-rank.start))+'%"></i></i></span><span class="mine"><span class="rankTap"><b>'+rank.level+'</b>'+rank.title+'</span>'+bits(career.bits)+'</span>','ranks')+'</div>'+button(icon('cog'),'settings','cogBtn')+'</div>'+
+    '<div class="topRight"><div class="idCard">'+button('<canvas id="idFace"></canvas><span class="who"><b>'+(career.name||birthName(career.outfit))+'</b><i class="rankTrack"><i style="width:'+Math.min(100,100*(career.lifetime-rank.start)/(rank.next-rank.start))+'%"></i></i></span><span class="mine"><span class="rankTap"><b>'+rank.level+'</b>'+rank.title+'</span>'+bits(career.bits)+'</span>','ranks')+syncChip()+'</div>'+button(icon('cog'),'settings','cogBtn')+'</div>'+
     (matchMedia('(pointer:coarse)').matches?'<div class="wip">Mobile version is WIP. Expect bugs'+installButton()+'</div>':'')+'<div class="menuCorner">'+'<div class="version">Version '+version+'</div></div>'
 }
 // ---------- Choose a mode ----------
@@ -8111,6 +8219,7 @@ function drawAim(dt){
 // Replace the saved career outright. The higher run number stops another open tab
 // from saving the old progress back.
 function wipeCareer(data){
+  syncWiped(!Object.keys(data).length);
   const runs=Math.max(career.runs,Number(data.runs)||0)+1;
   career=readProfile({...data,runs});tracker.log={};shownRank=rankFor(career.lifetime).level;persist();
   savedBest=stat('max.wave');try{localStorage.setItem('corpsecontrol.best',savedBest)}catch{}
@@ -9992,7 +10101,7 @@ function coStrip(){
 }
 // ---------- Bits ----------
 // Paid as each wave is cleared, and never twice for the same one
-function coBits(n,fresh=true){if(fresh)syncCareer();career.bits+=n;career.lifetime+=n;mergeStats(career.stats,{bits:n});claimRanks(career);persist()}
+function coBits(n,fresh=true,key){if(fresh)syncCareer();notePaid(career,key,n);career.bits+=n;career.lifetime+=n;mergeStats(career.stats,{bits:n});claimRanks(career);persist()}
 function coEarn(run,board,seat,team){
   if(!run||!Array.isArray(board)||!board[seat]||!team)return;
   const me=board[seat],mean=board.reduce((a,s)=>a+s.kills,0)/board.length,due=payout({done:team.done,bosses:Math.floor(team.done/5),kills:.5*me.kills+.5*mean,best:me.combo}).total;
@@ -10004,7 +10113,7 @@ function coEarn(run,board,seat,team){
     const log=duoLog(me.log),before=was.log||{},own={waves:team.done-was.done,'max.combo':me.combo||0};
     for(const k in log)if(log[k]>(before[k]||0))own[k]=log[k]-(before[k]||0);
     mergeStats(career.stats,own);tracker.dirty=true;
-    career.co={id:run,paid:due,done:team.done,spent,log};mergeStats(career.stats,{[keys+'.waves']:team.done-was.done,...(first?{[keys+'.games']:1}:{}),['max.'+keys+'.wave']:team.done,...(team.again?{}:{['max.'+keys+'.clean']:team.done})});coBits(n,false)
+    career.co={id:run,paid:due,done:team.done,spent,log};mergeStats(career.stats,{[keys+'.waves']:team.done-was.done,...(first?{[keys+'.games']:1}:{}),['max.'+keys+'.wave']:team.done,...(team.again?{}:{['max.'+keys+'.clean']:team.done})});coBits(n,false,'duo:'+run)
   }
   if(team.done>=40)for(const [w,id] of endlessFeats)if(team.done>=w&&!stat('feat.'+id))tracker.feat(id);
   if(team.done>0){
@@ -10112,6 +10221,171 @@ async function appAction(op){
   if(op==='app')return setOverlay('app');
   if(op==='app-codes')return setOverlay('codes');
   if(op==='app-install'&&installAsk){const ask=installAsk;installAsk=null;ask.prompt();renderPanel()}
+}
+
+// ---------- syncui.js ----------
+// ---------- Sync, the part that talks to the server and to you ----------
+const syncKey='corpsecontrol.sync.v1',syncHere=()=>coHere||/(^|\.)andrewjames11\.co\.uk$/.test(location.hostname);
+// The same save always reads the same, whatever order it was written in
+const tidySave=v=>Array.isArray(v)?v.map(tidySave):v&&typeof v==='object'?Object.fromEntries(Object.keys(v).sort().filter(k=>v[k]!==undefined).map(k=>[k,tidySave(v[k])])):v;
+const canon=p=>JSON.stringify(tidySave(readProfile(JSON.parse(JSON.stringify(p)))));
+const sync={state:'',say:'',busy:false,link:'',choice:null,old:null,sure:'',shown:false,timer:0,last:0,waiting:false};
+const syncMeta=()=>{try{const m=JSON.parse(localStorage.getItem(syncKey));return m&&/^[A-Z]{20}$/.test(m.code)?m:null}catch{return null}};
+const keepMeta=m=>{try{m?localStorage.setItem(syncKey,JSON.stringify(m)):localStorage.removeItem(syncKey);return true}catch{try{localStorage.removeItem(syncKey)}catch{}return false}};
+const spaced=code=>code.match(/.{5}/g).join('-'),plainCode=text=>{const t=String(text),i=t.lastIndexOf('sync=');return (i>=0?t.slice(i+5):t).toUpperCase().replace(/[^A-Z]/g,'')};
+async function ask(method,path,code,body,quiet){
+  const text=body&&JSON.stringify(body),res=await fetch(coBase+path,{method,headers:{...(code?{authorization:'Bearer '+code}:{}),...(text?{'content-type':'application/json'}:{})},body:text,keepalive:!!quiet&&(text||'').length<60000,signal:quiet?undefined:AbortSignal.timeout(12000)});
+  let data={};try{data=await res.json()}catch{}return {status:res.status,...data}
+}
+// Only swap the save underneath you when nothing is going on
+const syncSafe=()=>['menu','sync'].includes(overlay)&&game.mode!=='fight'&&!coop&&!practice&&!ending;
+function takeSave(p){
+  const back=overlay,{W,H}=game;career=readProfile(JSON.parse(JSON.stringify(p)));tracker.log={};shownRank=rankFor(career.lifetime).level;levels=null;persist();
+  savedBest=stat('max.wave');try{localStorage.setItem('corpsecontrol.best',savedBest)}catch{}
+  reset();if(career.checkpoint){openRun();game.size(W,H)}openDay();resize();setOverlay('menu');if(back==='sync')setOverlay('sync')
+}
+const freshSave=p=>!p.lifetime&&!p.unlocks.length&&!p.checkpoint&&!(p.stats.waves>0);
+function setSync(state,say=''){sync.state=state;sync.say=say;if(overlay==='sync'||overlay==='menu')showSync()}
+function showSync(){const chip=$('syncChip');if(chip)chip.outerHTML=syncChip();if(overlay==='sync'&&!sync.link&&document.activeElement?.id!=='syncCode')renderPanel()}
+function lostLink(why){keepMeta(null);sync.choice=null;setSync('',why)}
+// Bring the two together. Safe to call at any time; does nothing if nothing has changed.
+async function syncNow(quiet){
+  if(!syncHere()||!syncMeta()||sync.choice)return;if(sync.busy){sync.waiting=true;return}sync.busy=true;clearTimeout(sync.timer);
+  try{
+    const turn=async()=>{
+      for(let tries=0;tries<4;tries++){
+        const m=syncMeta();if(!m)return;keepLog();syncCareer();const mine=canon(career);
+        if(!quiet&&overlay==='sync')setSync('busy');
+        // Nothing new here and we are only passing: a quick look at the server
+        const lost=m.base&&m.sent||[],r=await ask('GET','/sync?rev='+(m.base?m.rev:0)+(lost.length?'&sent='+lost.map(s=>s.id).join():''),m.code,null,quiet);
+        if(r.status===410||r.status===404)return lostLink(r.status===410?'The synced save was deleted, or given a new code, on another device. Everything is still on this one.':'That synced save no longer exists. Everything is still on this device.');
+        if(r.status!==200)throw 0;
+        // An earlier save got there but the answer never came back. Carry on from it, or its spending would count twice
+        const hit=(r.got||[]).map(g=>({...g,save:lost.find(s=>s.id===g.id)?.save})).filter(g=>g.save&&g.rev>m.rev).sort((a,b)=>b.rev-a.rev)[0];
+        if(hit){Object.assign(m,{rev:hit.rev,era:hit.era,base:hit.save,sent:lost.filter(s=>s.id!==hit.id)});if(!keepMeta(m))throw 0}
+        if(!r.same){
+          if(newerGame(r.v))return setSync('stale','Another device has a newer version of the game. Refresh this page, then it will sync.');
+          const theirs=canon(r.save),now=()=>{syncCareer();return canon(career)===mine};
+          if(theirs===mine)keepMeta({...m,rev:r.rev,era:r.era,base:JSON.parse(theirs)});
+          else if(!m.base||m.era!==r.era&&mine!==JSON.stringify(m.base)){
+            if(!syncSafe())return setSync('wait');sync.choice={save:readProfile(r.save),rev:r.rev,era:r.era};return setSync('choose')
+          }else{
+            // Somebody else has been playing. Take theirs, or join the two if we have as well
+            if(!syncSafe())return setSync('wait');if(!now())continue;
+            const joined=mine===JSON.stringify(m.base)?null:mergeSaves(m.base,career,r.save,(m.at||0)>=(r.at||0));
+            takeSave(joined?joined.save:r.save);keepMeta({...m,rev:r.rev,era:r.era,base:JSON.parse(theirs),done:Date.now()});
+            if(joined){const n=joined.note;if(n.banked)toast('Synced','Two runs were going','The shorter one paid '+fmt(n.banked)+' Bits');if(n.owe)toast('Synced','You owe '+fmt(n.owe)+' Bits','More was spent than you had')}
+            continue
+          }
+        }
+        const k=syncMeta();if(!k)return;keepLog();syncCareer();const send=canon(career);
+        if(send===JSON.stringify(k.base)){keepMeta({...k,done:Date.now()});sync.last=Date.now();return setSync('ok')}
+        const id=Array.from(crypto.getRandomValues(new Uint8Array(8)),n=>n.toString(16).padStart(2,'0')).join('');
+        if(!keepMeta({...k,sent:[...(k.sent||[]).slice(-3),{id,save:JSON.parse(send)}]}))throw 0;
+        const w=await ask('PUT','/sync',k.code,{save:JSON.parse(send),rev:k.rev,v:version,id},quiet);
+        if(w.status===200){keepMeta({...syncMeta(),rev:w.rev,era:w.era,base:JSON.parse(send),sent:[],done:Date.now()});sync.last=Date.now();return setSync('ok')}
+        if(w.status===409)continue;
+        if(w.status===422){keepMeta({...k,base:null});continue}
+        if(w.status===426)return setSync('stale','Another device has a newer version of the game. Refresh this page, then it will sync.');
+        throw 0
+      }
+      throw 0
+    };
+    // Two tabs of the same game take turns
+    if(navigator.locks)await navigator.locks.request('corpsecontrol.sync',turn);else await turn()
+  }catch{setSync('off')}finally{sync.busy=false;if(sync.waiting){sync.waiting=false;syncSoon()}}
+}
+const newerGame=v=>{const a=String(v||0).split('.').map(Number),b=version.split('.').map(Number);for(let i=0;i<3;i++)if((a[i]||0)!==(b[i]||0))return (a[i]||0)>(b[i]||0);return false};
+// Called whenever the save is written
+function syncSoon(){
+  const m=syncMeta();if(!m||!syncHere())return;
+  clearTimeout(sync.timer);sync.timer=setTimeout(()=>syncNow(),Math.max(4000,20000-(Date.now()-sync.last)))
+}
+// After a reset, or a save loaded from a code, this device no longer follows on from what was synced
+function syncWiped(reset){const m=syncMeta();if(m)reset?lostLink('This device was reset, so it stopped syncing. Your synced save is untouched.'):keepMeta({...m,base:null})}
+document.addEventListener('visibilitychange',()=>{if(!syncMeta())return;if(document.hidden)syncNow(true);else syncNow()});
+window.addEventListener('online',()=>syncNow());
+// ---------- On the player card ----------
+const syncSays=()=>syncMeta()?{busy:'Syncing...',ok:'Synced',off:'Offline. Will sync later',stale:'Refresh to sync',choose:'Pick a save',wait:'Waiting to sync'}[sync.state]||'Syncing...':'Sync my devices';
+const cloudIcon='<svg viewBox="0 0 32 24" aria-hidden="true"><path d="M8 21Q2 21 2 15Q2 10 7 9.500Q9 3 16 3Q23 3 24.500 9Q30 9.500 30 15Q30 21 24 21Z" fill="currentColor" stroke="#101926" stroke-width="2.4" stroke-linejoin="round"/></svg>';
+const syncChip=()=>syncHere()?'<button id="syncChip" class="syncChip '+(syncMeta()?sync.state||'busy':'none')+'" data-op="sync">'+cloudIcon+'<span>'+syncSays()+'</span></button>':'';
+// ---------- The page ----------
+const saveCard=(p,title,op,label,look)=>'<section><small>'+title+'</small><b>Rank '+rankFor(p.lifetime).level+'</b><ul><li>'+p.unlocks.length+(p.unlocks.length===1?' unlock':' unlocks')+'</li><li>'+fmt(p.bits)+' Bits</li><li>Best wave '+(p.stats['max.wave']||0)+'</li><li>'+(p.checkpoint?'A run at wave '+((p.checkpoint.done||0)+1):'No run going')+'</li></ul>'+button(label,op,look)+'</section>';
+function syncHTML(){
+  const m=syncMeta(),top=closeButton+'<h1 id="panelTitle">Sync my devices</h1>',say=sync.say?'<p class="syncSay" role="status">'+sync.say+'</p>':'';
+  if(sync.choice&&m)return top+'<p><b>These are two different saves.</b> Pick the one to use on every device. The other is kept under Older copies.</p><div class="syncPick">'+saveCard(career,'On this device','sync-keep','Use this device\'s save','green')+saveCard(sync.choice.save,'Online','sync-take','Use online save','green')+'</div><div class="row">'+button('Not now','sync-cancel')+'</div>';
+  if(sync.old)return top+'<p>Putting one back replaces your save on <b>every</b> device. The save you have now is kept here too.</p><div class="oldList">'+(sync.old.length?sync.old.map(o=>'<div><span><b>'+new Date(o.at).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})+'</b><small>Rank '+rankFor(o.lifetime).level+' · '+(o.run?'run at wave '+o.run:'no run going')+' · best wave '+o.wave+'<br>'+o.unlocks+(o.unlocks===1?' unlock':' unlocks')+' · '+fmt(o.bits)+' Bits</small></span>'+button(sync.sure==='o'+o.rev?'Press again':'Put this back','sync-old'+o.rev,sync.sure==='o'+o.rev?'red':'')+'</div>').join(''):'<p>No older copies yet.</p>')+'</div>'+say+'<div class="row">'+button('Back','sync-back')+'</div>';
+  if(!m){
+    const from=sync.link;
+    return top+'<p>Play on your phone and your computer with the same character. No email, no password.</p>'+say+'<div class="desk syncDesk"><section><h3>'+(from?'Link this device':'I have a code')+'</h3><p>'+(from?'Only do this with a code from your own device.':'Type or paste the code from your other device.')+'</p><input id="syncCode" maxlength="140" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCDE-FGHJK-LMNPQ-RSTUV" aria-label="Sync code" value="'+(from?spaced(from):'')+'">'+button(sync.busy?'Linking...':'Link this device','sync-link','green',sync.busy)+(from?button('Copy the code instead','sync-copy','blue')+'<small>Playing from your Home Screen? Copy the code, open the app and paste it there.</small>':'')+'</section>'+
+      (from?'':'<section><h3>First device</h3><p>Start here on the device with the save you want to keep.</p>'+button(sync.busy?'One moment...':'Start syncing','sync-start','gold',sync.busy)+'<small>Your game save is kept online, under a long random code. Nothing else about you is.</small></section>')+'</div>'
+  }
+  const when=m.done?new Date(m.done).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}):'';
+  return top+'<p class="syncNow '+sync.state+'">'+cloudIcon+'<b>'+syncSays()+'</b>'+(when?'<span>Last synced '+when+'</span>':'')+'</p>'+say+(career.owe?'<p class="syncOwe">You owe <b>'+fmt(career.owe)+' Bits</b>, because more was spent on two devices than you had. What you earn next pays it off.</p>':'')+
+    '<div class="syncCard'+(sync.shown?'':' shut')+'">'+(sync.shown?'<canvas id="syncQR"></canvas><div><p>Scan this with your other device, or type the code there.</p><b class="theCode">'+spaced(m.code)+'</b><p><small>Anybody with this code can use your save, so keep it to yourself.</small></p>'+button('Copy the code','sync-copy','blue')+button('Hide','sync-hide')+'</div>':'<div><p>To add another device, open this page there and enter your code.</p>'+button('Show my code','sync-show','gold')+'</div>')+'</div>'+
+    '<div class="row syncRow">'+button('Sync now','sync-now','green',sync.busy)+button('Older copies','sync-olds')+button(sync.sure==='new'?'Press again: others are cut off':'New code','sync-new',sync.sure==='new'?'red':'')+button('Stop on this device','sync-stop')+button(sync.sure==='del'?'Press again to delete':'Delete online save','sync-delete',sync.sure==='del'?'red':'padOption')+'</div>'
+}
+function paintSync(){const el=$('syncQR'),m=syncMeta();if(el&&m&&typeof el.getContext==='function')paintQR(el,location.origin+location.pathname+'#sync='+m.code)}
+async function syncAction(op){
+  audioInit();const what=op.slice(5),m=syncMeta(),sure=sync.sure;sync.sure='';
+  if(op==='sync'){sync.say='';sync.old=null;sync.shown=false;setOverlay('sync');if(m)syncNow();return}
+  if(sync.busy&&['start','link','keep','take','new','delete'].includes(what))return;
+  if(what==='cancel'){if(sync.choice&&!m?.base)lostLink('This device is not linked. Nothing was changed.');sync.choice=null}
+  if(what==='show')sync.shown=true;if(what==='hide')sync.shown=false;if(what==='back')sync.old=null;
+  if(what==='now')return syncNow();
+  if(what==='copy'){const code=m?.code||sync.link;try{await navigator.clipboard.writeText(spaced(code));sync.say='Copied.'}catch{sync.say='Press and hold the code to copy it.'}}
+  if(what==='stop'){keepMeta(null);sync.choice=null;sync.shown=false;sync.state='';sync.say='This device has stopped syncing. Your save is still here, and online.'}
+  if(what==='new'&&sure!=='new'){sync.sure='new';return renderPanel()}
+  if(what==='delete'&&sure!=='del'){sync.sure='del';return renderPanel()}
+  const o=/^old(\d+)$/.exec(what);if(o&&sure!=='o'+o[1]){sync.sure='o'+o[1];return renderPanel()}
+  if(!['start','link','keep','take','new','delete','olds'].includes(what)&&!o)return renderPanel();
+  const typed=$('syncCode')?.value;sync.busy=true;sync.say='';renderPanel();let after=false;
+  try{
+    keepLog();syncCareer();const mine=JSON.parse(canon(career));
+    if(what==='start'){
+      const r=await ask('POST','/sync',null,{save:mine,v:version});if(r.status===429)sync.say='Too many new codes from here. Try again in an hour.';else if(r.status!==200)throw 0;
+      else{if(!keepMeta({code:r.code,rev:r.rev,era:r.era,base:mine,done:Date.now()}))sync.say='This browser will not keep anything, so it cannot sync.';sync.state='ok';sync.say='Syncing is on. Press Show my code to add your other device.'}
+    }
+    if(what==='link'){
+      const code=plainCode(typed||sync.link);if(code.length!==20)sync.say='A code is 20 letters.';
+      else{
+        const r=await ask('GET','/sync',code);if(r.status===404||r.status===410)sync.say='There is no save with that code. Check it and try again.';else if(r.status!==200)throw 0;
+        else if(newerGame(r.v))sync.say='Refresh this page first. Your other device has a newer version of the game.';
+        else{
+          sync.link='';const theirs=readProfile(r.save),same=canon(theirs)===JSON.stringify(mine);
+          if(same||freshSave(career)){keepMeta({code,rev:r.rev,era:r.era,base:JSON.parse(canon(theirs)),done:Date.now()});sync.state='ok';if(!same)takeSave(theirs);sync.say='Linked. This device now has your synced save.'}
+          else{keepMeta({code,rev:r.rev,era:r.era,base:null});sync.choice={save:theirs,rev:r.rev,era:r.era};sync.state='choose'}
+        }
+      }
+    }
+    if((what==='keep'||what==='take')&&sync.choice&&m){
+      const c=sync.choice,theirs=JSON.parse(canon(c.save));
+      // This device's save goes up either way, so whichever is not picked can be found again
+      let r=await ask('PUT','/sync',m.code,{save:mine,rev:c.rev,v:version,swap:true});
+      if(r.status===409){sync.choice={save:readProfile(r.save),rev:r.rev,era:r.era};sync.say='Your other device has just played on. Have another look.'}
+      else if(r.status!==200)throw 0;
+      else{
+        if(what==='take'){r=await ask('PUT','/sync',m.code,{save:theirs,rev:r.rev,v:version,swap:true});if(r.status!==200)throw 0}
+        const now=what==='take'?theirs:mine;if(what==='take')takeSave(now);keepMeta({...m,rev:r.rev,era:r.era,base:now,done:Date.now()});sync.choice=null;sync.state='ok';sync.say='Done. Every device will use this one.'
+      }
+    }
+    if(what==='olds'&&m){const r=await ask('GET','/sync/old',m.code);if(r.status!==200)throw 0;sync.old=r.list}
+    if(o&&m){
+      const r=await ask('GET','/sync/old?at='+o[1],m.code);if(r.status!==200)throw 0;const p=JSON.parse(canon(r.save)),w=await ask('PUT','/sync',m.code,{save:p,rev:m.rev,v:version,swap:true});
+      if(w.status===409){sync.say='Another device has just synced. Try again.';after=true}else if(w.status!==200)throw 0;
+      else{takeSave(p);keepMeta({...m,rev:w.rev,era:w.era,base:p,done:Date.now()});sync.old=null;sync.state='ok';sync.say='That copy is back, on every device.'}
+    }
+    if(what==='new'&&m){const r=await ask('POST','/sync/code',m.code,{save:mine,v:version});if(r.status!==200)throw 0;keepMeta({...m,code:r.code});sync.shown=true;sync.say='Here is your new code. Your other devices need it to carry on syncing.'}
+    if(what==='delete'&&m){const r=await ask('DELETE','/sync',m.code);if(r.status!==200&&r.status!==410)throw 0;lostLink('The online save is deleted. Everything is still on this device.')}
+  }catch{sync.say='No connection to the sync service. Nothing was changed.'}
+  sync.busy=false;if(overlay==='sync')renderPanel();if(after)syncNow()
+}
+// A scanned code arrives after the #, which is never sent to any server. It is taken out of the address at once.
+function syncArrive(){
+  const code=/#sync=/.test(location.hash)?plainCode(location.hash):'';if(!code)return;
+  history.replaceState(null,'',location.pathname+location.search);if(code.length!==20||!syncHere())return;
+  if(syncMeta()?.code===code)return;sync.link=code;if(syncMeta())sync.say='This device is already linked to another save. Stop syncing here first if you want to change it.';
+  setOverlay('sync')
 }
 
 // ---------- main.js ----------
@@ -10512,6 +10786,7 @@ function renderPanelNow(){
   if(overlay==='codes')html=codesHTML();
   if(overlay==='bug')html=bugHTML();
   if(overlay==='app')html=appHTML();
+  if(overlay==='sync')html=syncHTML();
   if(overlay==='range')html=rangeHTML();
   panel.innerHTML=html;
   if(overlay==='locker')paintPreviews();
@@ -10526,7 +10801,7 @@ function renderPanelNow(){
   if(overlay==='shop'&&coop)coShopDress();
   if(overlay==='stall'){paintDeals();drawStall()}
   if(overlay==='clear')drawGoodbye();
-  paintDefences();paintForecast();for(const canvas of panel.querySelectorAll('canvas[data-gun]'))gunArt(canvas,g.arsenal[+canvas.dataset.gun]);
+  paintDefences();paintForecast();paintSync();for(const canvas of panel.querySelectorAll('canvas[data-gun]'))gunArt(canvas,g.arsenal[+canvas.dataset.gun]);
 }
 let peeking=false;
 function release(){fireHeld=spaceHeld=queued=mendHeld=false;rightPointer=null;liftStick()}
@@ -10540,7 +10815,7 @@ function tooSoon(){
 }
 // Panels that open on top of another screen and go back to it when closed.
 const subPanels=new Set(['shop','locker','restart','records','settings','help','daily','codes','bug','book','playmenu','range']);
-subPanels.add('app');
+subPanels.add('app').add('sync');
 function setOverlay(next,back=false){
   if(!back){if(!subPanels.has(next))trail=[];else if(next!==overlay)trail.push(overlay)}
   if(next==='menu')home=true;else if(!subPanels.has(next)&&!(next==='coop'&&!coop))home=false;
@@ -10622,6 +10897,7 @@ panel.addEventListener('click',e=>{
   if(op==='start')return start();
   if(op.startsWith('co-'))return coopAction(op);
   if(op.startsWith('app'))return appAction(op);
+  if(op==='sync'||op.startsWith('sync-'))return syncAction(op);
   if(coop&&coShop(op))return;
   if(op.startsWith('range-'))return rangeAction(op.slice(6));
   if(op==='close')return closePanel();
@@ -10886,6 +11162,7 @@ if(career.perkBack){toast('Perks are cheaper','Here is the difference','+'+fmt(c
 if(career.back){toast('Now free','More looks are free','+'+fmt(career.back)+' Bits');career.back=0;persist()}
 checkSets();
 requestAnimationFrame(frame);
+globalThis.syncReady=true;syncArrive();syncNow();
 
 
 // The game is running, so the loading message can go.
