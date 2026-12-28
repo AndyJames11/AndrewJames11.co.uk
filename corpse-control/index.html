@@ -2,7 +2,8 @@
 <html lang="en-GB">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; manifest-src 'self'; connect-src https://corpse-control-coop.andrewjamesh11.workers.dev wss://corpse-control-coop.andrewjamesh11.workers.dev; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; manifest-src 'self'; connect-src 'self' https://corpse-control-coop.andrewjamesh11.workers.dev wss://corpse-control-coop.andrewjamesh11.workers.dev; base-uri 'none'; form-action 'none'">
+<meta name="build" content="1798466000">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="darkreader-lock">
@@ -22,7 +23,7 @@
 <meta property="og:url" content="https://www.andrewjames11.co.uk/corpse-control/">
 <meta property="og:image" content="https://www.andrewjames11.co.uk/corpse-control/share.jpg">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="stylesheet" href="game.css?v=7f981cdd">
+<link rel="stylesheet" href="game.css?v=2e03199e">
 </head>
 <body>
 <svg id="icons" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -107,7 +108,7 @@
       <button id="help" class="square" title="How to play" aria-label="How to play">?</button>
     </div>
     <div id="rangeBar"><button data-range="leave">Leave</button><button data-range="setup" class="gold">Guns &amp; targets</button><button data-range="test-clock" class="blue">30 seconds</button><button data-range="test-horde" class="blue">30 at once</button></div>
-    <div id="hints"><div class="forKeys"><kbd>Arrows / WASD</kbd> Move <s></s> Shoot <kbd>R</kbd> Reload <span class="shopHint"><kbd>B</kbd> Shop</span></div><div class="forTouch">Left thumb<b>Slide to move</b></div><div class="forTouch">Right thumb<b>Aim and shoot</b></div></div>
+    <div id="hints"><div class="forKeys"><kbd>Arrows / WASD</kbd> Move <s></s> or <kbd>Space</kbd> Shoot <kbd>R</kbd> Reload <span class="shopHint"><kbd>B</kbd> Shop</span></div><div class="forTouch">Left thumb<b>Slide to move</b></div><div class="forTouch">Right thumb<b>Aim and shoot</b></div></div>
     <div id="mateRow"><b id="mateCash"></b><span id="mateGive"></span></div>
     <div id="kit" aria-label="Power-ups"></div>
     <button id="emoteBtn" aria-label="Emote" hidden></button>
@@ -118,6 +119,7 @@
     <div id="announcement"></div>
     <div id="joystick"><i></i></div>
   </div>
+  <button id="update" class="green" hidden>Update available<small>Refresh now. Progress is saved</small></button>
   <div id="lesson" role="status" hidden></div>
   <div id="progressNote" role="status" hidden></div>
   <div id="perf" hidden></div>
@@ -125,5 +127,5 @@
   <div id="ending" hidden></div>
   <div id="shade" hidden><section id="panel" role="dialog" aria-modal="true" aria-labelledby="panelTitle"></section></div>
 </main>
-<script data-cfasync="false" src="game.js?v=7f981cdd"></script>
+<script data-cfasync="false" src="game.js?v=2e03199e"></script>
 </body></html>

@@ -19,7 +19,7 @@ const guns=[
   ['Shotgun','Pump action',1500,15,6,1.45,1.9,1250,76,'#ffb35c'],
   ['AA-12','Auto shotgun',26000,26,20,4.6,2.4,1300,78,'#ff9d5c'],
   ['Crossbow','Goes through everyone',8500,290,1,3,1.1,1500,72,'#d9f2a0'],
-  ['Ray Gun','Secret weapon',30000,200,20,3.6,2.1,1150,60,'#7dffcf'],
+  ['Ray Gun','Secret weapon',30000,280,20,3.6,2.1,1150,60,'#7dffcf'],
   ['Arc Welder','Secret weapon',38000,165,24,4.2,2.3,2600,74,'#8fd3ff'],
   ['Quack Cannon','Secret weapon',75000,1150,8,2.4,1.9,1250,72,'#ffdf3a'],
   ['Sawn-Off','Civilian shotgun',650,14,2,3,1.75,1100,58,'#ffb35c'],
@@ -35,7 +35,7 @@ const guns=[
 Object.assign(guns[9],{pellets:8,cone:3.6});
 Object.assign(guns[10],{pellets:7,cone:4.6});
 Object.assign(guns[11],{pass:true});
-Object.assign(guns[12],{splash:95,splashDmg:.7,secret:'bears'});
+Object.assign(guns[12],{splash:145,splashDmg:.8,secret:'bears'});
 Object.assign(guns[13],{jumps:4,reachOut:215,secret:'lastone'});
 Object.assign(guns[14],{splash:235,splashDmg:1,secret:'maxed'});
 Object.assign(guns[15],{pellets:9,cone:8});
@@ -4252,7 +4252,7 @@ function step(name){lesson.step=name;lesson.at=performance.now()}
 // quack, what it means, and whether everything waits for it
 function speak(quacks,words,{wait=false,go='',small=false,aim=false}={}){
   lesson.line={quacks,words,go,small,aim,wait};lesson.paused=wait;lesson.lineAt=performance.now();
-  if(wait){fireHeld=queued=false;rightPointer=null}
+  if(wait){fireHeld=spaceHeld=queued=false;rightPointer=null}
   const n=quacks.split(' ').length;for(let i=0;i<n;i++)quack(i*.17,quacks===quacks.toUpperCase()?1.25:.95+i*.08);drawLesson()
 }
 function sayOnce(key,quacks,words){if(lesson.said.has(key))return;lesson.said.add(key);speak(quacks,words,{small:true})}
@@ -4779,7 +4779,7 @@ function otherSide(e,W,H,t){
   rect(-W*.3,H*.7,W*1.6,H*.7,'#74603c');rect(-W*.3,H*.7,W*1.6,9*S,'#96804f');
   // Their wall, and what is left of the evening
   for(let r=0;r<4;r++)for(let i=0;i<2+(r+1)%2;i++)local(W*.83+(i*74-74+(r%2)*37)*S,y+(12-r*36)*S,S*1.3,0,()=>{rect(-33,-17,66,34,'#d9ae72',INK,4,13);line2(-20,-6)});
-  const turn=t>4.7,wave=t>5&&t<8.2,other=e.mate||plainLook(starters[e.look.survivor==='lottie'?0:1][1]);
+  const turn=t>4.7,wave=t>5&&t<8.2,other=e.mate||otherOne(e.look.survivor);
   endPerson(other,W*.62,y+22*S,2.75*S,1,t,undefined,60);
   endPerson(e.look,W*.3,y+44*S,3.1*S,1,t,wave?[-2.2+Math.sin(t*10)*.32,41]:undefined,turn?-40:80);
   const up=clamp((t-7)/.5,0,1);oval(W*.47,y+62*S,62*S,12*S,'#1d1f2a80');local(W*.47,y+60*S,3.5*S,0,()=>{c.scale(t>6.6?1:-1,1);palArt.duck(t,0);if(up>0)local(0,-70*(1-up)*(1-up),1,(1-up)*-.8,()=>hardHat())});
@@ -5584,6 +5584,8 @@ const starters=[
   ['The Student',{skin:'espresso',style:'curls',hair:'black',beard:'shave',eyes:'specs',top:'hood',legs:'sweats',shoes:'boots'}],
   ['The Regular',{survivor:'lottie',skin:'honey',style:'bob',hair:'ginger',dyes:{top:['green',''],legs:['black',''],shoes:['green','']}}]
 ];
+// How the other one looks when the game has to choose
+const otherOne=me=>plainLook(me==='lottie'?{}:{survivor:'lottie',style:'ponytail',legs:'shorts',dyes:{top:['orange','']}});
 const worn=['survivor','skin','style','hair','hat','face','eyes','beard','top','chest','arms','legs','knees','shoes','back','body','walk','pal'];
 const sameLook=(a,b)=>['survivor','skin','style','hair','hat','eyes','beard','top','legs','body'].every(k=>a[k]===b[k])&&['top','legs'].every(k=>JSON.stringify(a.dyes?.[k])===JSON.stringify(b.dyes?.[k]));
 // Anything that comes from another player is checked piece by piece. What they have bought is their own business.
@@ -7414,7 +7416,7 @@ function recordsHTML(){
 
 // ---------- menu.js ----------
 // The main menu, the settings screen and the living title picture behind them.
-const version='0.25.0';
+const version='0.25.1';
 let askReset=false;
 // The sign over the door. Drawn, not typed: two words the same width, a bite, some slime and a guest.
 const wordmark=(()=>{
@@ -7606,7 +7608,7 @@ function helpHTML(){
   return closeButton+'<h1 id="panelTitle">How to play</h1><div class="lessons">'+lessons.map(([k,n,text])=>'<section><canvas data-help="'+k+'"></canvas><h3>'+n+'</h3><p>'+(touch?text.replace('hold F','hold the repair button'):text)+'</p></section>').join('')+'</div>'+
     '<div class="knows"><b>Good to know</b><span>Leg shots slow zombies down.</span><span>Shoot Bloaters near a crowd.</span><span>Stand still and fire in bursts to steady your aim.</span><span>Power-ups stay with you between runs.</span></div>'+
     (touch?'<div class="knows"><span><b>Left thumb moves.</b> Touch anywhere on the left half and slide.</span><span><b>Right thumb shoots.</b> Tap, hold or drag over your targets.</span></div>':
-    '<div class="keys">'+key('WASD','Move')+key('Mouse','Aim &amp; fire')+key('R','Reload')+key('B','Shop')+key('1–9 / Wheel','Switch gun')+key('F','Repair')+key('E','Use power-up')+key('Q','Next power-up')+key('T','Emote')+key('X','Pet your companion')+key('Esc','Pause')+'</div>')+
+    '<div class="keys">'+key('WASD','Move')+key('Mouse','Aim &amp; fire')+key('Space','Also fires')+key('R','Reload')+key('B','Shop')+key('1–9 / Wheel','Switch gun')+key('F','Repair')+key('E','Use power-up')+key('Q','Next power-up')+key('T','Emote')+key('X','Pet your companion')+key('Esc','Pause')+'</div>')+
     '<div class="row">'+(game.mode==='fight'?'':button(duck+'<span>Play the tutorial<small>Geoffrey will show you</small></span>','lesson','blue tutor'))+button('Got it','close','green')+'</div>'
 }
 // A zombie to stand in a picture
@@ -7638,7 +7640,7 @@ function paintHelp(){
 // Two people who are definitely covering each other
 function paintDuo(){
   const el=$('duoArt');if(!el)return;const prev=c,w=520,h=160;c=setup(el,w,h,2);c.beginPath();c.roundRect(0,0,w,h,16);c.clip();meadow(w,h,420,300,230);
-  const me=game.outfit,mate={...plainLook(starters[me.survivor==='lottie'?0:1]?.[1]||{}),pal:'none'};if(mate.survivor===me.survivor)mate.survivor=me.survivor==='lottie'?'james':'lottie';usualHair(mate);
+  const me=game.outfit,mate={...otherOne(me.survivor),pal:'none'};
   posed(0,470,148,.92,1,1);posed(2,408,126,.78,2,0);
   for(const [o,x,a] of [[mate,214,Math.PI],[me,296,0]]){
     oval(x,148,40,8,'#0d2d3080');const v=Object.create(game,{outfit:{value:o},scale:{value:.99},time:{value:1},reload:{value:0},kick:{value:0},player:{value:{x,y:147,step:0,walk:0}},angle:{value:()=>a},gun:{value:game.configure(o===me?0:9,[])},barrel:{value:()=>({angle:a,side:0,mx:0,my:0})}});player(v)
@@ -9461,7 +9463,7 @@ const $=id=>document.getElementById(id), field=$('field'), stage=$('stage'), pan
 let screenCtx,background=document.createElement('canvas'),foreground=document.createElement('canvas');
 let touch=wantsTouch(), rotated=false, overlay='', tab='guns',overButton=false;
 let mendHeld=false;
-let viewDpr=1,rightPointer=null,leftPointer=null,fireHeld=false,queued=false,move={x:0,y:0},keys=new Set();
+let viewDpr=1,rightPointer=null,leftPointer=null,fireHeld=false,spaceHeld=false,queued=false,move={x:0,y:0},keys=new Set();
 let savedBest=0,muted=false;
 try{savedBest=Number(localStorage.getItem('corpsecontrol.best'))||0;muted=localStorage.getItem('corpsecontrol.mute')==='yes'}catch{}
 let ac,noise,master;
@@ -9566,10 +9568,10 @@ function eventFX(kind,d){
     case 'splash':burst(d.x,d.y,10,d.cleaver?['#fff','#c8d6e2','#8b4d2f']:['#c9ff4a','#8fd42a','#f3ffb0'],150);if(d.shot){hitmark=.15;markColor=d.cleaver?'#dfe8f4':'#d8ff6a';pop(d.x,d.y-20,d.cleaver?'DEFLECTED!':'NOT TODAY!',markColor,22,.6)}if(d.cleaver)fx(2300,700,.12,.22,'square');else fx(1300,220,.17,.2,'noise');break;
     case 'blast':{
       lastBlast={x:d.x,y:d.y};
-      const [edge,bits,jolt]=d.id===12?['#7dffcf',['#7dffcf','#e4fff6','#3fc79a'],1.4]:d.id===14?['#ffe14d',['#ffe14d','#fff6b0','#ff8c28'],3]:d.id===11?['#ff8a4a',['#ff8a4a','#ffe07a','#dfe8f4'],2.4]:d.by==='item'?['#ffb14a',['#ff9b3d','#ffe07a','#fff3c4','#5b5148'],6]:['#ffb14a',['#ff9b3d','#ffe07a','#c79bd0','#8a5f9c'],5];
+      const [edge,bits,jolt]=d.id===12?['#7dffcf',['#7dffcf','#e4fff6','#3fc79a','#b6ff5a'],2.1]:d.id===14?['#ffe14d',['#ffe14d','#fff6b0','#ff8c28'],3]:d.id===11?['#ff8a4a',['#ff8a4a','#ffe07a','#dfe8f4'],2.4]:d.by==='item'?['#ffb14a',['#ff9b3d','#ffe07a','#fff3c4','#5b5148'],6]:['#ffb14a',['#ff9b3d','#ffe07a','#c79bd0','#8a5f9c'],5];
       ring(d.x,d.y,d.r,edge,.42,jolt>2?16:9);burst(d.x,d.y,jolt>2?26:9,bits,jolt>2?330:210);if(d.by==='item')glowUp(d.x,d.y,d.r);
       shake=Math.max(shake,jolt);if(!once('blast'+d.by+d.id,60))break;
-      if(d.id===12){fx(700,180,.12,.18,'triangle');break}
+      if(d.id===12){ring(d.x,d.y,d.r*.55,'#eafff4',.22,20);fx(820,120,.2,.26,'triangle');fx(1900,300,.07,.2,'sawtooth');fx(150,48,.2,.3,'sine');break}
       fx(900,40,jolt>4?.5:.34,.5,'noise');fx(130,34,jolt>4?.3:.2,.45,'triangle');break
     }
     case 'zap':lightning(d.points);fx(6000,1500,.13,.13,'noise');fx(1300,300,.03,.12,'sawtooth');break;
@@ -9868,7 +9870,7 @@ function renderPanelNow(){
   if(overlay==='clear')drawGoodbye();
   paintDefences();for(const canvas of panel.querySelectorAll('canvas[data-gun]'))gunArt(canvas,g.arsenal[+canvas.dataset.gun]);
 }
-function release(){fireHeld=queued=mendHeld=false;rightPointer=null;liftStick()}
+function release(){fireHeld=spaceHeld=queued=mendHeld=false;rightPointer=null;liftStick()}
 // A panel that opens by itself can land under a finger that is still shooting. Ignore clicks for
 // a moment, and for a little longer while a burst of them is still coming.
 let calmUntil=0,calmLimit=0,armedAt=0;
@@ -9888,8 +9890,24 @@ function setOverlay(next,back=false){
   calmUntil=0;frozen=false;overlay=next;release();$('shade').hidden=!next;$('hud').inert=!!next;field.inert=!!next;
   $('shade').className=next;stage.classList.toggle('home',home);
   if(next)renderPanel();else{field.focus({preventScroll:true});overButton=false}
-  hud()
+  hud();showUpdate()
 }
+// Asks the website now and then whether there is a newer version than the one that is running.
+// The button only turns up between fights, and never in the middle of a duo run.
+let newer=false,askedAt=0;
+const buildOf=html=>[+(html.match(/<meta name="build" content="(\d+)"/)?.[1]||0),html.match(/game\.js\?v=(\w+)/)?.[1]];
+const myBuild=buildOf(document.documentElement.outerHTML);
+const showUpdate=()=>{$('update').hidden=!newer||!!coop||!['menu','playmenu','clear','over','summary','coop'].includes(overlay)};
+async function askForUpdate(){
+  if(newer||!myBuild[0]||document.hidden||performance.now()-askedAt<6e4&&askedAt)return;askedAt=performance.now()||1;
+  try{const [when,which]=buildOf(await(await fetch(location.pathname+'?now='+Date.now(),{cache:'no-store'})).text());if(when>myBuild[0]&&which&&which!==myBuild[1]){newer=true;showUpdate()}}catch{}
+}
+if(myBuild[0]){setTimeout(askForUpdate,5000);setInterval(askForUpdate,3e5);document.addEventListener('visibilitychange',askForUpdate)}
+$('update').addEventListener('click',async()=>{
+  const el=$('update');el.disabled=true;el.firstChild.textContent='Updating...';if(!coop)saveRun();
+  // Browsers keep the old page for a while, so ask for that exact page again before going back to it
+  try{await fetch(location.href,{cache:'reload'})}catch{}location.reload()
+});
 function start(){
   if(ending)return;
   if(game.mode!=='ready'&&game.mode!=='clear')return;
@@ -10113,7 +10131,8 @@ window.addEventListener('keydown',e=>{
   else if(k==='Space'&&(overlay==='clear'||(!overlay&&game.mode==='ready')))start();
   else if(overlay==='reward'&&/^Digit[1-3]$/.test(k)&&game.offer&&!tooSoon())takePrize(game.offer[+k[5]-1]);
   else if(!overlay&&game.mode==='fight'){
-    if(k==='KeyR')game.load();
+    if(k==='Space')spaceHeld=queued=true; // Easier than clicking on a trackpad
+    else if(k==='KeyR')game.load();
     if(k==='KeyE'&&kitPick)useKit(kitPick,!touch);
     if(k==='KeyQ')pickKit(1);
     // 1 to 9 are the guns you own, cheapest first.
@@ -10141,7 +10160,7 @@ stage.addEventListener('wheel',e=>{
   pop(game.player.x,game.player.y-128*game.scale,game.gun.name,'#fff7da',25,.6);words[words.length-1].gun=true;hud()
 },{passive:false});
 window.addEventListener('keyup',e=>{
-  keys.delete(e.code);
+  keys.delete(e.code);if(e.code==='Space')spaceHeld=false;
   // Macs never report letting go of a letter while Cmd is down.
   if(e.key==='Meta')keys.clear();
   if(e.code==='Space'&&e.target.tagName==='BUTTON'&&!e.target.matches(':focus-visible'))e.preventDefault()
@@ -10162,8 +10181,8 @@ function frame(t){
     const y=move.y+held('KeyS','ArrowDown')-held('KeyW','ArrowUp');
     bank+=dt;
     lessonTick(dt);if(lessonPaused())bank=0;
-    if(coop){const input={x,y,fire:fireHeld||queued,mend:mendHeld||keys.has('KeyF')};while(bank>=TICK){coop.tick(TICK,input);queued=false;bank-=TICK}}
-    while(bank>=TICK&&!overlay&&!lessonPaused()){game.tick(TICK,{x,y,fire:(fireHeld||queued)&&performance.now()>=armedAt,mend:mendHeld||keys.has('KeyF')});queued=false;bank-=TICK}
+    if(coop){const input={x,y,fire:fireHeld||spaceHeld||queued,mend:mendHeld||keys.has('KeyF')};while(bank>=TICK){coop.tick(TICK,input);queued=false;bank-=TICK}}
+    while(bank>=TICK&&!overlay&&!lessonPaused()){game.tick(TICK,{x,y,fire:(fireHeld||spaceHeld||queued)&&performance.now()>=armedAt,mend:mendHeld||keys.has('KeyF')});queued=false;bank-=TICK}
     if(game.mode==='fight'&&!coop&&!practice)tracker.log.time=(tracker.log.time||0)+dt;
     hud();
   }else if(coop){bank+=dt;while(bank>=TICK){coop.tick(TICK,{x:0,y:0});bank-=TICK}frozen=false;hud()}
