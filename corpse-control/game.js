@@ -14,7 +14,7 @@ const guns=[
   ['AK-47','Assault rifle',5200,42,30,8.4,1.7,1740,78,'#f68942'],
   ['M4A1','Carbine',11000,48,40,10,1.55,1950,82,'#6cd2cd'],
   ['M700','Sniper rifle',19000,350,8,1.7,1.8,3400,94,'#b5db79'],
-  ['M249','Light machine gun',36000,80,120,12,2.4,1870,88,'#ffcd65'],
+  ['M249','Light machine gun',36000,88,120,12,2.4,1870,88,'#ffcd65'],
   ['Minigun','Rotary cannon',65000,80,300,20,3.55,2050,92,'#ff6b44'],
   ['Shotgun','Pump action',1500,15,6,1.45,1.9,1250,76,'#ffb35c'],
   ['AA-12','Auto shotgun',26000,26,20,4.6,2.4,1300,78,'#ff9d5c'],
@@ -34,6 +34,7 @@ const guns=[
 // What makes the newer guns different. Cone is in degrees either side; blasts and jumps are in world units.
 Object.assign(guns[9],{pellets:8,cone:3.6});
 Object.assign(guns[10],{pellets:7,cone:4.6});
+Object.assign(guns[7],{pierce:1,carry:.55});
 Object.assign(guns[11],{pass:true});
 Object.assign(guns[12],{splash:145,splashDmg:.8,secret:'bears'});
 Object.assign(guns[13],{jumps:4,reachOut:215,secret:'lastone'});
@@ -172,16 +173,16 @@ const sentryPrice=[2800,7000,16000,34000],sentryFrom=9,sentryStats=[[36,3.7,3,1.
 const debut={3:1,4:6,6:15,7:7,9:8,11:16,12:9,14:5,16:10,17:17};
 // Ordinary zombies never get tougher, there are just more of them. Heavy ones and bosses gain health every wave.
 const ordinary=new Set([0,1,6,7,10,15,16,17]);
-const healthOf=(type,w)=>Math.round(kinds[type].hp*(ordinary.has(type)?1:hpScale(w)));
+const healthOf=(type,w)=>Math.round(kinds[type].hp*(ordinary.has(type)?lightStep(w):hpScale(w)));
 // A little help at the start of a run, for clearing waves 1 to 4.
 const earlyCash=[0,100,75,50,25];
 // Guaranteed money for clearing a wave, and a bounty for a boss. No multiplier touches either.
 const clearPay=w=>earlyCash[w]||(w>5?w*10:0);
 // One rule, easy to remember: $1,500 times the number of the boss.
 const bountyFor=w=>isBoss(w)?300*w:0;
-const hpScale=w=>1+.055*(w-1)+.0055*(w-1)**2;
+const hpScale=w=>{const v=Math.min(w,30);return 1+.055*(v-1)+.0055*(v-1)**2+(w>30?heavyPast(w):0)};
 const speedScale=w=>1+Math.min(1.45,.034*(w-1));
-const biteScale=w=>1+.045*(w-1);
+const biteScale=w=>1+.045*(w-1)+.06*Math.max(0,w-30);
 // Cash for a kill grows by 5% for every headshot kill in the combo, with no limit.
 const comboBonus=n=>1+n*.05;
 // From wave 10 every kill pays a little more than the wave before, up to a limit.
@@ -193,7 +194,7 @@ const isBoss=w=>w%5===0, isRush=w=>w>=8&&w%5===3;
 const bossesFor=w=>{
   if(!isBoss(w))return [];
   const n=w/5-1;
-  return w>=40?[CHEF+n%4,CHEF+(n+1)%4]:[CHEF+n%4];
+  return w>=70?[CHEF+n%4,CHEF+(n+1)%4]:[CHEF+n%4];
 };
 // A boss wave is the boss. From wave 25 a few zombies come along.
 const escort=w=>w<25?0:Math.min(10,2*(w/5-4));
@@ -352,7 +353,7 @@ class Run {
     this.emit=emit;this.mode='ready';this.wave=1;this.time=0;this.tier=0;this.buff=noBuff;this.wall=Array(LANES).fill(tiers[0]);
     this.dent=Array(LANES).fill(0);this.combo=0;this.best=0;this.kills=0;this.cash=0;this.earnings=0;this.shots=0;this.headshots=0;
     this.score=0;this.spent=0;this.continues=0;this.bosses=0;this.headkills=0;this.topKill=0;this.topGun=0;this.fired=0;this.revived=0;this.legacy=0;this.touched=0;this.missed=0;this.fixed=0;this.fitted=0;this.globs=[];
-    this.fate=Math.floor(Math.random()*2147483647);this.planned=null;this.boons={};this.stall=null;this.event='';this.report=null;this.active={};this.gift=this.held=0;this.offer=null;this.rules={};this.daily='';this.bears=0;this.charged=[];this.chargeStep=0;this.chargeReady=0;this.seen=0;this.spared=0;this.sight=[];this.mending=-1;this.mendTime=0;this.grace=0;this.rerolls=0;this.nana=0;this.landed=0;this.mends=0;this.boomkills=0;this.duckkills=0;this.trek=0;this.clock=0;this.still=0;this.tally=Array(guns.length).fill(0);this.heat=0;this.peelCount=0;this.away={};this.interest=0;this.coins=[];this.clearField();
+    this.fate=Math.floor(Math.random()*2147483647);this.planned=null;this.boons={};this.contract='';this.stall=null;this.event='';this.report=null;this.active={};this.gift=this.held=0;this.offer=null;this.rules={};this.daily='';this.bears=0;this.charged=[];this.chargeStep=0;this.chargeReady=0;this.seen=0;this.spared=0;this.sight=[];this.mending=-1;this.mendTime=0;this.grace=0;this.rerolls=0;this.nana=0;this.landed=0;this.mends=0;this.boomkills=0;this.duckkills=0;this.trek=0;this.clock=0;this.still=0;this.tally=Array(guns.length).fill(0);this.heat=0;this.peelCount=0;this.away={};this.interest=0;this.coins=[];this.clearField();
     this.spins=[];this.spunUntil=-1;this.heading=0;this.finAt=1;this.won=false;
     this.bullets=[];this.enemies=[];this.pending=[];this.queueTime=0;
     this.sentry=0;this.sentryMode=0;this.perkCash=0;this.done=0;this.total=waveCount(1);this.waveMoney=0;this.waveKills=0;
@@ -369,13 +370,16 @@ class Run {
   get plan(){return this.planned||=makePlan(this.fate,w=>this.bossWave(w))}
   luck(salt){return dice(this.fate+salt*7919|0)}
   // What the next wave will be, if it is anything special.
-  get ahead(){return this.plan.events.get(this.done+1)||''}
-  count(w){return waveCount(this.bossWave(w)?Math.ceil(w/5)*5:w)}
+  get ahead(){return this.eventAt(this.done+1)}
+  // After 30 the rota decides when the lights go out
+  eventAt(w){const e=this.plan.events.get(w)||'';return w<=30?e:e==='dark'||e==='overtime'?'':e}
+  count(w){return w>30&&!this.range?Run.prototype.dealt.call(this,w)[0].length:waveCount(this.bossWave(w)?Math.ceil(w/5)*5:w)}
   // The last wave of the story. A daily run has its own rules, and the firing range has none.
   finale(w){return w===30&&!this.daily&&!this.rules.bosses&&!this.range}
   bossWave(w){return isBoss(w)||!!this.rules.bosses&&w%this.rules.bosses===0}
   // The numbers for a boss wave out of turn come from the next real one.
   dealt(w){
+    if(w>30&&!this.range){const roll=this.luck(w+9000);return [directed(this.bossWave(w)?Math.ceil(w/5)*5:w,roll,shiftKey(this,w)),roll]}
     const rnd=this.daily?dice([...this.daily].reduce((a,c)=>Math.imul(a,31)+c.charCodeAt(0)|0,7)+w*7919):Math.random;
     return [rollWave(this.bossWave(w)?Math.ceil(w/5)*5:w,rnd),rnd]
   }
@@ -431,13 +435,14 @@ class Run {
   }
   foot(l){return this.top+(l+.84)*this.row}
   makeZombie(lane,type,x){
-    const k=kinds[type],w=this.wave,cycle=k.boss?1+1.3*Math.max(0,Math.floor((w/5-1)/4)):1,rules=this.rules;
-    const hp=Math.round(k.hp*(ordinary.has(type)?1:hpScale(w))*cycle*(rules.hp||1));
+    const k=kinds[type],w=this.wave,cycle=k.boss?w>30?bossPast(w)*(1+1.3*Math.max(0,Math.floor((Math.min(w,60)/5-1)/4))):1+1.3*Math.max(0,Math.floor((w/5-1)/4)):1,rules=this.rules;
+    const hp=Math.round(k.hp*(ordinary.has(type)?lightStep(w):hpScale(w))*cycle*(rules.hp||1));
     const z={lane,type,k,x,hp,hpMax:hp,speed:k.speed*(.94+Math.random()*.12)*(k.boss?1+(speedScale(w)-1)*.4:speedScale(w))*(rules.speed||1),
       helmet:type===2||type===4||type===BUILDER,lift:0,build:0,dig:null,phase:Math.random()*6.28,look:Math.floor(Math.random()*4),attack:0,flash:0,stun:0,steady:0,
       passed:false,biting:false,swing:0,crawl:type===CRAWLER,limp:0,legDamage:0,legsOnly:true,shield:0,special:1.6+Math.random(),
       windup:0,charge:0,fade:0,rise:0,parked:false,rally:false,frozen:0,burning:0,cleaver:2.2};
     if(type===THUG)z.special=.3+Math.random()*.9;
+    if(w>30&&!k.boss&&!this.range)z.plates=scrapFor(w,shiftKey(this,w));
     if(type===RIOT)z.shield=z.shieldMax=Math.round(hp*.9);
     if(type===IRON)z.armour=z.armourMax=Math.round(hp*.45);
     return z;
@@ -447,7 +452,7 @@ class Run {
     const failed=this.mode==='over';
     if(!failed&&this.mode!=='clear'&&!(this.mode==='ready'&&(this.done>0||this.continues>0)))return null;
     const {done,wall,tier,cash,kills,earnings,shots,headshots,best,combo,gun,ammo,score,spent,continues,bosses,headkills,topKill,topGun,fired,revived,legacy,touched,missed,fixed,fitted,gift,held,bears,chargeStep,chargeReady,seen,spared,rerolls,nana,landed,mends,boomkills,duckkills,still,daily,sentry,sentryMode,perkCash}=this;
-    return {v:2,failed,done,wall:[...wall],tier,cash,kills,earnings,shots,headshots,best,combo,score,spent,continues,bosses,headkills,topKill,topGun,fired,revived,legacy,touched,missed,fixed,fitted,gift,held,bears,chargeStep,chargeReady,seen,spared,rerolls,nana,landed,mends,boomkills,duckkills,still,daily,sentry,sentryMode,perkCash,fin:this.finAt,trek:Math.round(this.trek),clock:Math.round(this.clock),fate:this.fate,boons:{...this.boons},stall:this.stall?[...this.stall]:null,tally:[...this.tally],charged:[...this.charged],
+    return {v:2,failed,done,wall:[...wall],tier,cash,kills,earnings,shots,headshots,best,combo,score,spent,continues,bosses,headkills,topKill,topGun,fired,revived,legacy,touched,missed,fixed,fitted,gift,held,bears,chargeStep,chargeReady,seen,spared,rerolls,nana,landed,mends,boomkills,duckkills,still,daily,sentry,sentryMode,perkCash,fin:this.finAt,trek:Math.round(this.trek),clock:Math.round(this.clock),contract:this.contract,fate:this.fate,boons:{...this.boons},stall:this.stall?[...this.stall]:null,tally:[...this.tally],charged:[...this.charged],
       offer:this.offer?[...this.offer]:null,active:Object.fromEntries(Object.entries(this.active).map(([k,v])=>[k,Math.max(.1,Math.round(v*10)/10)])),
       gun:gun.id,mods:this.arsenal.map(g=>[...g.mods]),owned:guns.filter(g=>ammo[g.id]!==undefined).map(g=>g.id)};
   }
@@ -488,6 +493,7 @@ class Run {
     if(Array.isArray(data.tally))this.tally=this.tally.map((n,i)=>valid(data.tally[i])?data.tally[i]:0);
     this.offer=Array.isArray(data.offer)&&data.offer.length===3&&data.offer.every(k=>Object.hasOwn(prizes,k))?[...data.offer]:null;
     if(valid(data.fate)&&!this.daily){this.fate=data.fate;this.planned=null}
+    this.contract=Object.hasOwn(contracts,data.contract)?data.contract:'';
     this.boons={};if(data.boons&&typeof data.boons==='object')for(const [k,v] of Object.entries(data.boons))if(Object.hasOwn(boonMax,k)&&valid(v)&&v)this.boons[k]=Math.min(v,boonMax[k]);
     this.stall=!this.offer&&!data.failed&&Array.isArray(data.stall)&&data.stall.length===3&&data.stall.every((k,i)=>Object.hasOwn(deals,k)&&deals[k].kind===['fair','gamble','joke'][i])?[...data.stall]:null;
     for(const [k,v] of Object.entries(data.active||{}))if(Object.hasOwn(effectNames,k)&&v>0&&v<=600)this.active[k]=v;
@@ -517,7 +523,7 @@ class Run {
   }
   // ---------- Events ----------
   stage(){
-    const S=this.scale,roll=this.luck(this.wave+500);this.event=this.plan.events.get(this.wave)||'';
+    const S=this.scale,roll=this.luck(this.wave+500);this.event=shifts[shiftKey(this,this.wave)]?.dark?'dark':this.eventAt(this.wave);
     if(this.event==='overtime'&&!this.bossWave(this.wave)){
       const plain=this.pending.filter(p=>p.type!==TANK&&p.type!==SCREAMER),n=Math.round(this.pending.length*.25);
       for(let i=0;i<n;i++)this.pending.splice(2+Math.floor(roll()*(this.pending.length-1)),0,{lane:Math.floor(roll()*LANES),type:plain[Math.floor(roll()*plain.length)].type,delay:.5+roll()*.5})
@@ -534,6 +540,10 @@ class Run {
     if(this.boons.temp&&this.workFor<30){
       this.workFor+=dt;let low=-1;this.wall.forEach((h,i)=>{if(h&&h<this.wallMax&&(low<0||h<this.wall[low]))low=i});this.workAt=low;
       if(low>=0&&(this.workTick+=dt)>=.5){this.workTick-=.5;this.wall[low]=Math.min(this.wallMax,this.wall[low]+Math.ceil(this.wallMax*.01))}
+    }
+    if(this.contract==='maint'&&(this.patchTick=(this.patchTick||0)+dt)>=1){
+      this.patchTick=0;let low=-1;this.wall.forEach((h,i)=>{if(h&&h<this.wallMax&&(low<0||h<this.wall[low]))low=i});
+      if(low>=0)this.wall[low]=Math.min(this.wallMax,this.wall[low]+Math.ceil(this.wallMax*.012))
     }
     for(const d of this.ducks){
       if(d.home||(d.wait-=dt)>0)continue;
@@ -622,7 +632,7 @@ class Run {
   get sentryAt(){const S=this.scale;return {x:this.line-66*S,y:this.foot(0)+4*S}}
   runSentry(dt){
     if(!this.sentry)return;
-    this.sentryCool-=dt;const [dmg,rate,burst,rest]=sentryStats[this.sentry-1],S=this.scale,at=this.sentryAt;
+    this.sentryCool-=dt;const [dmg,rate,burst,off]=sentryStats[this.sentry-1],rest=off/(this.contract==='cool'?2:1),S=this.scale,at=this.sentryAt;
     // Fires until it is hot, then has to cool off
     if(this.sentryHeat<0){this.sentryHeat=Math.min(0,this.sentryHeat+dt/rest);return}
     const near=this.sentryMode===2?[]:this.enemies.filter(z=>z.hp>0&&!(z.fade>0)&&!(z.rise>0)&&z.dig?.s!=='mound'&&z.x<this.W-10);
@@ -915,6 +925,15 @@ class Run {
   // Would the middle of the blast have hit this one in the head?
   centred(shell,z){return this.meet(z,shell,shell.dx*3000,shell.dy*3000)[1]==='head'}
   strike(b,z,zone){
+    // Scrap: a plate stops one body shot, and a blast of pellets can knock off two at most
+    if(z.plates>0&&zone!=='head'&&!(zone==='shield'&&z.shield>0)){
+      const sh=b.shell,n=sh?(sh.plates||=new Map).get(z)||0:0,first=!sh||!sh.hit;
+      if(!sh&&!b.past||first)this.landed++;
+      if(n<2){z.plates--;sh?.plates.set(z,n+1);z.flash=.095;this.emit('clang',{x:b.x,y:b.y,z,left:z.plates})}
+      if(sh)sh.hit=true;this.emit('impact',{x:b.x,y:b.y,head:false,zone:'body',dmg:0,kill:false,z,id:b.id,a:Math.round(Math.atan2(b.dy,b.dx)*100)/100,through:b.through,past:b.past,first,firstHead:false,scrap:true});
+      if(b.splash&&!b.burst){b.burst=true;this.boom(b.x,b.y,{r:b.splash*this.scale,dmg:b.dmg*b.splashDmg,id:b.id,by:'splash',skip:z})}
+      if(b.pass){b.pass.add(z);b.past++}else b.result={head:false,scrap:true};return
+    }
     const shell=b.shell,head=zone==='head',helmet=head&&z.helmet,plate=z.armour>0,shield=zone==='shield';
     if(helmet)z.helmet=false;
     let dmg=b.dmg*(z.k.boss?1+this.buff.boss+perkAt(this.permanent,'game'):tricky.has(z.type)?1+perkAt(this.permanent,'tricky','game'):1);
@@ -927,7 +946,7 @@ class Run {
       if(b.ap)z.hp-=dmg*.5;
       z.shield=Math.max(0,z.shield-dmg);if(!z.shield)this.emit('broken',{x:z.x,y:b.y,z,what:'shield'});
     }else if(plate&&z.armour){
-      z.armour=Math.max(0,z.armour-dmg);if(!z.armour)this.emit('broken',{x:z.x,y:b.y,z,what:'armour'});
+      z.armour=Math.max(0,z.armour-dmg);this.rock(z,dmg);if(!z.armour)this.emit('broken',{x:z.x,y:b.y,z,what:'armour'});
     }else z.hp-=dmg;
     if(z.floor&&z.hp<z.floor)z.hp=z.floor; // She goes under before she can be finished off
     z.mine=(z.mine||0)+dmg;z.flash=.095;
@@ -945,7 +964,7 @@ class Run {
     const first=!shell||!shell.hit,firstHead=head&&(!shell||!shell.head),safe=b.past>0||!!shell&&shell.kills>0;
     if(shell){shell.hit=true;if(head)shell.head=true;if(kill)shell.kills++}
     const data={x:b.x,y:b.y,head:head||kill&&credit,helmet,plate,shield,zone,dmg,kill,z,id:b.id,a:Math.round(Math.atan2(b.dy,b.dx)*100)/100,through,past:b.past,first,firstHead};
-    if(kill&&b.pierce&&(b.pierce===true||b.through<b.pierce)){b.through++;b.past++}
+    if(kill&&b.pierce&&(b.pierce===true||b.through<b.pierce)){b.through++;b.past++;if(b.id===7)b.dmg*=guns[7].carry}
     else if(b.pass){b.pass.add(z);b.past++;if(kill)b.through++}
     else b.result=data;
     this.emit('impact',data);
@@ -986,9 +1005,14 @@ class Run {
   // Damage that is not a bullet: blasts, fire, lightning, the turret, the car.
   hurt(o,dmg,how){
     if(o.hp<=0)return false;
+    if(o.plates>0&&how.by!=='item'&&!(o.shield>0)){
+      // The Sentry pings away at it, so it only knocks one off now and then
+      if(how.by==='sentry'&&(o.pings=(o.pings||0)+1)%4)return false;
+      o.plates--;o.flash=.12;this.emit('clang',{x:o.x,y:this.foot(o.lane)-44*this.scale,z:o,left:o.plates});return false
+    }
     o.legsOnly=false;o.flash=.12;
     if(o.shield>0){o.shield=Math.max(0,o.shield-dmg);if(!o.shield)this.emit('broken',{x:o.x,y:this.foot(o.lane)-40,z:o,what:'shield'})}
-    else if(o.armour>0){o.armour=Math.max(0,o.armour-dmg);if(!o.armour)this.emit('broken',{x:o.x,y:this.foot(o.lane)-60,z:o,what:'armour'})}
+    else if(o.armour>0){o.armour=Math.max(0,o.armour-dmg);this.rock(o,dmg*.35);if(!o.armour)this.emit('broken',{x:o.x,y:this.foot(o.lane)-60,z:o,what:'armour'})}
     else o.hp-=dmg;
     if(o.floor&&o.hp<o.floor)o.hp=o.floor;
     if(o.hp>0)return false;
@@ -1217,6 +1241,7 @@ class Run {
     if(this.guard)dmg=Math.min(dmg,Math.max(0,this.wall[i]-this.wallMax*.6));
     this.scuffed=true;const stood=this.wall[i]>0;
     this.wall[i]=Math.max(0,this.wall[i]-Math.floor(dmg));
+    if(stood&&!this.wall[i]&&this.contract==='reinf'){this.contract='used';this.wall[i]=Math.round(this.wallMax*.4);this.dent[i]=.19;this.emit('claim',{i,by:'contract'});return}
     if(stood&&!this.wall[i]&&this.boons.cover){delete this.boons.cover;this.wall[i]=Math.round(this.wallMax/2);this.dent[i]=.19;this.emit('claim',{i});return}
     if(stood&&!this.wall[i]&&this.standing?.[i])this.condemned=true;
     if(!this.razed&&this.wall.every(h=>!h))this.razed=true;
@@ -1301,6 +1326,8 @@ class Run {
       if(z.push>0){this.slide(z,dt);continue}
       if(z.slip>0){z.slip=Math.max(0,z.slip-dt);continue}
       if(z.rise>0){z.rise=Math.max(0,z.rise-dt);continue}
+      if(z.reel>0){z.reel=Math.max(0,z.reel-dt);z.phase+=dt*3;continue}
+      if(z.wobble)z.wobble=Math.max(0,z.wobble-z.armourMax*.12*dt);
       z.rally=callers.some(c=>c!==z&&Math.abs(c.x-z.x)<330*this.scale);
       if(this.special(z,dt))continue;
       let attackAt=this.line+29+43*s;
@@ -1336,6 +1363,7 @@ class Run {
   }
   cleared(){
       this.bullets=[];this.globs=[];this.score+=100*this.wave;
+      this.contract='';
       if(this.bossWave(this.wave))this.offer=rollOffer(this,this.daily?this.dealt(this.wave)[1]:Math.random);
       this.done=this.wave;this.settleEvent();this.bonus=clearPay(this.wave);this.bounty=this.bossWave(this.wave)?bountyFor(this.wave):0;if(this.bonus+this.bounty)this.grant(this.bonus+this.bounty);
       // Piggy Bank: a little on top of whatever you did not spend
@@ -1476,6 +1504,95 @@ class Run {
   }
 }
 if(typeof module==='object')module.exports={sentryPrice,sentryStats,sights,bananas,perkAt,perkLevel,perkSteps,chargedNames,chargeEvery,prizes,kitList,kitCost,rollOffer,bossBits,dice,gunOrder,regularGuns,secretGuns,isBoss,killPay,Run,guns,optionsFor,buildGun,kinds,tiers,tierPrice,waveCount,rollWave,TICK,noBuff,comboBonus,continueCost,hpScale};
+
+// ---------- endless.js ----------
+// ---------- Endless: everything after wave 30 ----------
+// Straight lines, not curves: you can feel each wave getting heavier, and nothing runs away from you overnight.
+const endlessFrom=30,past=(w,a,b)=>Math.max(0,Math.min(w,b)-a);
+const heavyPast=w=>.22*past(w,30,50)+.35*past(w,50,75)+.5*past(w,75,100)+2*past(w,100,1e9);
+const lightStep=w=>1+.02*Math.max(0,w-30);
+// Bosses come with company now, so they are lighter than they would be alone. The first few go easy on you.
+const bossPast=w=>.34+.0075*past(w,35,50);
+// What sort of day it is. Feature is who turns up in numbers, line is what Geoffrey has to say about it.
+const shifts={
+  back:{name:'Back to Work',line:'Fewer zombies. Enjoy the administrative error.',who:0,share:.8},
+  late:{name:'Late for Work',line:'Everybody overslept. Now they are running.',who:1,share:1,feature:[[1,3],[4,1]]},
+  stampede:{name:'Stampede',line:'Running is permitted. Unfortunately.',who:1,share:.95,only:[[1,46],[6,24],[15,24],[4,8]]},
+  build:{name:'Building Regulations',line:'Builders inbound. Planning permission pending.',who:16,feature:[[16,3],[2,3]]},
+  hat:{name:'Hard Hat Area',line:'Helmets compulsory. Aim accordingly.',who:2,armoured:true,feature:[[2,4],[4,3]]},
+  watch:{name:'Neighbourhood Watch',line:'Shields up. Community spirit is thriving.',who:9,armoured:true,feature:[[9,1]]},
+  noise:{name:'Noise Complaint',line:'Screamers nearby. Complaints have been ignored.',who:10,feature:[[10,2],[1,3]]},
+  junk:{name:'Junkyard Shift',line:'Scrap armour. Some assembly required.',who:0,scrap:true,armoured:true},
+  under:{name:'Underground Works',line:'Burrowers expected. Mind the floor.',who:17,feature:[[17,2],[6,3]]},
+  heavy:{name:'Heavy Goods',line:'Bruisers and Tanks. Delivery imminent.',who:3,armoured:true,feature:[[3,4],[5,2]]},
+  bill:{name:'Unpaid Electricity Bill',line:'Lights out. Accounts have been notified.',who:15,dark:true,feature:[[15,1],[6,1]]},
+  boss:{name:'Boss wave',line:'Senior management will be attending.',who:11,share:.45}
+};
+const shiftPlan={31:'back',32:'late',34:'build',37:'hat',39:'watch',42:'noise',44:'junk',47:'under',49:'heavy',52:'bill',54:'hat',57:'watch',59:'junk'};
+const shiftDeck=['build','hat','watch','noise','junk','under','heavy','bill'];
+// From 61 the rota is shuffled for each run. Never two armoured days in a row.
+function shiftAt(fate,n){
+  let last=true,deck=[];
+  for(let k=0;k<=Math.floor(n/8);k++){
+    const roll=dice(fate+k*101+77|0),mix=l=>{for(let i=l.length-1;i;i--){const j=Math.floor(roll()*(i+1));[l[i],l[j]]=[l[j],l[i]]}return l};
+    // Half of them are armoured, so they simply take turns
+    const hard=mix(shiftDeck.filter(s=>shifts[s].armoured)),soft=mix(shiftDeck.filter(s=>!shifts[s].armoured)),first=last?soft:roll()<.5?soft:hard,other=first===soft?hard:soft;
+    deck=first.flatMap((s,i)=>[s,other[i]]);last=other===hard
+  }
+  return deck[n%8]
+}
+function shiftKey(g,w){
+  if(w<=endlessFrom)return '';if(g.bossWave(w))return 'boss';if(shiftPlan[w])return shiftPlan[w];
+  const at=w%5;return at===1?'back':at===3?'stampede':shiftAt(g.fate,2*Math.floor((w-61)/5)+(at===2?0:1))
+}
+const shiftBase=[[0,20],[1,20],[2,20],[3,16],[4,16],[7,8],[8,8],[9,12],[5,6],[10,4],[15,12],[17,6]];
+// How much of a wave each one uses up
+const shiftCost=[1,1.1,1.7,4,2.6,7.5,.8,1.4,2.3,2.4,2,0,0,0,0,1.3,2,1.5];
+function directed(w,rnd,key){
+  const x=w-endlessFrom,s=shifts[key],boss=key==='boss',out=[],have={},cap={[TANK]:3+Math.floor(x/8),[SCREAMER]:(key==='noise'?4:2)+Math.floor(x/12),[MOLE]:key==='under'?9:5,[BUILDER]:key==='build'?7:4};
+  let left=85*(1+.03*Math.min(x,20)+.02*Math.max(0,x-20))*(s.share||1),deck=[];
+  const pick=pool=>{const ok=pool.filter(([t])=>!(have[t]>=cap[t])&&!(boss&&t===TANK));let q=rnd()*ok.reduce((a,p)=>a+p[1],0);for(const [t,n] of ok)if((q-=n)<=0)return t;return ok[0]?.[0]??0};
+  while(left>0&&out.length<80){
+    if(!deck.length)deck=[0,1,2,3,4,5,6];
+    const lane=deck.splice(Math.floor(rnd()*deck.length),1)[0],type=pick(s.only||(s.feature&&rnd()<.4?s.feature:shiftBase));
+    have[type]=(have[type]||0)+1;left-=shiftCost[type];
+    out.push({lane,type,delay:(out.length?Math.max(.36,.85-.012*x):.1)*(.6+rnd()*.8)})
+  }
+  // A moment to reload, half way through
+  if(out.length>12)out[Math.floor(out.length*.52)].delay+=2.6;
+  if(!boss&&rnd()<.06){const plain=out.filter(p=>p.type===0);if(plain.length)plain[Math.floor(rnd()*plain.length)].gold=true}
+  bossesFor(w).forEach((type,i)=>out.splice(i*8,0,{lane:[3,1][i],type,delay:i?2.5:.1}));
+  return out
+}
+// ---------- Scrap Armour ----------
+// Each plate stops one body shot. A headshot goes straight past it.
+const scrapRows=[[33,0,0],[35,.1,1],[40,.2,1],[45,.3,2],[50,.4,2],[55,.45,3],[60,.5,3],[70,.55,4],[1e9,.6,5]];
+function scrapFor(w,key){
+  const [,odds,most]=scrapRows.find(r=>w<r[0]),junk=!!shifts[key]?.scrap;
+  return most&&Math.random()<(junk?Math.min(.85,odds*2+.2):odds)?1+Math.floor(Math.random()**1.5*(most+(junk?1:0))):0
+}
+// ---------- Emergency Supplies: something to do with all that money ----------
+const contracts={
+  maint:{name:'Maintenance Contract',cost:4000,text:'Somebody patches your weakest section all through the next wave.'},
+  cool:{name:'Industrial Cooling',cost:6000,text:'The Sentry cools down twice as fast next wave.'},
+  reinf:{name:'Emergency Reinforcement',cost:8000,text:'The first section to break next wave is rebuilt at 40%.'}
+};
+Object.assign(Run.prototype,{
+  sign(key){
+    const o=contracts[key],cost=o&&this.price(o.cost);
+    if(!o||this.contract||!['clear','ready'].includes(this.mode)||this.done<endlessFrom||cost>this.cash||key==='cool'&&!this.sentry)return false;
+    this.contract=key;this.pay(cost,'contract',key);return true
+  },
+  // The Ironskull can be knocked off balance: one big hit, or several quick ones. Blasts count for a third.
+  rock(z,dmg){
+    if(this.wave<=endlessFrom||z.type!==IRON||!(z.armour>0)||z.reel>0||this.time<(z.reelAt||0))return;
+    z.wobble=(z.wobble||0)+dmg;if(z.wobble<z.armourMax*.3)return;
+    z.wobble=0;z.reel=1.3;z.reelAt=this.time+6;z.armour=Math.max(1,z.armour-z.armourMax*.25);this.emit('stagger',{x:z.x,y:this.foot(z.lane)-150*this.scale})
+  }
+});
+// The waves this has been beaten at, and what they are called
+const endlessFeats=[[40,'overtime40'],[50,'half'],[60,'contract'],[80,'hours'],[100,'clocked']];
+if(typeof module==='object')module.exports={shiftKey,shifts,directed,contracts};
 
 // ---------- finale.js ----------
 // Wave 30, Operation: Plug It. Three jobs under fire and one big button. This file is only the rules, and Run calls into it.
@@ -2344,6 +2461,7 @@ function zombie(g,z){
   if(z.rise>0){c.restore();for(let i=-2;i<3;i++)pebble(z.x+i*13*g.scale,g.foot(z.lane)+4,.7*g.scale,true)}
   if(z.fade>0)c.restore();
   if(z.frozen>0||z.burning>0)afflicted(g,z);
+  if(z.plates>0)scrapArt(g,z);if(z.reel>0)dizzy(g,z);
   const {hx,hy,s}=g.pose(z);
   if(z.flash>0&&settings.calm==='off'){local(hx,hy,s,0,()=>{dot(0,0,28,'#fffbe956')})}
   if(!z.gone&&!z.k.boss&&(z.hp<z.hpMax||z.type===5)){
@@ -2767,10 +2885,10 @@ function chargedGun(gun,draw){
     const E=gun.length-20;
     if((t*.9)%1<.34){const x0=8+rnd()*Math.max(4,E-30);let x=x0,y=-8,d='M'+x+' '+y;for(let i=0;i<3;i++){x+=5+rnd()*5;y+=5;d+='L'+x.toFixed(0)+' '+y.toFixed(0)}const p=new Path2D(d);for(const [col,wide] of [['#5b3bff',4],['#7dffcf',1.8],['#f2fffb',.8]]){c.lineWidth=wide;c.strokeStyle=col;c.stroke(p)}}
     c.globalAlpha=1
-  }else{c.globalAlpha=.16+.1*Math.sin(t*4);rect(-52,-46,w,h,rainbowTone(t*.35));c.globalAlpha=1}
+  }else{c.globalAlpha=.06+.04*Math.sin(t*4);rect(-52,-46,w,h,rainbowTone(t*.35));c.globalAlpha=1}
   // A coat of gloss, and a bright band that sweeps along it
   const gloss=c.createLinearGradient(0,-24,0,16);gloss.addColorStop(0,'#ffffff00');gloss.addColorStop(.36,'#ffffff3c');gloss.addColorStop(.46,'#ffffff14');gloss.addColorStop(.5,'#ffffff00');gloss.addColorStop(1,'#00000030');rect(-52,-46,w,h,gloss);
-  const at=-80+((t*.55)%1)*250,band=c.createLinearGradient(at,-20,at+24,-10);band.addColorStop(0,'#ffffff00');band.addColorStop(.5,'#ffffffa6');band.addColorStop(1,'#ffffff00');rect(-52,-46,w,h,band);
+  const at=-80+((t*.55)%1)*250,band=c.createLinearGradient(at,-20,at+17,-13);band.addColorStop(0,'#ffffff00');band.addColorStop(.5,'#ffffff70');band.addColorStop(1,'#ffffff00');rect(-52,-46,w,h,band);
   if(bare)chargedMark(gun);
   c=out;c.drawImage(tile,-ox,-oy,w,h);
   for(let i=0;i<3;i++){const s=Math.sin(t*2.6+i*2.1);if(s>.1)flat2(-14+((i*37+Math.floor(t*1.2+i*.3)*23)%(gun.length+(gun.id<3||gun.id===15||gun.id===18?-8:8))),-9+i*8,6*s,bare?'#c8fff0':'#ffffff')}
@@ -3875,7 +3993,7 @@ function defenceHTML(g){
     return '<button class="wallTile'+(full?' whole':'')+'" data-op="fix'+i+'" aria-label="Section '+(i+1)+', '+h+' of '+max+(full?', intact':', repair for '+CASH(price))+'"'+(full||price>g.cash?' disabled':'')+'><canvas data-wall="'+i+'"></canvas><i><b style="width:'+100*h/max+'%;background:'+wallHue(h/max)+'"></b></i><span>'+(full?h:CASH(price))+'</span></button>'}).join('');
   return '<div class="defence split"><section class="wallSide"><h2>'+wallNames[g.tier][1]+' <em>Lv. '+(g.tier+1)+'</em></h2><p>'+(g.damage?'Pick a damaged section to fix it. The left one is the top of the field.':'All seven sections are intact.')+'</p><div class="wallRow">'+tiles+'</div>'+
     '<div class="fixRow">'+(short?button(some.length?'Repair what I can · '+CASH(some.cost):'Not enough cash','some','act green',!some.length):button(g.damage?'Repair all · '+CASH(g.fixAll):'✓ Full health','all','act green',!g.damage))+(g.damage&&next&&cost<=g.cash?'<small>Upgrading repairs everything for free.</small>':'')+'</div>'+
-    '<div class="nextWall">'+(next?'<canvas data-tier="'+g.tier+'"></canvas><span class="arrow">➜</span><canvas data-tier="'+(g.tier+1)+'"></canvas><div><h3>'+wallNames[g.tier+1][0]+'</h3><p>'+wallNames[g.tier+1][1]+' · <b>'+max+' → '+next+'</b> HP a section</p>'+button('Upgrade · '+CASH(cost)+lacks(cost,g.cash),'upgrade','gold act',cost>g.cash)+'</div>':'<canvas data-tier="'+g.tier+'"></canvas><div><h3>'+wallNames[g.tier][0]+'</h3><p>Structural integrity guaranteed until structural failure.</p></div>')+'</div></section>'+
+    (!next&&g.done>=endlessFrom?'<div class="nextWall none">':'<div class="nextWall">')+(next?'<canvas data-tier="'+g.tier+'"></canvas><span class="arrow">➜</span><canvas data-tier="'+(g.tier+1)+'"></canvas><div><h3>'+wallNames[g.tier+1][0]+'</h3><p>'+wallNames[g.tier+1][1]+' · <b>'+max+' → '+next+'</b> HP a section</p>'+button('Upgrade · '+CASH(cost)+lacks(cost,g.cash),'upgrade','gold act',cost>g.cash)+'</div>':'<canvas data-tier="'+g.tier+'"></canvas><div><h3>'+wallNames[g.tier][0]+'</h3><p>Structural integrity guaranteed until structural failure.</p></div>')+'</div>'+contractsHTML(g)+'</section>'+
     '<section class="sentrySide"><canvas id="sentryPic"></canvas>'+sentryHTML(g)+'</section></div>'
 }
 function paintDefences(){
@@ -4403,6 +4521,7 @@ function panicDuck(){
 }
 // ---------- What they sound like ----------
 function eventNews(kind,d){
+  endlessNews(kind,d);
   const S=game.scale,p=game.player;
   switch(kind){
     case 'refused':toast('Structural inspection','Condemned','It failed before it began');break;
@@ -4420,7 +4539,7 @@ function eventNews(kind,d){
       if(d.what==='duck'){up('...','#fff7da');strays.push({x:d.x,y:game.foot(d.lane),t:0});fx(640,400,.09,.13,'sawtooth',.5)}
       break
     }
-    case 'claim':pop(game.line-10*S,game.foot(d.i)-66*S,'CLAIM APPROVED','#ffe27a',28,1.6);ring(game.line,game.foot(d.i)-24*S,90*S,'#ffd257',.7,12);fx(520,1040,.1,.3,'triangle');fx(1040,1560,.06,.3,'sine',.12);break;
+    case 'claim':if(d.by)pop(game.line-10*S,game.foot(d.i)-66*S,'REINFORCED','#ffe27a',28,1.6);else pop(game.line-10*S,game.foot(d.i)-66*S,'CLAIM APPROVED','#ffe27a',28,1.6);ring(game.line,game.foot(d.i)-24*S,90*S,'#ffd257',.7,12);fx(520,1040,.1,.3,'triangle');fx(1040,1560,.06,.3,'sine',.12);break;
   }
 }
 const aheadLine=()=>{const e=eventList[game.ahead];return e?'<p class="ahead"><b>Next: '+e.name+'.</b> '+e.tip+'</p>':''};
@@ -5213,7 +5332,8 @@ function flashShot({x,y,a,g}){
   if(id>10&&id<15||id>17||g.charged)return;
   particles.push({x:x-Math.cos(a)*g.length*.56,y:y-Math.sin(a)*g.length*.56,a:0,t:.3,kind:'case',vx:-Math.sign(Math.cos(a))*120,vy:-120});
 }
-function hitEffect(g,{x,y,head,helmet:hat,plate,shield,zone,dmg,kill,z,first,id,a}){
+function hitEffect(g,{x,y,head,helmet:hat,plate,shield,zone,dmg,kill,z,first,id,a,scrap}){
+  if(scrap){hitmark=.15;markColor='#d9e6f2';if(first||!guns[id]?.pellets)pop(x,y-26*g.scale,'BLOCKED','#d9e6f2',20,.4);return}
   const d={a,zone,dmg,head,id};if(!kill)rock(g,z,d,dmg/z.hpMax);
   // Pellets land together, so show them as one number.
   const pellet=guns[id]?.pellets;
@@ -5291,10 +5411,10 @@ function lastOne(g){
   local(x,y,g.scale,0,()=>{path('M-13 -12H13L0 8Z','#ffd257',INK,3.4);label('LAST ONE',0,-26,17,'#ffd257',INK,5)})
 }
 function bossBar(g){
-  // Up in the sky and behind everyone, so it can never cover a head. Two bosses share the row.
+  // Right under the wave counter, and in front, so a crowd in the top lane can't hide it. Two bosses share the row.
   const list=g.enemies.filter(z=>z.k.boss&&z.hp>0),n=list.length;
   list.forEach((z,i)=>{
-    const w=Math.min(n>1?270:480,g.W*(n>1?.25:.36)),x=g.W/2+(i-(n-1)/2)*(w+26)-w/2,y=g.top-34,plated=z.armour>0;
+    const w=Math.min(n>1?270:480,g.W*(n>1?.25:.36)),x=g.W/2+(i-(n-1)/2)*(w+26)-w/2,y=g.top-42,plated=z.armour>0;
     rect(x-5,y-5,w+10,26,INK,null,0,9);rect(x,y,w,16,'#4a1f2c',null,0,5);
     const left=plated?z.armour/z.armourMax:z.hp/z.hpMax;rect(x,y,Math.max(0,w*left),16,plated?'#a9c3dc':'#ff5545',null,0,5);rect(x+3,y+2,Math.max(0,w*left-6),4,plated?'#dcebf8':'#ffa08c',null,0,2);
     label(z.k.name.toUpperCase()+(z.armourMax?plated?' · ARMOUR':' · HEALTH':''),x+w/2,y+8,n>1?19:23,'#fff7da',INK,6)
@@ -5322,7 +5442,7 @@ function drawScene(g,dt){
       rect(0,y-g.row*.86,12,g.row,'#ff433dc3');glow(0,y-g.row*.42,130,'#fa482d99');
     }
   }
-  if(!g.fin)bossBar(g);litter(g);
+  litter(g);
   wallDust(g);sentryArt(g);for(const t of g.turrets)turretArt(g,t);
   if(g.mode==='fight'||g.mode==='ready')aimGuide(g);
   juiceTick(g,dt);drawFallen(g,dt);
@@ -5333,6 +5453,7 @@ function drawScene(g,dt){
     else if(z.x<W+90&&!z.under)zombie(g,z)
   }
   for(const v of g.cars)carArt(g,v);
+  if(!g.fin)bossBar(g);
   if(g.mode==='ready'){
     local(p.x,p.y-(['top','duck','cat','crown','pillow','dave','chef','hard'].includes(g.outfit?.hat)||g.outfit?.hat==='none'&&['mohawk','knot','bunches'].includes(g.outfit.style)?174:154)*S+Math.sin(g.time*3)*3,S,0,()=>{
       label('YOU',0,-5,23,'#a3ffff',INK,4.5);
@@ -5414,11 +5535,13 @@ try{
 }catch{}
 function saveSettings(){try{localStorage.setItem('corpsecontrol.settings.v1',JSON.stringify(settings))}catch{}}
 function wantsTouch(){
-  if(settings.touch!=='auto')return settings.touch==='on';
+  if(phoneOnly())return true;if(settings.touch!=='auto')return settings.touch==='on';
   return matchMedia('(pointer:coarse)').matches||navigator.maxTouchPoints>0
 }
 // How loud each channel is right now, from 0 to 1, with its own mute and the master taken in
 const loud=key=>settings[key+'Mute']==='on'||key==='volume'&&settings.sfxMute==='on'?0:settings[key]/100*settings.master/100;
+// Only a laptop with a touch screen has anything to choose
+const phoneOnly=()=>matchMedia('(pointer:coarse)').matches&&!matchMedia('(any-pointer:fine)').matches;
 const canTouch=()=>matchMedia('(any-pointer:coarse)').matches||navigator.maxTouchPoints>0;
 let fpsFrames=0,fpsSince=0;
 function showFps(){
@@ -5605,9 +5728,15 @@ const feats=[
   ['plugged','Plugged It','Win Operation: Plug It, on your own or with a friend',25],
   ['partners','Plumbing Partners','Win Operation: Plug It in duo',30],
   ['oneshift','First Time, No Leaks','Win Operation: Plug It without using a continue all run',60],
-  ['driver','No Claims Bonus','Win Operation: Plug It without a single brick hitting Geoffrey\'s truck',45]
+  ['driver','No Claims Bonus','Win Operation: Plug It without a single brick hitting Geoffrey\'s truck',45],
+  // After wave 30, alone or together
+  ['overtime40','Overtime','Clear wave 40. Your shift ended ten waves ago',25],
+  ['half','Half a Century','Clear wave 50. Geoffrey has authorised a biscuit',40],
+  ['contract','Permanent Contract','Clear wave 60. Your resignation has been declined',50],
+  ['hours','Beyond Reasonable Hours','Clear wave 80. Nobody remembers hiring you',65],
+  ['clocked','Still Clocked In','Clear wave 100. Payroll requires an explanation',75]
 ].map(([id,name,text,cred,clue=''])=>({id,name,text,cred:+cred,clue}));
-const featPages=[[0,12,'Classics'],[12,24,'Regulars'],[24,36,'Elite'],[36,41,'Locations'],[41,53,'Secrets'],[53,61,'Menu'],[61,67,'Silly'],[67,76,'Fieldwork'],[76,83,'Disguises'],[90,94,'Finale']];
+const featPages=[[0,12,'Classics'],[12,24,'Regulars'],[24,36,'Elite'],[36,41,'Locations'],[41,53,'Secrets'],[53,61,'Menu'],[61,67,'Silly'],[67,76,'Fieldwork'],[76,83,'Disguises'],[90,94,'Finale'],[94,99,'Endless']];
 const dressedFor={
   beach:o=>o.eyes==='goggles'&&o.arms==='float'&&o.legs==='shorts'&&o.top==='bare',
   disco:o=>o.eyes==='star'&&o.legs==='disco'&&o.shoes==='skates',
@@ -5821,7 +5950,7 @@ class Tracker {
     if(g.spent>=50000)this.feat('snack');
     if(g.outfit?.body==='duck'&&geoffrey(g.outfit)){this.add('flock');if((this.total?.('flock')||this.log.flock)>=25)this.feat('trench')}
     if(g.outfit?.place==='glitch'){this.add('offmap');if((this.total?.('offmap')||this.log.offmap)>=20)this.feat('proto')}
-    if(n>=30)this.feat('dawn');
+    if(n>=30)this.feat('dawn');for(const [w,id] of endlessFeats)if(n>=w)this.feat(id);
     if(n>=15&&dressedFor.beach(g.outfit||{}))this.feat('beach');
     if(n>=12&&!g.continues&&dressedFor.ball(g.outfit||{}))this.feat('ball');
     if(w.inside>=15)this.feat('party');
@@ -7453,14 +7582,16 @@ const kitSVG={
   pack:'<path fill="#ff86b0" d="M6 20H46V47H6Z"/><path fill="#ffb8d2" d="M3 13H49V23H3Z"/><path fill="#ffcc41" d="M22 13H30V47H22Z"/><path fill="#ffcc41" d="M26 13Q12 13 14 5Q18 -1 26 13Q34 -1 38 5Q40 13 26 13Z"/>'
 };
 const kitIcon=(k,cls='')=>'<svg class="'+cls+'" aria-hidden="true" viewBox="-3 -3 58 58" stroke="#0b1424" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" fill="none">'+kitSVG[k]+'</svg>';
+let bagOpen=false;
 function renderKit(){
   if(kitNext&&!(game.useCool>0)){const n=kitNext;kitNext=null;if(n.wave===game.wave)useKit(n.k,n.atCrosshair)}
   const recent=i=>performance.now()-(kitGone[i.key]||-1e9)<1100,list=game.mode==='fight'?kitList.filter(i=>kitCount(i.key)||recent(i)):[],ready=list.filter(i=>kitCount(i.key));
   if(ready.length&&!ready.some(i=>i.key===kitPick))kitPick=ready[0].key;
-  const now=list.map(i=>i.key+kitCount(i.key)).join()+'|'+kitPick+'|'+touch+'|'+game.nuked+(kitNext?.k||'');
+  const bagged=touch&&list.length>1;if(!bagged||game.mode!=='fight')bagOpen=false;
+  const now=list.map(i=>i.key+kitCount(i.key)).join()+bagged+bagOpen+'|'+kitPick+'|'+touch+'|'+game.nuked+(kitNext?.k||'');
   $('kit').classList.toggle('cooling',game.useCool>0);
   if(now===kitShown)return;kitShown=now;
-  $('kit').innerHTML=list.map(i=>'<button class="kitSlot'+(i.key===kitPick&&!touch?' picked':'')+(kitNext?.k===i.key?' next':'')+(!kitCount(i.key)||i.key==='nuke'&&game.nuked?' spent':'')+'" data-kit="'+i.key+'" title="'+i.name+'" aria-label="Use '+i.name+', '+kitCount(i.key)+' left">'+kitIcon(i.key)+'<b>'+kitCount(i.key)+'</b></button>').join('')+
+  $('kit').classList.toggle('bagged',bagged);$('kit').innerHTML=(bagged?'<button class="kitSlot bag'+(bagOpen?' open':'')+'" data-bag aria-label="'+(bagOpen?'Close':'Open')+' power-ups">'+(bagOpen?'<i>×</i>':kitIcon(kitPick)+'<b>'+ready.reduce((n,i)=>n+kitCount(i.key),0)+'</b>')+'</button>':'')+(bagged&&!bagOpen?[]:list).map(i=>'<button class="kitSlot'+(i.key===kitPick&&!touch?' picked':'')+(kitNext?.k===i.key?' next':'')+(!kitCount(i.key)||i.key==='nuke'&&game.nuked?' spent':'')+'" data-kit="'+i.key+'" title="'+i.name+'" aria-label="Use '+i.name+', '+kitCount(i.key)+' left">'+kitIcon(i.key)+'<b>'+kitCount(i.key)+'</b></button>').join('')+
     (list.length&&!touch?'<span class="kitKeys"><kbd>E</kbd> Use'+(list.length>1?' <kbd>Q</kbd> Next':'')+'</span>':'');
   stackLeft()
 }
@@ -7477,7 +7608,8 @@ function stackLeft(){
   stage.style.setProperty('--row',row.toFixed(0)+'rem');stage.style.setProperty('--drop',(row+tall('boosts')).toFixed(0)+'rem')
 }
 document.addEventListener('click',e=>{
-  const b=e.target.closest?.('[data-kit]');if(!b)return;
+  if(e.target.closest?.('[data-bag]')){bagOpen=!bagOpen;renderKit();return field.focus({preventScroll:true})}
+  const b=e.target.closest?.('[data-kit]');if(!b)return;bagOpen=false;
   kitPick=b.dataset.kit;useKit(b.dataset.kit);field.focus({preventScroll:true})
 });
 function kitShopHTML(){
@@ -7752,7 +7884,7 @@ function statsHTML(){
   if(statTab==='buys'){
     const label=k=>{
       const [,a,b,c]=k.split('.');
-      if(a==='kit')return 'Power-ups';if(a==='repair')return 'Barricade repairs';if(a==='wall')return 'Barricade upgrades';if(a==='deal')return 'From the salesman';
+      if(a==='kit')return 'Power-ups';if(a==='repair')return 'Barricade repairs';if(a==='wall')return 'Barricade upgrades';if(a==='contract')return 'Contracts';if(a==='deal')return 'From the salesman';
       if(a==='mod')return ({...Object.fromEntries([...sharedMods,...specials].map(m=>[m[0],m[1]]))})[b]||b;
       if(a==='locker'){const piece=catalog[b]?.find(i=>i.key===c);return (piece?pieceName(b,piece):c)+' ('+(b==='dye'?'Colours':b==='perk'?'Perk':b==='paint'?'Gun skin':kinds2[b]?.[0]||'Outfit')+')';}
       return gunNames[+a.slice(3)]||a
@@ -7805,7 +7937,7 @@ function recordsHTML(){
 
 // ---------- menu.js ----------
 // The main menu, the settings screen and the living title picture behind them.
-const version='0.25.4';
+const version='0.26.0';
 let askReset=false;
 // The sign over the door. Drawn, not typed: two words the same width, a bite, some slime and a guest.
 const wordmark=(()=>{
@@ -7842,7 +7974,7 @@ function menuHTML(){
     // Play takes a newcomer to the lesson, so one who came with a friend's code needs a door of their own
     '<div class="frontFoot">'+button(icon('manual')+'<span>How to play</span>','help','howto')+(firstTimer()&&!live?button('<span>Join a friend</span>','co-open','howto join'):'')+'</div></div>'+
     '<div class="topRight"><div class="idCard">'+button('<canvas id="idFace"></canvas><span class="who"><b>'+(career.name||birthName(career.outfit))+'</b><i class="rankTrack"><i style="width:'+Math.min(100,100*(career.lifetime-rank.start)/(rank.next-rank.start))+'%"></i></i></span><span class="mine"><span class="rankTap"><b>'+rank.level+'</b>'+rank.title+'</span>'+bits(career.bits)+'</span>','ranks')+'</div>'+button(icon('cog'),'settings','cogBtn')+'</div>'+
-    (matchMedia('(pointer:coarse)').matches?'<div class="wip">Mobile version is WIP. Expect bugs</div>':'')+'<div class="menuCorner">'+'<div class="version">Version '+version+'</div></div>'
+    (matchMedia('(pointer:coarse)').matches?'<div class="wip">Mobile version is WIP. Expect bugs'+installButton()+'</div>':'')+'<div class="menuCorner">'+'<div class="version">Version '+version+'</div></div>'
 }
 // ---------- Choose a mode ----------
 const modeOps=['play','co-open','daily'];
@@ -7905,7 +8037,7 @@ function settingsHTML(){
     const level=levels3.find(l=>l[0]===key);
     if(level)return '<label class="setting level'+(channelOff(key)?' mute':'')+'" data-row="'+key+'">'+'<button class="speaker" data-op="set-mute-'+key+'" aria-label="Mute '+level[1].toLowerCase()+'" aria-pressed="'+channelMuted(key)+'">'+icon(channelOff(key)?'mute':'sound')+'</button><span>'+level[1]+'</span><input type="range" min="0" max="100" step="5" value="'+settings[key]+'" data-level="'+key+'" aria-label="'+level[1]+'" style="--v:'+settings[key]+'%"><b>'+settings[key]+'%</b></label>';
     if(key==='preview')return '<div class="aimPreview"><canvas id="aimPreview" aria-hidden="true"></canvas></div>';
-    if(key==='touch'&&!canTouch())return '';
+    if(key==='touch'&&(!canTouch()||phoneOnly()))return '';
     if(key==='screen')return '<div class="setting"><span>Fullscreen</span><div>'+flip('screen',!!document.fullscreenElement,'Fullscreen',!document.fullscreenEnabled)+'</div></div>';
     const [,name,choices,note]=settingList.find(s=>s[0]===key);
     const control=choices===onOff?flip(key,settings[key]==='on',name):'<div class="seg">'+choices.map(([v,label])=>button(key==='colour'?'<i class="swatch" style="background:'+crossColours[v]+'"></i><span class="sr">'+label+'</span>':label,'set-'+key+'-'+v,settings[key]===v?'gold':'')).join('')+'</div>';
@@ -7996,7 +8128,7 @@ function helpHTML(){
   const key=(k,n)=>'<span><kbd>'+k+'</kbd>'+n+'</span>',duck='<canvas id="helpDuck"></canvas>';
   return closeButton+'<h1 id="panelTitle">How to play</h1><div class="lessons">'+lessons.map(([k,n,text])=>'<section><canvas data-help="'+k+'"></canvas><h3>'+n+'</h3><p>'+(touch?text.replace('hold F','hold the repair button'):text)+'</p></section>').join('')+'</div>'+
     '<div class="knows"><b>Good to know</b><span>Leg shots slow zombies down.</span><span>Shoot Bloaters near a crowd.</span><span>Stand still and fire in bursts to steady your aim.</span><span>Power-ups stay with you between runs.</span></div>'+
-    (touch?'<div class="knows"><span><b>Left thumb moves.</b> Touch anywhere on the left half and slide.</span><span><b>Right thumb shoots.</b> Tap, hold or drag over your targets.</span></div>':
+    (touch?'<div class="knows"><span><b>Left thumb moves.</b> Touch anywhere behind the barricade and slide.</span><span><b>Right thumb shoots.</b> Tap, hold or drag over your targets.</span></div>':
     '<div class="keys">'+key('WASD','Move')+key('Mouse','Aim &amp; fire')+key('Space','Also fires')+key('R','Reload')+key('B','Shop')+key('1–9 / Wheel','Switch gun')+key('F','Repair')+key('E','Use power-up')+key('Q','Next power-up')+key('T','Emote')+key('X','Pet your companion')+key('Esc','Pause')+'</div>')+
     '<div class="row">'+(game.mode==='fight'?'':button(duck+'<span>Play the tutorial<small>Geoffrey will show you</small></span>','lesson','blue tutor'))+button('Got it','close','green')+'</div>'
 }
@@ -9061,7 +9193,7 @@ const music=(()=>{
 // Goes up whenever what the two sides say to each other changes
 // Where the two sides meet. The test page is served from the same place. The website is not.
 const coHere=location.hostname.endsWith('.workers.dev')||location.port==='8799',coBase=coHere?location.origin:'https://corpse-control-coop.andrewjamesh11.workers.dev';
-const coVersion=10,coStale='You two have different versions of the game. Both of you: refresh the page, then try again.';
+const coVersion=11,coStale='You two have different versions of the game. Both of you: refresh the page, then try again.';
 const coTones=['#4fc3ff','#ffa63d'],coShare=[1,.57,.42,.34],coCrowd=[1,1.8,2.5,3.2],coPace=[1,1.75,2.4,3],coBoss=[1,2.1,3,3.9],coTeam=new Set(['slow','wall']),coRate=1/15;
 // Everything that belongs to one player rather than to the run
 const seatKeys=['player','aim','gun','arsenal','ammo','bloom','settleDelay','hand','lastHand','cool','reload','kick','heat','combo','gift','held','best','chargeStep','chargeReady','charged','mending','mendTime','daze','safeAt','spins','spunUntil','heading','edge','laneAt','laneFor','laneMost','away','permanent','paint','buff','outfit','speed','repairFactor','cash','earnings','waveMoney','kit','offer','rerolls','useCool','perkCash','interest','spent','headkills','missed','lostCash','trod','active','shots','fired','saved','prime','dry','petUsed'];
@@ -9152,7 +9284,7 @@ class Duo extends Run{
   get nerve(){let n=perkAt(this.permanent,'panic');this.others(()=>{n=Math.max(n,perkAt(this.permanent,'panic'))});return n}
   get mates(){return this.seats?.filter((s,i)=>i!==this.cur)||[]}
   get room(){return Math.round(super.room*(1+.4*(this.seats.length-1)))}
-  count(w){return Math.round(super.count(w)*coCrowd[this.seats.length-1])}
+  count(w){return w>30?this.dealt(w)[0].length:Math.round(super.count(w)*coCrowd[this.seats.length-1])}
   // The usual wave, with more of the same kinds mixed in
   dealt(w){
     const [list,rnd]=super.dealt(w),n=this.seats.length,extra=Math.round(list.length*(coCrowd[n-1]-1)),spare=super.dealt(w)[0].filter(p=>!kinds[p.type].boss&&!p.gold);
@@ -9174,7 +9306,7 @@ class Duo extends Run{
   }
   // Everything as it stood when the wave began, so losing a rich wave on purpose earns nothing
   snapshot(){
-    const team={tier:this.tier,sentry:this.sentry,sentryMode:this.sentryMode,score:this.score,kills:this.kills,bosses:this.bosses},seats=[];
+    const team={tier:this.tier,sentry:this.sentry,sentryMode:this.sentryMode,score:this.score,kills:this.kills,bosses:this.bosses,contract:this.contract,fate:this.fate},seats=[];
     this.everyone(()=>seats.push(structuredClone({cash:this.cash,earnings:this.earnings,spent:this.spent,combo:this.combo,gift:this.gift,held:this.held||0,best:this.best,headkills:this.headkills,chargeStep:this.chargeStep,chargeReady:this.chargeReady,charged:this.charged,kit:this.kit,active:this.active,rerolls:this.rerolls,gun:this.gun.id,guns:this.arsenal.filter(g=>this.ammo[g.id]!==undefined).map(g=>[g.id,[...g.mods]])})));
     return {team,seats,board:structuredClone(this.board),wall:[...this.wall]}
   }
@@ -9363,9 +9495,9 @@ class Echo extends Duo{
   }
 }
 // ---------- What travels ----------
-const zFlags=['swing','biting','crawl','helmet','shield','armour','windup','charge','fade','rise','parked','rally','lift','frozen','burning','slip','slipMax','gold','special','build','groove','under'];
+const zFlags=['swing','biting','crawl','helmet','shield','armour','windup','charge','fade','rise','parked','rally','lift','frozen','burning','slip','slipMax','gold','special','build','groove','under','plates','reel'];
 const tidy=n=>typeof n==='number'?Math.round(n*100)/100:n;
-const shareable=new Set(['impact','cash','wall','boss','roar','scream','spit','splash','blast','blasted','broken','cripple','summon','mend','gold','shot','buy','used','fire','tracer','zap','lift','lob','bricked','hammer','built','plank','dig','mound','climb','slip','bump','coin','stubborn','panic','insured','petsave','faded','charged','stocked','skint','returned','fin']);
+const shareable=new Set(['impact','cash','wall','boss','roar','scream','spit','splash','blast','blasted','broken','cripple','summon','mend','gold','shot','buy','used','fire','tracer','zap','lift','lob','bricked','hammer','built','plank','dig','mound','climb','slip','bump','coin','stubborn','panic','insured','petsave','faded','charged','stocked','skint','returned','fin','clang','stagger','claim']);
 // Things that only concern the player they happen to
 const personal=new Set(['cash','loading','loaded','equip','miss','mend','buy','coin','faded','stocked','skint','charged','guarded','insured','returned']);
 // What lies about on the field, and which parts of it the picture needs
@@ -9445,6 +9577,7 @@ class Session{
         case 'some':if(!g.damage)return 'late';g.fixSome();return
         case 'wall':if(m.at!==g.tier)return 'late';if(g.price(tierPrice[g.tier])>g.cash)return 'cash';g.upgrade();return
         case 'sentry':if(m.at!==g.sentry)return 'late';if(!g.buySentry())return 'cash';return
+        case 'sign':if(!Object.hasOwn(contracts,m.key))return;if(g.contract)return 'late';if(g.price(contracts[m.key].cost)>g.cash)return 'cash';if(g.sign(m.key))this.sayOthers(this.name(seat)+' signed: '+contracts[m.key].name,seat);return
         case 'aim':if(g.sentry&&whole(m.at))g.sentryMode=m.at%sentryModes.length;return
         case 'kit':{
           const item=kitItem(m.key),held=g.kit[m.key]||0;if(!item||held>=item.most)return;const cost=g.price(kitCost(item,held));
@@ -9477,10 +9610,10 @@ class Session{
     const now=JSON.stringify(s);if(now===this.lastMine)return undefined;this.lastMine=now;return {...s,n:this.doneTo[seat]}
   }
   guns(){const g=this.g;return g.seats.map((s,i)=>{const o=i===g.cur?g:s;return {id:o.gun.id,mods:o.gun.mods,ch:o.gun.charged?1:0}})}
-  team(){const g=this.g;return {tier:g.tier,wall:g.wall.map(Math.round),sentry:g.sentry,mode:g.sentryMode,nuked:g.nuked?1:0,done:g.done,again:g.continues,ask:this.askAt.map(t=>t>performance.now()?1:0)}}
+  team(){const g=this.g;return {tier:g.tier,wall:g.wall.map(Math.round),sentry:g.sentry,mode:g.sentryMode,nuked:g.nuked?1:0,deal:g.contract,fate:g.fate,done:g.done,again:g.continues,ask:this.askAt.map(t=>t>performance.now()?1:0)}}
   asking(i){return this.askAt[i]>performance.now()}
   fromTeam(m){
-    const g=this.g;if(!m)return;g.tier=m.tier;g.wall=m.wall;g.sentry=m.sentry;g.sentryMode=m.mode;g.nuked=!!m.nuked;g.done=m.done;g.continues=m.again;
+    const g=this.g;if(!m)return;g.tier=m.tier;g.wall=m.wall;g.sentry=m.sentry;g.sentryMode=m.mode;g.nuked=!!m.nuked;g.contract=m.deal==='used'||Object.hasOwn(contracts,m.deal)?m.deal:'';if(Number.isSafeInteger(m.fate))g.fate=m.fate;g.done=m.done;g.continues=m.again;
     (m.ask||[]).forEach((on,i)=>{if(on&&!this.asking(i)&&i!==this.seat)askSound();this.askAt[i]=on?performance.now()+400:0})
   }
   dropped(code,why){
@@ -9572,7 +9705,7 @@ class Session{
     if(m.t==='pt')matePetted(0,m);
     if(m.t==='lore'&&typeof m.k==='string')playLore(m.k,m.i===1?1:0);
     if(m.t==='go'){
-      g.wave=m.wave;g.total=m.total;g.waveKills=0;g.mode='fight';g.enemies=[];g.fin=null;g.play=new Playback;g.globs=[];g.bullets=[];g.nuked=false;g.offer=null;for(const k in coLists)g[k]=[];for(const a of g.arsenal)if(g.ammo[a.id]!==undefined)g.ammo[a.id]=a.mag;g.waveMoney=0;g.reload=g.cool=g.bloom=g.kick=0;g.ammo[g.gun.id]=g.gun.mag;this.view=this.after='';looking=false;this.paused=false;setOverlay('');if(!m.back)this.cry(m.wave)
+      g.wave=m.wave;g.event=shifts[shiftKey(g,m.wave)]?.dark?'dark':'';g.total=m.total;g.waveKills=0;g.mode='fight';g.enemies=[];g.fin=null;g.play=new Playback;g.globs=[];g.bullets=[];g.nuked=false;g.offer=null;for(const k in coLists)g[k]=[];for(const a of g.arsenal)if(g.ammo[a.id]!==undefined)g.ammo[a.id]=a.mag;g.waveMoney=0;g.reload=g.cool=g.bloom=g.kick=0;g.ammo[g.gun.id]=g.gun.mag;this.view=this.after='';looking=false;this.paused=false;setOverlay('');if(!m.back)this.cry(m.wave)
     }
     if(m.t==='n')news1(String(m.text).slice(0,90));
     if(m.t==='got'&&m.n>0)gotCash(this.name(0),+m.n);
@@ -9645,7 +9778,7 @@ class Session{
   }
   event(){return false}
   cry(w){
-    if(this.g.finale(w))return;fx(190,60,.24,.28,'triangle');fx(760,130,.28,.23,'noise');announce(this.g.bossWave(w)?'Boss wave!':isRush(w)?'Stampede!':debut[w]?zombieNames[debut[w]]+' incoming!':'Wave '+w)}
+    if(this.g.finale(w))return;fx(190,60,.24,.28,'triangle');fx(760,130,.28,.23,'noise');announce(this.g.bossWave(w)?'Boss wave!':w>30?shifts[shiftKey(this.g,w)].name+'!':isRush(w)?'Stampede!':debut[w]?zombieNames[debut[w]]+' incoming!':'Wave '+w)}
   pause(){
     if(overlay==='shop'||overlay==='settings')return closePanel();
     if(overlay==='coop'||overlay==='reward')return;
@@ -9714,7 +9847,7 @@ function coopHTML(){
   if(s.view==='guestmenu')return splash+top+'Still running</h1><p>Only the host can pause. Your teammate is on their own out there.</p><div class="row">'+button('Back to the fight','co-back','green')+'</div>'+bug+leave;
   const g=s.g,mine=s.ready[s.seat],first=!g.done&&s.view!=='over',cash=s.guest?s.money?.[1]:g.waveMoney;
   const ended=s.view==='over'||s.view==='done',twins=s.who[0]&&s.who[1]&&sameLook(s.who[0].outfit,s.who[1].outfit);
-  return (ended?'':splash)+top+(s.view==='over'?'Line overrun!':s.view==='done'?'Run over':first?'Room <em>'+s.code+'</em>':'Wave '+g.done+' <em>cleared!</em>')+'</h1>'+(ended||first?'':finStrip(g.done))+'<p>'+(s.view==='over'?'They got through on wave '+g.wave+'. '+(g.finAt>1&&g.finale(g.wave)?'You start again from "'+finGoals[g.finAt][0]+'".':'Have another go?'):s.view==='done'?'You cleared '+g.done+(g.done===1?' wave':' waves')+' together'+(g.continues>1?', with '+(g.continues-1)+(g.continues===2?' retry':' retries'):'')+'.'+(s.paid?' <b>+'+fmt(s.paid)+' Bits</b>':''):first?'You are both in. Perks you bought still count here. Cred and outfit bonuses do not.':'You earned '+CASH(cash||0)+' this wave.'+(g.finale(g.done+1)?' Next: the finale.':g.bossWave(g.done+1)?' Next: a boss.':''))+'</p>'+(ended?scoresHTML(s.guest?s.board:s.last,[s.name(0),s.name(1)],s.seat):'')+(twins?'<p class="twins">You two look identical. One of you should change.</p>':'')+(ended?'<p class="coReady">'+[0,1].map(i=>'<span style="color:'+coTones[i]+'">'+(s.here[i]?s.name(i)+(s.ready[i]?' is ready':' is not ready'):'Nobody here')+'</span>').join('')+'</p>':coPlayers(s))+
+  return (ended?'':splash)+top+(s.view==='over'?'Line overrun!':s.view==='done'?'Run over':first?'Room <em>'+s.code+'</em>':'Wave '+g.done+' <em>cleared!</em>')+'</h1>'+(ended||first?'':finStrip(g.done))+'<p>'+(s.view==='over'?'They got through on wave '+g.wave+'. '+(g.finAt>1&&g.finale(g.wave)?'You start again from "'+finGoals[g.finAt][0]+'".':'Have another go?'):s.view==='done'?'You cleared '+g.done+(g.done===1?' wave':' waves')+' together'+(g.continues>1?', with '+(g.continues-1)+(g.continues===2?' retry':' retries'):'')+'.'+(s.paid?' <b>+'+fmt(s.paid)+' Bits</b>':''):first?'You are both in. Perks you bought still count here. Cred and outfit bonuses do not.':'You earned '+CASH(cash||0)+' this wave.'+(g.finale(g.done+1)?' Next: the finale.':g.bossWave(g.done+1)?' Next: a boss.':''))+'</p>'+(ended?scoresHTML(s.guest?s.board:s.last,[s.name(0),s.name(1)],s.seat):'')+(twins?'<p class="twins">You two look identical. One of you should change.</p>':'')+(ended?'<p class="coReady">'+[0,1].map(i=>'<span style="color:'+coTones[i]+'">'+(s.here[i]?s.name(i)+(s.ready[i]?' is ready':' is not ready'):'Nobody here')+'</span>').join('')+'</p>':coPlayers(s)+(first?'':forecastHTML(g,true)))+
     '<div class="row">'+button(mine?'Not ready':s.view==='done'?'New run':s.view==='over'?'Try again':'Ready',mine?'co-unready':'co-ready',mine?'':'green')+(first||s.view==='done'?'':button('Shop','co-shop','gold'))+button('Customise','co-look','blue')+(s.view==='over'&&!s.guest?button('End run','co-finish',''):'')+'</div><div class="coFoot">'+(!s.guest&&s.here[1]&&!ended?button(removeAsk?'Remove '+s.name(1)+'? Press again':'Remove player','co-remove','padOption'):'')+(!s.guest&&!ended?button(s.door?'Unlock room':'Lock room','co-door','padOption'):'')+bug+leave+'</div>'
 }
 async function coopAction(op){
@@ -9770,6 +9903,7 @@ const coPriceOf=op=>{
   if(op.startsWith('mod-')){const m=optionsFor(g.gun.id).find(m=>m.key===op.slice(4));return m?[g.price(m.cost),m.name]:[]}
   if(op.startsWith('kit-')){const i=kitItem(op.slice(4));return i&&(g.kit[i.key]||0)<i.most?[g.price(kitCost(i,g.kit[i.key]||0)),i.name]:[]}
   if(op==='upgrade')return tierPrice[g.tier]===undefined?[]:[g.price(tierPrice[g.tier]),'barricade upgrade'];
+  if(op.startsWith('sign-'))return contracts[op.slice(5)]?[g.price(contracts[op.slice(5)].cost),contracts[op.slice(5)].name]:[];
   if(op==='sentry')return g.sentryReady&&sentryPrice[g.sentry]?[g.price(sentryPrice[g.sentry]),'Sentry']:[];
   return []
 };
@@ -9782,6 +9916,7 @@ function coShop(op){
   else if(op==='all')coop.order('all',{p:g.fixAll});
   else if(op==='some')coop.order('some');
   else if(op==='upgrade')coop.order('wall',{at:g.tier});
+  else if(op.startsWith('sign-'))coop.order('sign',{key:op.slice(5)});
   else if(op==='sentry')coop.order('sentry',{at:g.sentry});
   else if(op==='aimsentry')coop.order('aim',{at:g.sentryMode+1});
   else if(op.startsWith('gun')){if(g.arsenal[n]&&gunReady(g.arsenal[n])){if(coop.guest)g.equip(n);else coop.order('gun',{id:n,p:cost})}}
@@ -9871,6 +10006,7 @@ function coEarn(run,board,seat,team){
     mergeStats(career.stats,own);tracker.dirty=true;
     career.co={id:run,paid:due,done:team.done,spent,log};mergeStats(career.stats,{[keys+'.waves']:team.done-was.done,...(first?{[keys+'.games']:1}:{}),['max.'+keys+'.wave']:team.done,...(team.again?{}:{['max.'+keys+'.clean']:team.done})});coBits(n,false)
   }
+  if(team.done>=40)for(const [w,id] of endlessFeats)if(team.done>=w&&!stat('feat.'+id))tracker.feat(id);
   if(team.done>0){
     const list=career.duos.filter(d=>d.id!==run),was=career.duos.find(d=>d.id===run),now={id:run,wave:team.done,kills:me.kills,mate:coop.name(1-seat),again:Math.max(0,team.again-(coop.after==='over'||coop.after==='done'?1:0)),at:Date.now()};
     if(!was||was.wave<now.wave){career.duos=[...list,now].sort((x,y)=>y.wave-x.wave||x.again-y.again||y.kills-x.kills).slice(0,5);persist()}
@@ -9882,6 +10018,100 @@ function safeKit(w){
   const list=k=>Array.isArray(w[k])?w[k]:[];
   return {perks:list('perks').filter((k,i,a)=>typeof k==='string'&&a.indexOf(k)===i&&catalog.perk.some(p=>['',2,3].some(n=>k==='perk.'+p.key+n))).slice(0,60),
     secrets:list('secrets').filter(i=>secretGuns.includes(i)),paint:Array.from({length:numberOfGuns},(_,i)=>catalog.paint.some(p=>p.key===w.paint?.[i])?w.paint[i]:catalog.paint[0].key)}
+}
+
+// ---------- endlessui.js ----------
+// ---------- Endless, the parts you can see ----------
+// Sheets of scrap tied on with whatever was lying about. One plate, one shot.
+const scrapLook=[[-10,-34,24,17,-.12,'#9aa7b5'],[7,-22,19,15,.2,'#b98a5a'],[-14,-19,20,13,.1,'#7f93a5'],[6,-41,17,13,-.2,'#c9a24a'],[-2,-28,22,12,.04,'#a8b4be']];
+function plateOn(i){
+  const [x,y,w,h,a,col]=scrapLook[i%5];
+  local(x,y,1,a,()=>{rect(-w/2,-h/2,w,h,col,INK,2.6,2);flat('M'+(-w/2+2)+' '+(-h/2+2)+'H'+(w/2-3)+'V'+(-h/2+5)+'H'+(-w/2+2)+'Z','#ffffff70');for(const s of [-1,1])for(const t of [-1,1])dot(s*(w/2-3.4),t*(h/2-3.4),1.3,INK);if(i%2)line('M'+(-w/2+4)+' 1L'+(w/2-6)+' 3','#7a4a2c',1.6)})
+}
+function scrapArt(g,z){
+  const {x,y,s}=g.pose(z),wide=z.k.size>1.1||z.type===3||z.type===8?1.5:1.18;if(z.fade>0||z.rise>0||z.dig)return;
+  local(z.crawl?x+12*s:x,z.crawl?y+12*s:y,s*wide,z.crawl?0:.03*Math.sin(z.phase),()=>{
+    if(z.crawl)c.translate(0,2);line('M-17 -47L16 -14',INK,4.4);line('M-17 -47L16 -14','#8a6a42',2);for(let i=0;i<Math.min(5,z.plates);i++)plateOn(i)
+  })
+}
+function dizzy(g,z){const {hx,hy,s}=g.pose(z);for(let i=0;i<4;i++){const a=g.time*5+i*1.571;star(hx+Math.cos(a)*42*s,hy-46*s+Math.sin(a)*11*s,9*s,'#ffe27a')}}
+function endlessNews(kind,d){
+  const S=game.scale;
+  if(kind==='clang'){
+    if(!stat('met.scrap')){tracker.add('met.scrap');announce('Aim for the head!');toast('Geoffrey','Aim for the head','It\'s less metal')}
+    burst(d.x,d.y,7,['#dfe8f4','#9aa7b5','#ffcf45'],190);if(!d.left)pop(d.x,d.y-44*S,'SCRAPPED','#d9e6f2',22,.8);if(once('clang',45)){fx(2600,1500,.07,.09,'square');fx(5200,3100,.04,.07,'triangle')}}
+  if(kind==='stagger'){pop(d.x,d.y,'STAGGERED!','#ffe27a',34,1.2);shake=Math.max(shake,5);fx(240,70,.24,.4,'square');fx(1900,600,.1,.3,'triangle')}
+}
+// ---------- The Forecast ----------
+// Always the next two waves, worked out from the run itself, so it is never wrong
+function outlook(g,w){
+  if(w>endlessFrom){
+    const key=shiftKey(g,w),s=shifts[key],bosses=bossesFor(Math.ceil(w/5)*5);
+    return {w,key,name:s.name,line:key==='boss'&&bosses.length>1?'Senior management are bringing a colleague.':s.line,who:key==='boss'?bosses[0]:s.who,scrap:s.scrap}
+  }
+  if(g.finale(w))return {w,key:'boss',name:'Operation: Plug It',line:'The last job. Bring everything.',who:MOTHER};
+  if(g.bossWave(w))return {w,key:'boss',name:shifts.boss.name,line:shifts.boss.line,who:bossesFor(Math.ceil(w/5)*5)[0]};
+  if(isRush(w))return {w,key:'stampede',name:shifts.stampede.name,line:shifts.stampede.line,who:1};
+  if(debut[w])return {w,key:'new',name:'New starter',line:'Somebody new is joining the team.',who:debut[w]};
+  if(afterBoss(w))return {w,key:'back',name:'Quiet shift',line:shifts.back.line,who:0};
+  return {w,key:'plain',name:'Ordinary shift',line:'Nothing unusual, relatively speaking.',who:w%2?2:0}
+}
+const forecastFor=g=>g.done?[1,2].map(i=>outlook(g,g.done+i)):[];
+function forecastHTML(g,small=false){
+  const list=forecastFor(g);if(!list.length)return '';
+  return '<div class="forecast'+(small?' small':'')+'"><h4>The Forecast</h4>'+list.map(o=>'<section class="'+o.key+'"><canvas data-cast="'+o.who+'"'+(o.scrap?' data-scrap':'')+'></canvas><div><small>Wave '+o.w+'</small><b>'+o.name+'</b>'+(small?'':'<span>'+o.line+'</span>')+'</div></section>').join('')+'</div>'
+}
+function paintForecast(){
+  for(const el of document.querySelectorAll('[data-cast]')){
+    const t=+el.dataset.cast,boss=kinds[t].boss,known=bookMet(t)||t===0,p=c;c=setup(el,96,74,2);rect(0,0,96,74,known?boss?'#5a2f3a':'#2f4d63':'#24344a');
+    if(!known)label('?',48,38,46,'#8fa6c0',INK,6);
+    else{bookZombie(t,boss?52:50,boss?150:t===6?62:t===5?122:t===3||t===8?108:102,boss?.6:t===5?.72:.86,1);if('scrap' in el.dataset)local(50,102,.86,0,()=>{for(let i=0;i<3;i++)plateOn(i)})}
+    c=p
+  }
+}
+// The shop is where you need to know, so it hangs under the shop as well
+let castShown='';
+function shopForecast(){
+  const el=$('castBar'),on=overlay==='shop'&&['clear','ready'].includes(game.mode)&&!practice&&!lessonOn()&&game.done>0,now=on?forecastFor(game).map(o=>'<span>Wave '+o.w+' <b>'+o.name+'</b></span>').join(''):'';
+  if(now!==castShown){castShown=now;el.hidden=!now;el.innerHTML=now?'<i>Forecast</i>'+now:''}
+}
+// ---------- The first time ----------
+function endlessIntro(g){
+  if(g.done<endlessFrom||g.daily||stat('saw.endless')&&g.done!==endlessFrom)return '';
+  if(!stat('saw.endless'))tracker.add('saw.endless');
+  return '<div class="endlessCard"><h2>Endless</h2><small>Geoffrey Defence Systems · Extended Employment Scheme</small><p>You\'ve saved the world. Nobody told the zombies.</p><p>They get tougher and better equipped. <b>Scrap Armour stops body shots, so aim for the head.</b></p><p>Check the Forecast, spend your cash and see how far you get.</p><i>"I thought we agreed on thirty." Geoffrey</i></div>'
+}
+// ---------- Emergency Supplies ----------
+function contractsHTML(g){
+  if(g.done<endlessFrom)return '';
+  const now=contracts[g.contract];
+  return '<div class="contracts"><h3>Emergency Supplies<small>'+(now||g.contract?'Signed for the next wave':'One a wave. Lasts for the next wave only')+'</small></h3><div>'+Object.entries(contracts).map(([key,o])=>{
+    const cost=g.price(o.cost),mine=g.contract===key,stuck=key==='cool'&&!g.sentry;
+    return '<section class="'+(mine?'signed':'')+'"><b>'+o.name+'</b><span>'+(stuck?'You need a Sentry for this one.':o.text)+'</span>'+(mine?'<em>✓ Signed</em>':button(CASH(cost),'sign-'+key,'gold act',!!g.contract||stuck||cost>g.cash))+'</section>'}).join('')+'</div></div>'
+}
+// ---------- On a phone ----------
+// Anything alive under your finger, with a little room for the finger
+function underThumb(p){
+  const S=game.scale;
+  return game.enemies.some(z=>{if(z.hp<=0||z.fade>0||z.dig?.s==='run')return false;const o=game.pose(z),r=(z.crawl?46:58)*o.s;return Math.hypot(p.x-o.x,p.y-(z.crawl?o.y-16*o.s:o.y-52*o.s))<r+24*S})
+}
+// The side that moves you stops where the barricade begins
+const moveSide=()=>game.line-44*game.scale;
+const asApp=()=>navigator.standalone===true||matchMedia('(display-mode: standalone)').matches||matchMedia('(display-mode: fullscreen)').matches&&!document.fullscreenElement;
+const canInstall=()=>matchMedia('(pointer:coarse)').matches&&!asApp()&&window.self===window.top;
+let installAsk=null;window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installAsk=e});
+const installButton=()=>canInstall()?button('Play it as an app','app','navy'):asApp()&&!career.lifetime?button('Bring my save over','app-codes','navy'):'';
+const shareIcon='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3m0 0L8 7m4-4 4 4M7 10H5v11h14V10h-2" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+function appHTML(){
+  const apple=/iPhone|iPad|iPod/.test(navigator.userAgent)||navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1;
+  const steps=apple?['Open this page in <b>Safari</b> and tap <b>Share</b> '+shareIcon+'. It may be behind the <b>•••</b> button.','Scroll down and tap <b>Add to Home Screen</b>, then <b>Add</b>.','Open <b>Corpse Control</b> from your Home Screen. No address bar.']:['Open the browser menu, <b>⋮</b>.','Tap <b>Add to Home screen</b> or <b>Install app</b>.','Open <b>Corpse Control</b> from your Home screen.'];
+  return closeButton+'<h1 id="panelTitle">Play it as an app</h1><p>Full screen, with its own icon. No app store needed.</p><ol class="appSteps">'+steps.map((s,i)=>'<li><i>'+(i+1)+'</i><span>'+s+'</span></li>').join('')+'</ol>'+
+    '<p class="appSave"><b>Your save does not move by itself.</b> Copy your save code here first, then paste it into the app under Transfer save.</p><div class="row">'+button('Copy my save','app-codes','gold')+(installAsk?button('Install now','app-install','green'):'')+'</div>'
+}
+async function appAction(op){
+  if(op==='app')return setOverlay('app');
+  if(op==='app-codes')return setOverlay('codes');
+  if(op==='app-install'&&installAsk){const ask=installAsk;installAsk=null;ask.prompt();renderPanel()}
 }
 
 // ---------- main.js ----------
@@ -9971,7 +10201,7 @@ function eventFX(kind,d){
     case 'buy':if(d?.cost>0&&game.cash===0&&!lessonOn())found('calc');if(d.what==='wall')builtWall=true;saveRun();fx(860,1430,.09,.22);fx(1600,1990,.04,.19,'sine',.09);break;
     case 'start':
       fx(190,60,.24,.28,'triangle');fx(760,130,.28,.23,'noise');
-      if(!game.fin)announce(game.event?eventList[game.event].name+'!':game.bossWave(d)?'Boss wave!':isRush(d)?'Stampede!':debut[d]?zombieNames[debut[d]]+' incoming!':'Wave '+d);
+      if(!game.fin)announce(d>30&&!game.bossWave(d)?shifts[shiftKey(game,d)].name+'!':game.event?eventList[game.event].name+'!':game.bossWave(d)?'Boss wave!':isRush(d)?'Stampede!':debut[d]?zombieNames[debut[d]]+' incoming!':'Wave '+d);
       if(game.event==='dark'){fx(320,40,.3,.7,'sawtooth');fx(120,60,.2,.9,'square',.1)}
       if(game.event&&!stat('ev.'+game.event)){tracker.add('ev.'+game.event);toast('Something is up',eventList[game.event].name,eventList[game.event].tip)}
       if(!game.bossWave(d)&&newcomers[debut[d]]&&!stat('met.'+debut[d])){tracker.add('met.'+debut[d]);toast('New zombie',...newcomers[debut[d]])}
@@ -10204,7 +10434,7 @@ function gunCard(id){
   const label=active?'Upgrade':owns?'Equip':CASH(gun.cost)+lacks(gun.cost,g.cash);
   // A gun you own but are not holding can be picked up by clicking anywhere on its card.
   const full=gun.mods.length>5;
-  return '<div class="card '+(active?'equipped':owns?'mine':'')+(gun.charged?' charged':'')+'"'+(owns&&!active?' data-op="gun'+id+'"':'')+'><header><div><h3>'+gun.name+'</h3><small>'+gun.type+(gun.charged?' · <b>Charged</b>':full?' · <b>Max</b>':gun.mods.length?' · <b>'+gun.mods.length+' of 6</b>':'')+'</small></div><span>'+(beatsHeavies(gun)?'<i class="heavy" title="Headshots drop a Bruiser in under 1.5 seconds on the next wave">Beats heavies</i>':active?'Equipped':'')+'</span></header><main><canvas data-gun="'+id+'"></canvas>'+(active&&full?'<b class="maxed">Max</b>':button(label,active?'mods':'gun'+id,'act '+(owns?'green':'gold'),!owns&&g.cash<gun.cost))+'</main><div class="stats"><span>DMG <b>'+(gun.pellets?gun.pellets+'×':'')+Number(gun.dmg.toFixed(1))+'</b></span><span>'+(gun.money?'Shot <b>'+CASH(g.fee):'Mag <b>'+gun.mag)+'</b></span><span><b>'+Number(gun.rate.toFixed(2))+'</b>/s</span><span>Cash <b>×'+gun.pay+'</b></span></div></div>'
+  return '<div class="card '+(active?'equipped':owns?'mine':'')+(gun.charged?' charged':'')+'"'+(owns&&!active?' data-op="gun'+id+'"':'')+'><header><div><h3>'+gun.name+'</h3><small>'+gun.type+(gun.charged?' · <b>Charged</b>':full&&!active?' · <b>Max</b>':full?'':gun.mods.length?' · <b>'+gun.mods.length+' of 6</b>':'')+'</small></div><span>'+(beatsHeavies(gun)?'<i class="heavy" title="Headshots drop a Bruiser in under 1.5 seconds on the next wave">Beats heavies</i>':active?'Equipped':'')+'</span></header><main><canvas data-gun="'+id+'"></canvas>'+(active&&full?'<b class="maxed">Max</b>':button(label,active?'mods':'gun'+id,'act '+(owns?'green':'gold'),!owns&&g.cash<gun.cost))+'</main><div class="stats"><span>DMG <b>'+(gun.pellets?gun.pellets+'×':'')+Number(gun.dmg.toFixed(1))+'</b></span><span>'+(gun.money?'Shot <b>'+CASH(g.fee):'Mag <b>'+gun.mag)+'</b></span><span><b>'+Number(gun.rate.toFixed(2))+'</b>/s</span><span>Cash <b>×'+gun.pay+'</b></span></div></div>'
 }
 // Before and after for one upgrade, worked out from the real gun rather than written by hand.
 const sustained=g=>g.dmg*(g.pellets||1)*(g.splash?1.3:1)*g.mag/(g.mag/g.rate+g.reload);
@@ -10272,7 +10502,7 @@ function renderPanelNow(){
   if(overlay==='book')html=bookHTML();
   if(overlay==='playmenu')html=modesHTML();
   if(overlay==='restart')html=splash+'<h1 id="panelTitle">End this run?</h1><div class="cashOut">'+icon('brain')+'<b>+'+fmt(payout(g).total)+'</b><span>'+(payout(g).total===1?'Brain Bit':'Brain Bits')+'</span></div><p>Your cash, weapons and barricade will reset. Everything you have unlocked stays yours.</p><div class="row">'+button('Keep playing','close')+button('End &amp; bank','bank','pink')+'</div>';
-  if(overlay==='clear')html=splash+'<h1 id="panelTitle">Wave '+g.wave+' <em>cleared!</em></h1>'+finStrip(g.wave)+stats([['Kills',g.waveKills],['Earned',CASH(g.waveMoney)],['Combo now','×'+g.combo],['Score',fmt(g.score)]])+'<p>'+(g.damage?g.wall.filter(n=>n<g.wallMax).length+' of 7 sections damaged.':'All seven sections are intact.')+(g.bounty?' <span class="bounty">Boss bounty: <b>+'+CASH(g.bounty)+'</b></span>':'')+(g.bonus?(g.wave<5?' Early wave bonus':' Wave pay')+': <b>+'+CASH(g.bonus)+'</b>.':'')+(g.wave===sentryFrom&&!g.sentry?' The <b>Sentry</b> is now in the shop, under Defences.':'')+(bookSince.wave===g.wave&&bookSince.n?' <b>'+bookSince.n+(bookSince.n===1?' new entry':' new entries')+'</b> in your Survivor Handbook.':'')+(g.interest?' Your piggy bank added <b>'+CASH(g.interest)+'</b>.':'')+(g.lostCash?' <span class="lost">Bricks knocked <b>'+CASH(g.lostCash)+'</b> out of you. Net gain: <b>'+(g.waveMoney<g.lostCash?'−':'+')+CASH(Math.abs(g.waveMoney-g.lostCash))+'</b>.</span>':'')+' You have <b>'+CASH(g.cash)+'</b>.</p>'+reportLine()+aheadLine()+lessonOutro()+'<div class="row">'+button('$ Shop','shop','gold')+button('Main menu','home')+button('Start wave '+(g.wave+1),'start','green')+'</div><button class="padOption bank" data-op="restart">End run &amp; bank '+bits(payout(g).total)+'</button>';
+  if(overlay==='clear')html=splash+'<h1 id="panelTitle">Wave '+g.wave+' <em>cleared!</em></h1>'+finStrip(g.wave)+endlessIntro(g)+stats([['Kills',g.waveKills],['Earned',CASH(g.waveMoney)],['Combo now','×'+g.combo],['Score',fmt(g.score)]])+'<p>'+(g.damage?g.wall.filter(n=>n<g.wallMax).length+' of 7 sections damaged.':'All seven sections are intact.')+(g.bounty?' <span class="bounty">Boss bounty: <b>+'+CASH(g.bounty)+'</b></span>':'')+(g.bonus?(g.wave<5?' Early wave bonus':' Wave pay')+': <b>+'+CASH(g.bonus)+'</b>.':'')+(g.wave===sentryFrom&&!g.sentry?' The <b>Sentry</b> is now in the shop, under Defences.':'')+(bookSince.wave===g.wave&&bookSince.n?' <b>'+bookSince.n+(bookSince.n===1?' new entry':' new entries')+'</b> in your Survivor Handbook.':'')+(g.interest?' Your piggy bank added <b>'+CASH(g.interest)+'</b>.':'')+(g.lostCash?' <span class="lost">Bricks knocked <b>'+CASH(g.lostCash)+'</b> out of you. Net gain: <b>'+(g.waveMoney<g.lostCash?'−':'+')+CASH(Math.abs(g.waveMoney-g.lostCash))+'</b>.</span>':'')+' You have <b>'+CASH(g.cash)+'</b>.</p>'+reportLine()+aheadLine()+forecastHTML(g)+lessonOutro()+'<div class="row">'+button('$ Shop','shop','gold')+button('Main menu','home')+button('Start wave '+(g.wave+1),'start','green')+'</div><button class="padOption bank" data-op="restart">End run &amp; bank '+bits(payout(g).total)+'</button>';
   if(overlay==='over')html=overHTML(g);
   if(overlay==='summary')html=summaryHTML(g);
   if(overlay==='records')html=recordsHTML();
@@ -10281,6 +10511,7 @@ function renderPanelNow(){
   if(overlay==='daily')html=dailyHTML();
   if(overlay==='codes')html=codesHTML();
   if(overlay==='bug')html=bugHTML();
+  if(overlay==='app')html=appHTML();
   if(overlay==='range')html=rangeHTML();
   panel.innerHTML=html;
   if(overlay==='locker')paintPreviews();
@@ -10295,7 +10526,7 @@ function renderPanelNow(){
   if(overlay==='shop'&&coop)coShopDress();
   if(overlay==='stall'){paintDeals();drawStall()}
   if(overlay==='clear')drawGoodbye();
-  paintDefences();for(const canvas of panel.querySelectorAll('canvas[data-gun]'))gunArt(canvas,g.arsenal[+canvas.dataset.gun]);
+  paintDefences();paintForecast();for(const canvas of panel.querySelectorAll('canvas[data-gun]'))gunArt(canvas,g.arsenal[+canvas.dataset.gun]);
 }
 let peeking=false;
 function release(){fireHeld=spaceHeld=queued=mendHeld=false;rightPointer=null;liftStick()}
@@ -10309,6 +10540,7 @@ function tooSoon(){
 }
 // Panels that open on top of another screen and go back to it when closed.
 const subPanels=new Set(['shop','locker','restart','records','settings','help','daily','codes','bug','book','playmenu','range']);
+subPanels.add('app');
 function setOverlay(next,back=false){
   if(!back){if(!subPanels.has(next))trail=[];else if(next!==overlay)trail.push(overlay)}
   if(next==='menu')home=true;else if(!subPanels.has(next)&&!(next==='coop'&&!coop))home=false;
@@ -10389,6 +10621,7 @@ panel.addEventListener('click',e=>{
   let op=el.dataset.op;
   if(op==='start')return start();
   if(op.startsWith('co-'))return coopAction(op);
+  if(op.startsWith('app'))return appAction(op);
   if(coop&&coShop(op))return;
   if(op.startsWith('range-'))return rangeAction(op.slice(6));
   if(op==='close')return closePanel();
@@ -10432,6 +10665,7 @@ panel.addEventListener('click',e=>{
   else if(op==='all')game.restore();
   else if(op==='some')game.fixSome();
   else if(op==='upgrade')game.upgrade();
+  else if(op.startsWith('sign-')){if(game.sign(op.slice(5)))saveRun()}
   else if(op==='sentry')game.buySentry();
   else if(op==='aimsentry'){game.sentryMode=(game.sentryMode+1)%sentryModes.length;saveRun()}
   else if(op.startsWith('gun')){const g=game.arsenal[+op.slice(3)];if(g&&gunReady(g))game.equip(g.id)}
@@ -10446,7 +10680,8 @@ $('help').onclick=()=>setOverlay('help');
 $('load').onclick=()=>{if(game.mode==='ready')shop();else game.load()};
 function toggleScreen(){
   if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});
-  else if(document.documentElement.requestFullscreen)document.documentElement.requestFullscreen().catch(()=>announce('Fullscreen unavailable'))
+  else if(document.documentElement.requestFullscreen)document.documentElement.requestFullscreen().catch(()=>announce('Fullscreen unavailable'));
+  else if(canInstall())setOverlay('app')
 }
 $('fullscreen').onclick=toggleScreen;$('fullscreen').hidden=!document.fullscreenEnabled;
 document.addEventListener('fullscreenchange',()=>{$('fullscreen').innerHTML=icon(document.fullscreenElement?'shrink':'expand');resize()});
@@ -10476,7 +10711,7 @@ function point(e){
   const u=(e.clientX-r.left)/r.width,v=(e.clientY-r.top)/r.height;
   return {x:game.W*(rotated?v:u),y:game.H*(rotated?1-u:v)}
 }
-// On a touch screen the left half moves and the right half aims and shoots.
+// On a touch screen everything up to the barricade moves, and the rest aims and shoots.
 // The stick has no fixed place: its centre is wherever the left thumb comes down.
 const stickReach=56,stickSlack=8;
 let stickAt=null,thumbsUsed=0;
@@ -10506,8 +10741,11 @@ window.addEventListener('pointerdown',e=>{
   if(overlay||e.button!==0||e.target!==field)return;
   if(lessonTap())return e.preventDefault();
   const pt=point(e);
-  // A second finger on the left half aims, so nothing near the sandbags is out of reach.
-  if(touch&&e.pointerType!=='mouse'&&game.mode==='fight'&&leftPointer===null&&pt.x<game.W/2){
+  // A tap on a zombie is a shot, even over on the moving side
+  const got=touch&&e.pointerType!=='mouse'&&game.mode==='fight'&&pt.x<game.W/2&&underThumb(pt);
+  if(got&&rightPointer!==null)rightPointer=null;
+  // A second finger on the moving side aims, so nothing near the sandbags is out of reach.
+  if(touch&&e.pointerType!=='mouse'&&game.mode==='fight'&&leftPointer===null&&!got&&pt.x<moveSide()){
     e.preventDefault();leftPointer=e.pointerId;grab(e);dropStick(e);usedThumb(1);return
   }
   if(game.mode==='ready'){pointAim(pt);return}
@@ -10617,7 +10855,7 @@ function frame(t){
   else{if(overlay!=='menu')dt=0;bank=0}
   if(overlay==='stall'&&once('stall',33))drawStall();
   if(overlay==='clear'&&lesson?.over&&once('bye',33))drawGoodbye();
-  checkRecords();placeNotice();music.tick();
+  checkRecords();shopForecast();placeNotice();music.tick();
   // The combo steps aside for anything walking behind it
   if(once('peek',120)){const low=game.mode==='fight'&&!overlay&&game.enemies.some(z=>z.hp>0&&z.lane>5&&z.x>game.W-250);if(low!==peeking){peeking=low;$('streak').classList.toggle('faint',low)}}
   // Charged guns keep shimmering in the shop.
@@ -10640,6 +10878,7 @@ updateAudio();openDay();resize();hud();
 setOverlay(game.mode==='over'?'over':'menu');
 // Ranks earned before there were rewards for them pay out on the first visit.
 if(oldRanks){persist();const n=rankFor(career.lifetime).level-1;if(n)toast('Rank rewards',n+(n>1?' rewards':' reward')+' for your rank','See Records')}
+for(const [w,id] of endlessFeats)if(Math.max(stat('max.wave'),stat('max.co2.wave'))>=w&&!stat('feat.'+id))tracker.feat(id);
 // Won it before there was a feat for it
 if(stat('wins')&&!stat('feat.plugged')){tracker.feat('plugged');if(stat('max.co2.wave')>=30&&!stat('feat.dawn'))tracker.feat('partners')}
 if(career.tokensBack){toast('Bonuses rebalanced','Your tokens are back, ready to place','Records');career.tokensBack=false;persist()}

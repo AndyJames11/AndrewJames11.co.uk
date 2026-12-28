@@ -3,7 +3,7 @@
   "short_name":"Corpse Control",
   "start_url":"./",
   "scope":"./",
-  "display":"standalone",
+  "display":"fullscreen",
   "orientation":"landscape",
   "background_color":"#101a2e",
   "theme_color":"#101b2a",
