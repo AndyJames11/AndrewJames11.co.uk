@@ -27,6 +27,9 @@ header{display:flex;align-items:center;gap:8px;padding:8px 0}
 #money:before{content:'$';font:17px/21px B;border-radius:50%;background:#ffcd44;color:#8e4b14;border:2px solid #fff394;width:24px;text-align:center}
 #scrap:before{content:'';background:#73dfcc;height:21px;width:21px;clip-path:polygon(25% 0,75% 0,100% 50%,75% 100%,25% 100%,0 50%,25% 0,40% 30%,30% 50%,40% 70%,60% 70%,70% 50%,60% 30%,40% 30%)}
 header button{padding:8px 11px}
+#pay{font:16px/1 B;text-transform:uppercase;color:#cfc6ff;border:1px solid #8167af;background:#302550;border-radius:9px;padding:9px 11px;white-space:nowrap}#pay b{color:#ffdc76;font:18px/1 B}
+#many{display:flex;align-items:center;gap:7px;justify-content:flex-end;color:#bdc9e3;font:17px B;text-transform:uppercase}#many button{padding:7px 13px;font-size:18px}#many .on{background:linear-gradient(#a981fb,#7c46dc)}
+.buy{flex-wrap:wrap}.buy small{font-size:14px;letter-spacing:0;color:#22543a;display:inline}
 .bump{animation:bump .28s}@keyframes bump{35%{transform:scale(1.13);filter:brightness(1.4)}}
 #arena{position:relative;border:3px solid #070b1b;border-radius:18px 18px 0 0;overflow:hidden;box-shadow:0 0 0 1px #495578;isolation:isolate}
 #field{display:block;width:100%;touch-action:manipulation}
@@ -100,7 +103,7 @@ main.active #beta,main.active header,main.active #skills,main.active #strip,main
 }
 @media(max-width:950px){
  main{width:100%;padding:0 0 calc(76px + env(safe-area-inset-bottom))}#beta{border-radius:0;font-size:11px;padding:4px 8px}#beta b{font-size:14px}#beta a{font-size:16px}
- header{padding:6px 8px;gap:6px}#logo{font-size:22px}#logo small{font-size:9px;letter-spacing:1.5px}.cash{font-size:18px;padding:6px 8px;gap:5px}header button{padding:6px 9px}
+ header{padding:6px 8px;gap:6px}#pay{font-size:0;padding:7px 8px}#pay b{font-size:15px}#logo{font-size:22px}#logo small{font-size:9px;letter-spacing:1.5px}.cash{font-size:18px;padding:6px 8px;gap:5px}header button{padding:6px 9px}
  #arena{border-radius:0;border-width:3px 0}#location{min-width:0;padding:4px 9px}#location small{font-size:12px}#place{font-size:19px;margin:0 0 3px}#route{font-size:16px;padding:7px 10px}#log{font-size:12px}#toast{max-width:74%;font-size:13px;padding:5px 12px}#toast small{font-size:15px}
  #skills{border-width:0 0 3px;padding:7px;gap:6px}#slots{gap:6px}.slot{flex-direction:column;gap:0;padding:3px 2px 5px;font-size:13px;text-align:center;justify-content:center;white-space:nowrap}.slot .pic,.slot canvas{width:44px;height:44px}
  #auto{min-width:54px;font-size:17px;padding:6px}#boost{min-width:78px;font-size:16px;padding:6px 6px 9px;text-align:center}
@@ -115,7 +118,7 @@ main.active #beta,main.active header,main.active #skills,main.active #strip,main
 <div id="panel" hidden></div>
 <main id="stage">
 <div id="beta"><b>BETA</b><span>Night Shift may not be permanent. Progress is saved on this device only.</span><a href="./">&lsaquo; Survival</a></div>
-<header><div id="logo"><small>CORPSE CONTROL</small>NIGHT <em>SHIFT</em></div><div class="spacer"></div><span class="cash" id="money"></span><span class="cash" id="scrap"></span><button id="sound"></button><button id="help" aria-label="How Night Shift works">?</button></header>
+<header><div id="logo"><small>CORPSE CONTROL</small>NIGHT <em>SHIFT</em></div><div class="spacer"></div><span id="pay" title="You earn double while the game is open">On shift <b>×2 pay</b></span><span class="cash" id="money"></span><span class="cash" id="scrap"></span><button id="sound"></button><button id="help" aria-label="How Night Shift works">?</button></header>
 <div id="arena"><canvas id="field"></canvas>
 <div id="idle"><div id="location"><small id="status"></small><strong id="place"></strong><span class="track"><i id="progress"></i></span></div><button id="route">Stages</button><button id="toast" hidden></button><div id="log" role="status" hidden></div></div>
 <div id="manual" hidden><div id="wave"></div><button id="pause">Pause</button><div id="ammo"></div><button id="ult" class="gold">Overdrive</button></div></div>
@@ -124,10 +127,10 @@ main.active #beta,main.active header,main.active #skills,main.active #strip,main
 <div id="below"><div id="match"></div>
 <nav><button data-tab="you">You</button><button data-tab="abilities">Abilities</button><button data-tab="crew">Crew</button><button data-tab="board">Missing</button><button data-tab="gear">Gear</button></nav>
 <div id="desk">
-<section class="panel" id="you"><div id="rankbox"><div><strong id="rankname"></strong><span id="ranknext"></span></div><button id="promote" class="gold" hidden></button></div><div id="upgrades"></div></section>
-<section class="panel" id="abilities"><p>Ability cards come from patrols and bosses. Finding one again makes it stronger.</p><div id="abilitylist" class="list"></div></section>
+<section class="panel" id="you"><div id="rankbox"><div><strong id="rankname"></strong><span id="ranknext"></span></div><button id="promote" class="gold" hidden></button></div><div id="many" role="group" aria-label="How many to buy"><span>Buy</span><button data-n="1" class="on">×1</button><button data-n="10">×10</button><button data-n="max">Max</button></div><div id="upgrades"></div></section>
+<section class="panel" id="abilities"><p>Ability cards come from clearing stages. Finding one again makes it stronger.</p><div id="abilitylist" class="list"></div></section>
 <section class="panel" id="crew"><p>Two people can join you on shift. Each one changes how one of your abilities works.</p><div id="crewlist" class="list"></div></section>
-<section class="panel" id="board"><p>Somebody out there needs finding. Pin a poster and your patrols will search, even while you are away.</p><div id="posters"></div></section>
+<section class="panel" id="board"><p>Somebody out there needs finding. Pin a poster and the search goes on while you fight, and while you are away.</p><div id="posters"></div></section>
 <section class="panel" id="gear"><div class="gearhead"><strong>Loadout</strong><button id="best" class="green">Better gear</button></div><div id="kit" class="cards"></div><div class="gearhead"><strong>Latest finds</strong><button id="all">Inventory</button></div><div id="finds" class="cards"></div><button id="test" style="width:100%">Testing Grounds: shoot for yourself</button></section>
 </div>
 <footer><span id="save"></span><span>GDS • 0.05</span></footer></div>

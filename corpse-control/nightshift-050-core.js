@@ -398,7 +398,7 @@ function hit(s,t,raw,source,out,kind='shot'){
   if(hero)supported=Math.min(supported,Math.max(0,s.damage.hero*.249-(s.freezeCredit.hero||0)));
   if(supported)s.freezeCredit[source]=(s.freezeCredit[source]||0)+supported;
  }
- emit(out,s,'damage',{source,target:t.id,amount:dealt,kind,supported});
+ emit(out,s,'damage',{source,target:t.id,amount:dealt,worth:amount,kind,supported});
  if(s.drama){
   for(let i=0;i<2;i++){
    const id=s.crew[i];
@@ -637,7 +637,17 @@ function examples(){
  Object.assign(old.kit[0],{l:12,u:4,w:2,r:3});
  return {brandNew,tenMinutes:view(s),converted:view(load(JSON.stringify(old),600000))};
 }
-const api={content,view,examples,load,save,advance,act};
+// What n more levels would cost. Pass Infinity for as many as the cash allows.
+function quote(s,id,n){
+ let level=s.training[id],left=s.coins,total=cost(id,level),count=1;
+ if(n===Infinity){
+  for(total=0,count=0;count<1e5;count++){const c=cost(id,level+count);if(c>left)break;left-=c;total+=c}
+  return count?{n:count,cost:total}:{n:1,cost:cost(id,level)};
+ }
+ for(;count<n;count++)total+=cost(id,level+count);
+ return {n:count,cost:total};
+}
+const api={content,view,examples,load,save,advance,act,quote};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 else root.NSCore=api;
 })(globalThis);

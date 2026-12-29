@@ -11,10 +11,14 @@ const outfit = NS.look();
 const tones = ['#98accb', '#88ea8a', '#57caff', '#c895ff', '#ffbc48', '#ff5f7a'];
 const byId = (list, id) => list.find((x) => x.id === id);
 const plural = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
+const units = ['', 'k', 'm', 'bn', 'tn', 'qd', 'qn', 'sx', 'sp', 'oc', 'no', 'dc'];
 const fmt = (n) => {
   if (n < 100000) return Math.floor(n).toLocaleString('en-GB');
-  const [k, u] = n < 1e6 ? [1e3, 'k'] : n < 1e9 ? [1e6, 'm'] : [1e9, 'bn'];
-  return (Math.floor((n / k) * 10) / 10).toLocaleString('en-GB') + u;
+  let u = Math.floor(Math.log10(n) / 3);
+  // After the named ones come aa, ab, ac and so on
+  const name = units[u] || String.fromCharCode(97 + (Math.floor((u - 12) / 26) % 26), 97 + ((u - 12) % 26));
+  const v = n / 10 ** (u * 3);
+  return (v < 100 ? Math.floor(v * 10 + 1e-6) / 10 : Math.floor(v)).toLocaleString('en-GB') + name;
 };
 const small = (n) => (n < 20 ? n.toFixed(1) : fmt(Math.round(n)));
 const span = (s) => (s < 60 ? Math.ceil(s) + 's' : s < 5400 ? Math.ceil(s / 60) + 'm' : s < 172800 ? (s / 3600).toFixed(1) + 'h' : (s / 86400).toFixed(1) + ' days');
@@ -59,8 +63,7 @@ function write(k, text) {
 function save() {
   if (stale || !S) return;
   if (read(KEY) !== lastText) {
-    stale = true;
-    txt('save', 'Changed in another tab. Reload this one before playing.');
+    outdated();
     return;
   }
   const text = NSCore.save(S);
@@ -69,10 +72,15 @@ function save() {
     txt('save', 'Saved on this device');
   } else txt('save', 'Can’t save here. Progress lasts until you close this page.');
 }
+function outdated() {
+  if (stale) return;
+  stale = true;
+  txt('save', 'Changed in another tab. Reload this one before playing.');
+  open('Open in another tab', '<p>Night Shift is running in another tab, so this one has stopped. Nothing is lost.</p>')('Use this tab instead', () => location.reload(), 'green');
+}
 addEventListener('storage', (e) => {
   if (e.key === KEY && read(KEY) !== lastText) {
-    stale = true;
-    txt('save', 'Changed in another tab. Reload this one before playing.');
+    outdated();
   }
 });
 let S = null;
@@ -101,7 +109,7 @@ function older() {
     // Neither copy is touched, so either can still be recovered
     const act = open('Your save needs checking', '<p>Nothing has been overwritten. You can start a fresh shift and keep the old save for recovery, or leave this page as it is.</p>');
     act('Start fresh', () => {
-      write(C.legacyKey + '.kept', text);
+      if (!keepCopy(C.legacyKey, text)) return cannotKeep();
       S = NSCore.load(null, now());
       modal.close();
       start();
@@ -109,10 +117,21 @@ function older() {
     return false;
   }
 }
+// A copy only counts once it has been read back. Copies never replace each other.
+function keepCopy(key, text) {
+  if (text === null) return true;
+  let k = key + '.kept';
+  for (let i = 2; read(k) !== null && read(k) !== text; i++) k = key + '.kept' + i;
+  return write(k, text) && read(k) === text;
+}
+function cannotKeep() {
+  open('Can’t keep a copy', '<p>This browser would not store a copy of your old save, so nothing has been changed. Free up some space or allow storage for this site, then reload.</p>')('Reload', () => location.reload(), 'green');
+}
 function rescue(text) {
+  const has = read(C.legacyKey) !== null;
   const act = open('Your save needs checking', '<p>Something is wrong with your newest Night Shift save. A copy will be kept, whatever you choose.</p>');
-  act('Go back to my older save', () => {
-    write(KEY + '.kept', text);
+  act(has ? 'Go back to my older save' : 'Start fresh', () => {
+    if (!keepCopy(KEY, text)) return cannotKeep();
     lastText = text;
     if (older()) {
       modal.close();
@@ -331,12 +350,42 @@ function scene() {
   W = wide ? 1280 : 800;
   const ratio = Math.min(2, ((field.clientWidth || W) / W) * (devicePixelRatio || 1));
   ctx2 = setup(field, W, H, Math.max(0.6, Math.min(1.5, ratio)));
-  makeScenery({ W, H, line: WALL, top: 225, end: 402, row: 26 }, bg, fg, 1.25);
+  dress();
   line2 = [];
 }
+// Every ten stages the shift moves somewhere else, then comes round again
+const places = [['graveyard', 'the graveyard'], ['beach', 'the beach'], ['camp', 'the camp'], ['disco', 'the Dead Disco'], ['pond', 'the pond'], ['ball', 'the ballroom']];
+const placeOf = (n) => Math.floor((n - 1) / 10) % places.length;
+let dressed = -1;
+const oldBg = document.createElement('canvas');
+let fade = 0;
+function dress() {
+  dressed = placeOf(V.stage);
+  const view = { W, H, line: WALL, top: 225, end: 402, row: 26 };
+  const name = places[dressed][0];
+  if (name === 'graveyard') makeScenery(view, bg, fg, 1.25);
+  else makePlace(name, view, bg, fg, 1.25);
+}
+function moveOn(dt) {
+  if (placeOf(V.stage) !== dressed) {
+    oldBg.width = bg.width;
+    oldBg.height = bg.height;
+    oldBg.getContext('2d').drawImage(bg, 0, 0);
+    fade = 1;
+    dress();
+  }
+  fade = Math.max(0, fade - dt * 1.8);
+}
+
 function backdrop(h, t) {
   c = ctx2;
   c.drawImage(bg, 0, 0, W, h);
+  if (fade > 0 && !run) {
+    c.save();
+    c.globalAlpha = fade;
+    c.drawImage(oldBg, 0, 0, W, h);
+    c.restore();
+  }
   for (let j = 0; j < 26; j++) dot((j * 971 + t * 7) % W, h * 0.45 + ((j * 17) % (h * 0.43)) + Math.sin(j + t) * 11, 1.8, '#fbf197a1');
 }
 function tracer(x, y, X, Y, col, f, w = 3) {
@@ -349,98 +398,110 @@ function tracer(x, y, X, Y, col, f, w = 3) {
   c.restore();
 }
 
-// ---------- The line of zombies ----------
-// The core fights the front few and gives each a number. Numbers go up by one, so the ones still walking in
-// already know who they are. Everyone walks at one steady speed. Killing faster only moves where they fall.
-const walkIn = [
-  { gap: 150, y: (m) => 338 + Math.sin(m * 4) * 34, k: () => 1, pace: 9 },
-  { gap: 84, y: () => 342, k: (m) => (Math.floor(m / 8) % 2 ? 4 : 2), pace: 5, inStep: true },
-  { gap: 56, y: (m) => 338 + (((m * 37) % 11) - 5) * 9, k: () => 0, pace: 5 },
-  { gap: 110, y: (m) => 338 + Math.sin(m * 4) * 41, k: (m) => [2, 3, 4, 2, 0][m % 5], pace: 5 },
-  { gap: 96, at: (m) => [1.5, 0.75, 0.75][m % 3], y: (m) => 338 + [-40, 34, -4][m % 3], k: (m) => [0, 3, 2, 4][Math.floor(m / 3) % 4], pace: 5 }
+// ---------- The crowd ----------
+// Eight climb out of the ground at a time, then one big one. The core says who is alive and how hurt they are.
+// Everyone walks at one steady speed, whatever you upgrade. Being strong means they never get far.
+const crowds = [
+  { y: (i) => 338 + Math.sin(i * 4) * 34, k: () => 1, step: 9, speed: 62 },
+  { y: () => 342, k: (i, n) => (n % 2 ? 4 : 2), step: 5, speed: 40, inStep: true },
+  { y: (i) => 338 + [-40, 26, -8, 46, -30, 12, 40, -18][i % 8], k: () => 0, step: 5, speed: 44 },
+  { y: (i) => 338 + Math.sin(i * 4) * 41, k: (i) => [2, 3, 4, 2, 0][i % 5], step: 5, speed: 42 },
+  { y: (i) => 338 + [-40, 34, -4][i % 3], x: (i) => [0.4, 0, 0.7][i % 3] + Math.floor(i / 3) * 3, k: (i, n) => [0, 3, 2, 4][(Math.floor(i / 3) + n) % 4], step: 5, speed: 44 }
 ];
-const bossKind = (n) => (n === 3 ? 5 : 11 + ((Math.floor(n / 10) - 1) % 4));
-let line2 = [];
-let pace = 0;
-let space = 1; // how much of their usual gap they keep. A strong kit meets a thicker crowd, not a faster one.
-const calm = () => (V.boost > 0 ? 1.6 : 1);
-function newcomer(id, x) {
-  const w = walkIn[V.match];
-  return { id, x, y: w.y(id), k: w.k(id), look: id % 4, step: w.pace, phase: w.inStep ? 0 : (id % 97) * 1.7, hp: 1, flash: 0, push: 0, b: false };
+// The big ones all have names. Somebody on nights keeps a list.
+const bigOnes = [
+  [16, ['Scaffold Gary', 'Big Baz', 'Health and Safety Keith', 'Concrete Colin']],
+  [8, ['Uncle Derek', 'Buffet Brian', 'Auntie Maureen', 'Second Helpings Sue']],
+  [10, ['Shouty Sandra', 'Karaoke Kath', 'The Alto', 'Loud Linda']],
+  [9, ['Doorman Des', 'Not Tonight Nigel', 'Clipboard Clive', 'Members Only Mick']],
+  [17, ['Digger Doug', 'Mind Your Head Maurice', 'Deep Down Denise', 'Pothole Pete']],
+  [15, ['Year Nine Liam', 'Detention Dean', 'Wheelie Wayne', 'Bus Stop Brenda']],
+  [7, ['Drippy Dennis', 'Damp Pam', 'Off Sick Scott', 'Nigel’s Lunch']]
+];
+const bosses = [[11, 'The Night Cook'], [12, 'Somebody’s Nan'], [13, 'Sir Clanks'], [14, 'The Night Manager']];
+function bigOne(n) {
+  if (n === 3) return { k: 5, name: 'The New Starter', scale: 1.6 };
+  if (n % 10 === 0) {
+    const [k, name] = bosses[(n / 10 - 1) % 4];
+    const again = Math.floor((n / 10 - 1) / 4);
+    return { k, name: name + (again ? ' ' + 'I'.repeat(Math.min(3, again + 1)) + (again > 2 ? '+' : '') : ''), scale: 1.12, boss: true };
+  }
+  const [k, names] = bigOnes[n % bigOnes.length];
+  return { k, name: names[Math.floor(n / bigOnes.length) % 4], scale: n % 5 === 0 ? 2.5 : 2.05 };
 }
-function front() {
-  const spare = V.stats.power / calm() / V.goal;
-  const far = W * 0.76;
-  return spare <= 1 ? NEAR : NEAR + (far - NEAR) * (1 - 1 / Math.sqrt(spare));
+let line2 = [];
+let waveNow = -1;
+let firstId = 0;
+const calm = () => (V.boost > 0 ? 1.6 : 1);
+function newcomer(t, i, held) {
+  const w = crowds[V.match];
+  const n = V.stage;
+  if (t.big) {
+    const who = bigOne(n);
+    return { id: t.id, x: W * 0.74, y: 356, k: who.k, name: who.name, size: who.scale, tall: who.boss ? 300 : 116 * who.scale, look: n % 4, step: 3.6, speed: 24, phase: 0, hp: t.hp / t.max, flash: 0, push: 0, b: true, boss: !!who.boss, rise: held ? 1 : 0, wait: 0 };
+  }
+  const gap = (W * 0.44) / 7;
+  const at = w.x ? w.x(i) / 7.7 * 7 : i;
+  return { id: t.id, x: W * 0.52 + at * gap, y: w.y(i), k: w.k(i, n), look: (i + n) % 4, size: 1.4, tall: 116, step: w.step, speed: w.speed, phase: w.inStep ? 0 : i * 1.7, hp: t.hp / t.max, flash: 0, push: 0, b: false, rise: held ? 1 : 0, wait: held ? 0 : i * 0.022 };
 }
 function lineUp(dt) {
   const ts = V.targets;
-  if (!ts.length) return;
-  const w = walkIn[V.match];
-  const lead = ts[0].id;
-  const known2 = new Set(ts.map((t) => t.id));
-  if (!line2.some((z) => known2.has(z.id))) {
-    line2 = [newcomer(lead, front() + w.gap)];
-    pace = 0;
+  if (V.wave !== waveNow) {
+    // Joining a crowd half way through: the missing ones are already down
+    const held = waveNow < 0;
+    waveNow = V.wave;
+    firstId = ts[0].id - (held ? V.size - ts.length : 0);
   }
-  // Numbers can jump after changing stage. Whoever is standing there takes the number the core is fighting.
-  const newest = ts.at(-1).id;
-  const spare = line2.filter((z) => !z.gone && !z.doomed && !known2.has(z.id) && z.id <= newest);
-  for (const t of ts) {
-    if (inLine(t.id)) continue;
-    const z = spare.shift();
-    if (z) z.id = t.id;
-    else line2.push(newcomer(t.id, line2.at(-1).x + w.gap * space));
-  }
-  if (spare.length) line2 = line2.filter((z) => !spare.includes(z));
-  const plain = ts.find((t) => !t.boss);
-  if (plain) {
-    // How long one zombie lasts against this kit, abilities and crew included, but never Overdrive
-    const each = clamp(plain.max / ((V.stats.dps / calm()) * 1.35), 0.33, 2.4);
-    const want = clamp(w.gap / each, 24, 118);
-    pace = pace ? pace + (want - pace) * Math.min(1, dt * 0.12) : want;
-    space = clamp((pace * each) / w.gap, 0.22, 1);
-  }
-  // The boss comes last. Abilities can kill out of order, so count on from the newest number the core has given out.
-  const last = V.boss ? ts.at(-1).id + V.size - Math.round(V.progress * V.size) - ts.length : -1;
-  for (let guard = 0; guard < 40; guard++) {
-    const tail = line2.at(-1);
-    if (tail.x > W + 90 && tail.id >= ts.at(-1).id) break;
-    const ahead = line2.find((z) => !z.gone)?.x ?? front();
-    const pull = space * clamp(1 + (front() - ahead) / 500, 0.55, 1.3);
-    const z = newcomer(tail.id + 1, tail.x + w.gap * (w.at?.(tail.id + 1) ?? 1) * pull);
-    line2.push(z);
-  }
+  const alive = new Map(ts.map((t) => [t.id, t]));
+  line2 = line2.filter((z) => alive.has(z.id) || z.doomed);
+  for (const t of ts) if (!inLine(t.id)) line2.push(newcomer(t, clamp(t.id - firstId, 0, 7), false));
   const frozen = V.effects.freeze > V.play;
   let spot = 0;
   for (const z of line2) {
-    const t = ts.find((q) => q.id === z.id);
-    if ((t?.boss || z.id === last) && !z.b) {
-      z.b = true;
-      z.k = bossKind(V.stage);
-      z.y = 340;
-      z.x = Math.max(z.x + 60, NEAR + 200);
-    }
+    const t = alive.get(z.id);
     if (t) z.hp += (t.hp / t.max - z.hp) * Math.min(1, dt * 14);
     z.flash = Math.max(0, z.flash - dt);
+    if (z.wait > 0) {
+      z.wait -= dt;
+      continue;
+    }
+    if (z.rise < 1) {
+      if (!z.rise) dirt(z);
+      z.rise = Math.min(1, z.rise + dt / (z.b ? 0.5 : 0.26));
+    }
     if (z.push > 0.5) {
       const p = z.push * Math.min(1, dt * 9);
       z.x += p;
       z.push -= p;
     }
-    const stop = NEAR + Math.min(spot, 5) * 25;
     z.cold = frozen && !!t;
-    if (z.gone) continue;
+    const stop = NEAR + (z.boss ? 60 : 0) + Math.min(spot, 5) * 25;
     spot++;
     z.bite = z.x <= stop + 1;
-    if (!z.cold) {
-      if (!z.bite) z.x = Math.max(stop, z.x - pace * (z.b ? 0.8 : 1) * dt);
+    if (!z.cold && z.rise >= 1) {
+      if (!z.bite) z.x = Math.max(stop, z.x - z.speed * dt);
       z.phase += z.step * dt * (z.bite ? 0.4 : 1);
     }
   }
 }
+// Whoever is being fought goes first, however they are standing
+const leader = () => line2.find((z) => !z.gone && !z.doomed) || line2.find((z) => !z.gone);
+function dirt(z) {
+  const { x, y } = z;
+  const s = z.b ? 1.9 : 1;
+  add(0.5, (r) => {
+    c.save();
+    c.globalAlpha = 1 - r;
+    oval(x, y + 4, 36 * s, 9 * s, '#2a2119aa');
+    for (let i = 0; i < 6; i++) {
+      const a = -0.5 - i * 0.42;
+      dot(x + Math.cos(a) * 64 * s * r, y + Math.sin(a) * 74 * s * r + 90 * s * r * r, 6 * s * (1 - r * 0.6), '#6b4c33', INK, 2);
+    }
+    c.restore();
+  });
+}
 const inLine = (id) => line2.find((z) => z.id === id);
-const chest = (z) => [z.x, z.y - (z.b ? 118 : 80)];
+const chest = (z) => [z.x, z.y - z.tall * (z.boss ? 0.42 : 0.62)];
 // Walking poses are drawn once and reused. Only hurt, frozen or special zombies are drawn live.
 const walks = new Map();
 function marcher(z) {
@@ -455,9 +516,31 @@ function marcher(z) {
   c.drawImage(n, z.x - 110, z.y - 250, 220, 280);
 }
 function drawZombie(z, t) {
-  const live = z.b || z.k > 4 || z.hp < 0.985 || z.flash > 0 || (z.bite && z.x < NEAR + 30);
-  if (live) NS.zombie(z.k, z.x, z.y, { time: t, scale: z.b ? 1.18 : 1.4, phase: z.phase, look: z.look, hp: Math.max(0, z.hp), flash: z.flash, biting: z.bite && !z.cold ? 0.5 + 0.5 * Math.sin(t * 7 + z.id) : 0 });
-  else marcher(z);
+  if (z.wait > 0) return;
+  const live = z.b || z.flash > 0.05 || (z.bite && z.x < NEAR + 30);
+  const up = z.rise < 1;
+  if (up) {
+    // Climbing out: only what is above the ground shows
+    c.save();
+    c.beginPath();
+    c.rect(z.x - 260, z.y - z.tall * 1.6, 520, z.tall * 1.6 + 6);
+    c.clip();
+  }
+  const y = z.y + (1 - z.rise) ** 2 * z.tall * 1.1;
+  if (live) NS.zombie(z.k, z.x, y, { time: t, scale: z.size, phase: z.phase, look: z.look, hp: z.b ? 1 : Math.max(0, z.hp), flash: z.flash, biting: z.bite && !z.cold ? 0.5 + 0.5 * Math.sin(t * 7 + z.id) : 0 });
+  else {
+    c.save();
+    c.translate(0, y - z.y);
+    marcher(z);
+    c.restore();
+    if (z.hp < 0.985 && !up) {
+      c.fillStyle = INK;
+      c.fillRect(z.x - 30, z.y - 134, 60, 10);
+      c.fillStyle = '#ff6a6a';
+      c.fillRect(z.x - 28, z.y - 132, 56 * Math.max(0, z.hp), 6);
+    }
+  }
+  if (up) c.restore();
   if (z.cold) {
     c.save();
     c.globalAlpha = 0.55;
@@ -465,6 +548,22 @@ function drawZombie(z, t) {
     c.restore();
     line(`M${z.x - 20} ${z.y - 92}L${z.x - 8} ${z.y - 104}M${z.x - 26} ${z.y - 60}L${z.x - 4} ${z.y - 82}`, '#ffffffdd', 4);
   }
+}
+
+// Name, health and how long you have
+function namePlate(z) {
+  const left = V.bossLeft === null ? null : Math.ceil(V.bossLeft / 1000);
+  const wide = z.boss ? 300 : 220;
+  const x = clamp(z.x, wide / 2 + 20, W - wide / 2 - 20);
+  const y = Math.max(z.boss ? 34 : 60, z.y - z.tall - 46);
+  c.save();
+  c.globalAlpha = Math.min(1, z.rise * 1.5);
+  label(z.name, x, y, z.boss ? 31 : 25, z.boss ? '#ff9c8a' : '#fff7da', INK, 6);
+  rect(x - wide / 2, y + 10, wide, 15, '#101830', INK, 4, 7);
+  const w = (wide - 6) * clamp(z.hp, 0, 1);
+  if (w > 3) rect(x - wide / 2 + 3, y + 13, w, 9, z.hp > 0.5 ? '#ff8a5c' : z.hp > 0.2 ? '#ffb347' : '#ff5f7a', null, 0, 4);
+  if (left !== null && left <= 20 && V.targets[0]?.big) label(left + 's', x + wide / 2 + 24, y + 27, left <= 10 ? 28 : 22, left <= 10 ? '#ff5f7a' : '#cfd9f5', INK, 5);
+  c.restore();
 }
 
 // ---------- Effects ----------
@@ -579,7 +678,7 @@ function topple(z, sideways) {
     c.globalAlpha = 1 - r * r;
     c.translate(z.x + fly * r, z.y + 9 * r - (sideways ? 150 * Math.sin(r * PI) : 0));
     c.rotate(spin * r);
-    NS.zombie(z.k, 0, 0, { time: clock, scale: z.b ? 1.18 : 1.4, phase: 0, hp: 0, flash: 0, look: z.look });
+    NS.zombie(z.k, 0, 0, { time: clock, scale: z.size, phase: 0, hp: z.b ? 1 : 0, flash: 0, look: z.look });
     c.restore();
   }, false);
   if (goggles)
@@ -696,7 +795,7 @@ function swarm(x, y, n) {
 const actArt = {
   recorded_delivery(e) {
     const from = mateAt('alf');
-    const zs = line2.filter((z) => !z.gone && z.x < W).slice(0, 6);
+    const zs = line2.filter((z) => !z.gone && z.x < W);
     [0, 2, 4].forEach((n, i) => {
       const z = zs[Math.min(n, zs.length - 1)];
       if (z) after(i * 0.12, () => lob(from[0] + 30, from[1] - 70, z, parcel, (x, y) => (burst(x, y, 92, '#ff6f61'), boom()), 0.45));
@@ -749,7 +848,7 @@ function lasting(t) {
     local(x, y - 74 + Math.sin(t * 7) * 5, 1, 0, () => path('M-15 -15H15L0 12Z', '#ff5a3c', INK, 4));
   }
   if (left('bees') > 0) {
-    const b = [...line2].filter((q) => !q.gone).slice(0, 5).sort((p, q) => (q.b ? 1 : 0) - (p.b ? 1 : 0) || q.hp - p.hp)[0];
+    const b = [...line2].filter((q) => !q.gone).sort((p, q) => (q.b ? 1 : 0) - (p.b ? 1 : 0) || q.hp - p.hp)[0];
     if (b) swarm(b.x, b.y - 90, 18);
   }
 }
@@ -758,14 +857,39 @@ function lasting(t) {
 const crewShots = {};
 const heroKinds = new Set(['shot', 'burst', 'shove', 'critical']);
 const reveals = []; // cards that wait their turn
+const unseen = new Set(); // first Double Acts that happened while you could not see them
 let gain = null;
 let lastNumber = 0;
+let lastClear = -9;
+let row = 0; // place in a run of kills from the same shot, so they fall one after another
+const news = new Set(['recruit', 'abilityReady', 'abilityLevel', 'promoted', 'drop', 'yardItem', 'clue']);
+// Everything the core reports comes through here once, whoever asked for it
+function tell(events) {
+  const covered = document.hidden || modal.open || !!run;
+  if (events.some((e) => e.type === 'firstDoubleAct')) for (const e of events) if (e.type === 'doubleAct') e.first = true;
+  row = 0;
+  for (const e of events) {
+    if (!covered) {
+      if (e.type === 'doubleAct' && !e.first && unseen.delete(e.id)) {
+        e.first = true;
+        show({ ...e, type: 'firstDoubleAct' });
+      }
+      happen(e);
+      continue;
+    }
+    if (e.type === 'firstDoubleAct') unseen.add(e.id);
+    else if (e.type === 'drop') finds.unshift(e.item.id);
+    else if (news.has(e.type)) show(e);
+  }
+}
 function happen(e) {
   const pass = passes[e.kind];
-  const wait = e.type === 'damage' || e.type === 'kill' ? (pass ? passDelay(e.kind, inLine(e.target)?.x ?? W / 2) : e.kind === 'grenade' ? 0.4 : e.kind === 'recorded_delivery' ? 0.55 : 0) : 0;
+  const z = e.target === null ? null : inLine(e.target);
+  const hurt = e.type === 'damage' || e.type === 'kill';
+  const wait = !hurt ? 0 : pass ? passDelay(e.kind, z?.x ?? W / 2) : e.kind === 'grenade' ? 0.4 : e.kind === 'recorded_delivery' ? 0.55 : Math.min(row, 9) * 0.042;
+  if (e.type === 'kill' && !pass) row++;
   if (wait) {
-    const z = e.type === 'kill' && inLine(e.target);
-    if (z) z.doomed = true;
+    if (z && e.type === 'kill') z.doomed = true;
     return after(wait, () => show(e));
   }
   show(e);
@@ -778,20 +902,19 @@ function show(e) {
       z.flash = 0.09;
       const [x, y] = chest(z);
       const y0 = y - (z.b ? 60 : 34);
-      if (heroKinds.has(e.kind)) {
+      if (e.source === 'hero' && heroKinds.has(e.kind)) {
         z.crit = e.kind === 'critical';
         if (e.kind === 'shove' || (V.training[0].level >= 25 && e.kind !== 'shot')) if (!z.b) z.push = Math.min(26, z.push + 14);
         if (e.kind === 'burst') for (const a of [-14, 14]) add(0.14, (r) => tracer(...muzzle(), x, y + a, '#ffe570', 1 - r, 4));
-        // The core caps a hit at the health that was left. Show what the shot was worth, as the upgrades panel does.
-        const each = V.stats.hit * (z.crit ? 2 + 0.25 * Math.floor(V.training[2].level / 25) : 1);
+        // What the shots were worth, not only the health that was left to take
         if (settings.numbers === 'on' && (z.crit || clock - lastNumber > 0.22)) {
           lastNumber = clock;
-          float(x + (Math.random() - 0.3) * 40, y0, small(each) + (z.crit ? '!' : ''), z.crit ? 40 : 25, z.crit ? '#ff8a5c' : '#ffe570');
+          float(x + (Math.random() - 0.3) * 40, y0, small(e.worth) + (z.crit ? '!' : ''), z.crit ? 40 : 25, z.crit ? '#ff8a5c' : '#ffe570');
         }
       } else if (e.source === 'hero' || e.kind !== 'shot') {
         const who = { grenade: '#ffb347', car: '#ff8a78', geoffrey: '#fff7da', sentry: '#8fd8ff', recorded_delivery: '#ff8d7a', arc: '#ffe98a', wreck: '#ff8a5c', bees: '#ffce3a' }[e.kind] || '#fff7da';
         if (e.kind === 'arc') {
-          const lead = line2.find((q) => !q.gone);
+          const lead = leader();
           if (lead) add(0.18, () => zap(chest(lead), [x, y]));
         }
         if (settings.numbers === 'on' && (!['sentry', 'wreck', 'bees'].includes(e.kind) || Math.random() < 0.5)) float(x + 16, y0 - 8, small(e.amount), ['sentry', 'wreck', 'bees', 'arc'].includes(e.kind) ? 23 : 36, who);
@@ -804,14 +927,18 @@ function show(e) {
       line2.splice(line2.indexOf(z), 1);
       if (z.x < W + 60) {
         topple(z, e.kind === 'car' || e.kind === 'geoffrey');
-        loot(z.x, z.y - 40, 'money', z.b ? 14 : 1 + (z.id % 2));
+        // How each gun shows off when it is far too strong for them
+        if (V.stats.power > V.goal * 6 && fx.length < 90) overkill(z);
+        loot(z.x, z.y - 40, 'money', z.boss ? 14 : z.b ? 6 : fx.length > 45 ? 0 : 1);
       }
       if (z.b) {
-        shake = 12;
-        burst(z.x, z.y - 80, 170);
-        boom();
-        banner('SHIFT SAVED', V.stage === 3 ? 'THE NEW STARTER IS DOWN' : 'BOSS DOWN', '#ffe570', 1.8);
-        cheer = clock + 3.5;
+        burst(z.x, z.y - z.tall / 2, z.boss ? 170 : 110);
+        if (clock - lastClear > 3) boom();
+        shake = z.boss ? 12 : 6;
+        if (z.boss) {
+          banner('SHIFT SAVED', z.name.toUpperCase() + ' IS DOWN', '#ffe570', 1.8);
+          cheer = clock + 2.2;
+        }
       }
       break;
     }
@@ -821,7 +948,7 @@ function show(e) {
     case 'doubleAct': {
       const r = byId(C.recruits, e.source);
       actArt[e.id]?.(e);
-      if (S.seen.includes(e.id) && !e.first) banner(byId(C.acts, e.id).name.toUpperCase(), r.name.toUpperCase(), tones[r.rarity], 1.3);
+      if (S.seen.includes(e.id) && !e.first) float(mateAt(r.id)[0] + 60, mateAt(r.id)[1] - 128, byId(C.acts, e.id).name.toUpperCase() + '!', 24, tones[r.rarity], 1.3);
       break;
     }
     case 'firstDoubleAct': {
@@ -839,14 +966,36 @@ function show(e) {
       gearDrop(e.item, Math.min(W - 130, inLineFront() + 40), 385);
       finds.unshift(e.item.id);
       break;
-    case 'patrol':
-      loot(Math.min(W - 160, inLineFront() + 80), 330, 'scrap', 3);
+    case 'multi':
+      if (e.kills >= 4 && e.source === 'hero' && clock - lastMulti > 1.6) {
+        lastMulti = clock;
+        after(0.16, () => float(W * 0.7, 190, e.kills + ' IN ONE GO!', 34, '#ffe570', 0.9));
+      }
       break;
+    case 'patrol':
+      loot(Math.min(W - 160, inLineFront() + 80), 330, 'scrap', 1);
+      break;
+    case 'failed': {
+      const who = bigOne(e.stage).name;
+      const left = Math.max(1, Math.ceil(e.left * 100));
+      banner(left <= 25 ? 'SO CLOSE!' : who.toUpperCase() + ' GOT AWAY', left <= 25 ? 'HE HAD ' + left + '% LEFT' : left + '% HEALTH LEFT', '#ffb347', 2.4);
+      say('Nothing lost. You earn on stage ' + (e.stage - 1) + ' and go back for ' + who + ' when you are stronger.');
+      tune([392, 330, 262], 0.12);
+      break;
+    }
     case 'stage':
       if (e.cleared) {
-        banner('STAGE ' + e.cleared + ' CLEARED', 'KEEP PUSHING', '#a8f060', 1.4);
-        tune([523, 659, 784], 0.07);
-      } else say('Strong enough. Back to pushing stage ' + e.stage);
+        loot(Math.min(W - 160, inLineFront() + 80), 330, 'scrap', 3);
+        // Racing through easy stages should feel like racing, not like reading
+        if (e.cleared % 10 === 0) after(1.2, () => banner('OFF TO ' + places[placeOf(e.stage)][1].toUpperCase(), 'STAGE ' + e.stage, '#81f2da', 1.6));
+        else if (clock - lastClear > 6) banner('STAGE ' + e.cleared + ' CLEARED', 'KEEP PUSHING', '#a8f060', 1.2);
+        else bump('location');
+        if (clock - lastClear > 1) tune([523, 659, 784], 0.07);
+        lastClear = clock;
+      } else {
+        const who = bigOne(e.stage).name;
+        say('Stronger now. Back to stage ' + e.stage + ' for ' + who + '.');
+      }
       break;
     case 'levelUp':
       float(HERO.x + 20, 180, 'LEVEL ' + e.level, 38, '#81f2da', 1.4);
@@ -859,7 +1008,8 @@ function show(e) {
       break;
     }
     case 'bossStart':
-      banner(e.stage === 3 ? 'THE NEW STARTER' : 'BOSS', e.stage === 3 ? 'SOMEBODY BIG IS COMING' : 'STAGE ' + e.stage, '#ff5f7a', 2);
+      if (clock - lastClear < 5 && e.stage % 10) break;
+      banner(bigOne(e.stage).name.toUpperCase(), e.stage % 10 ? 'SOMEBODY BIG IS COMING' : 'BOSS • STAGE ' + e.stage, '#ff5f7a', 1.7);
       beep(90, 0.9, 0.1, 'sawtooth', 0, 0.6);
       break;
     case 'crewDown':
@@ -884,6 +1034,9 @@ function show(e) {
     case 'abilityReady':
       if (!known.has(e.id)) reveals.push(() => learn(e.id));
       break;
+    case 'abilityLevel':
+      toast(byId(C.abilities, e.id).name, 'Now level ' + e.level, tones[byId(C.abilities, e.id).rarity], () => tab('abilities'));
+      break;
     case 'promoted':
       cheer = clock + 5;
       reveals.push(() => rankCard(e.rank));
@@ -893,12 +1046,28 @@ function show(e) {
       break;
   }
 }
+let lastMulti = -9;
+function overkill(z) {
+  const [x, y] = chest(z);
+  const w = V.kit[0].w;
+  const col = accents[w];
+  if (w === 4) burst(x, y, 70, '#a7ff6a');
+  else if (w === 3) add(0.22, (r) => tracer(x - 120, y, W, y, col, 1 - r, 9 * (1 - r)));
+  else if (w === 2) for (const a of [-0.5, 0, 0.5]) add(0.2, (r) => tracer(x, y, x + Math.cos(a) * 150, y + Math.sin(a) * 150, col, 1 - r, 5));
+  else
+    add(0.35, (r) => {
+      c.save();
+      c.globalAlpha = 1 - r;
+      dot(x, y, 24 + 62 * r, null, col, 8 * (1 - r) + 1);
+      c.restore();
+    });
+}
 let newYard = null;
 let cheer = 0;
 let returned = null;
 const finds = [];
 const known = new Set();
-const inLineFront = () => Math.min(W - 60, line2.find((z) => !z.gone)?.x ?? W * 0.6);
+const inLineFront = () => Math.min(W - 60, leader()?.x ?? W * 0.6);
 function zap(a, b) {
   const pts = [a];
   for (let i = 1; i < 6; i++) pts.push([a[0] + ((b[0] - a[0]) * i) / 6 + (Math.random() - 0.5) * 26, a[1] + ((b[1] - a[1]) * i) / 6 + (Math.random() - 0.5) * 30]);
@@ -1026,7 +1195,7 @@ function draw(dt) {
   backdrop(H, t);
   yardView(t);
   const gunOf = tool(V.kit[0]);
-  const lead = line2.find((z) => !z.gone);
+  const lead = leader();
   if (lead) {
     const [x, y] = chest(lead);
     aim = [aim[0] + (Math.min(W + 40, x) - aim[0]) * Math.min(1, dt * 14), aim[1] + (y - aim[1]) * Math.min(1, dt * 14)];
@@ -1084,6 +1253,8 @@ function draw(dt) {
     }
   });
   list.sort((a, b) => a.y - b.y).forEach((x) => x.f());
+  const big = line2.find((z) => z.b && !z.gone);
+  if (big) namePlate(big);
   if (outfit.pal && outfit.pal !== 'none') palSprite(outfit.pal, 300, 398, 1.1, t);
   if (lead && lead.x < W + 40 && cheer <= t) {
     const col = accents[V.kit[0].w];
@@ -1162,10 +1333,11 @@ modal.onclick = (e) => {
 };
 // Every change goes through here, so the power gained can always be shown
 function act(name, details = {}) {
+  if (stale) return { ok: false, events: [] };
   const was = V.stats.power / calm();
   const r = NSCore.act(S, name, details, now());
   refresh();
-  r.events.forEach(happen);
+  tell(r.events);
   const diff = V.stats.power / calm() - was;
   if (r.ok && ['buy', 'equip', 'best', 'promote'].includes(name) && Math.abs(diff) >= 1) {
     gain = { by: Math.round(diff + (gain && clock - gain.at < 0.9 ? gain.by : 0)), at: clock };
@@ -1203,7 +1375,11 @@ function photo(id, w = 300, h = 200) {
     drawRecruit(id, w * 0.53, h - 10, { scale: s, aim: [w * 4, h * 0.4], time: 1.2 });
   });
 }
+// Cards wait until your hands are still, so nothing jumps in front of a tap
+let touched = -9999;
+addEventListener('pointerdown', () => (touched = performance.now()), true);
 function nextReveal() {
+  if (performance.now() - touched < 2200 || holding) return;
   if (reveals.length && !modal.open && !run && !document.hidden && banners.length === 0) reveals.shift()();
 }
 function meet(id) {
@@ -1225,7 +1401,7 @@ function learn(id) {
   go('Nice', shut, 'green');
 }
 function rankCard(rank) {
-  const go = open(C.ranks[rank].name + ' survivor', '<div class="big hero" id="pic"></div><p class="centre">You are now <b style="color:' + tones[rank] + '">' + C.ranks[rank].name + '</b> for good. All your damage goes up by 16%' + (rank === 1 ? ', and your third ability slot is open.' : '.') + '</p>');
+  const go = open(C.ranks[rank].name + ' survivor', '<div class="big hero" id="pic"></div><p class="centre">You are now <b style="color:' + tones[rank] + '">' + C.ranks[rank].name + '</b> for good. All your damage goes up by 35%' + (rank === 1 ? ', and your third ability slot is open.' : '.') + '</p>');
   const n = drawOn(document.createElement('canvas'), 260, 230, () => {
     glow(120, 120, 120, tones[rank] + '99');
     NS.survivor(108, 214, { scale: 1.6, gun: tool(V.kit[0]), aim: [900, 90], time: 1.2, outfit });
@@ -1241,7 +1417,7 @@ function report(e, before) {
     return r.clues.slice(from, p.clues).map((q) => '<li>' + q + '</li>');
   });
   const pinned = byId(C.recruits, V.pin);
-  const go = open('Shift report', '<small>While you were away · ' + span(e.elapsed / 1000) + '</small><div class="tallies"><div><b>' + fmt(e.kills) + '</b>zombies</div><div><b>$' + fmt(e.cents / 100) + '</b>earned</div><div><b>' + e.drops + '</b>found</div><div><b>' + e.stages + '</b>' + (e.stages === 1 ? 'stage' : 'stages') + '</div></div>' + (posters.length ? '<div class="info"><small>Search update</small><ul>' + posters.join('') + '</ul>' + (pinned && !e.recruits.length ? '<p>Still looking for ' + pinned.name + '.</p>' : '') + '</div>' : pinned ? '<p>Your patrols are still looking for ' + pinned.name + '.</p>' : '') + '<p>Everything has been added already.</p>');
+  const go = open('Shift report', '<small>While you were away · ' + span(e.elapsed / 1000) + '</small><div class="tallies"><div><b>' + fmt(e.kills) + '</b>zombies</div><div><b>$' + fmt(e.cents / 100) + '</b>earned</div><div><b>' + e.drops + '</b>found</div><div><b>' + e.stages + '</b>' + (e.stages === 1 ? 'stage' : 'stages') + '</div></div>' + (posters.length ? '<div class="info"><small>Search update</small><ul>' + posters.join('') + '</ul>' + (pinned && !e.recruits.length ? '<p>Still looking for ' + pinned.name + '.</p>' : '') + '</div>' : pinned ? '<p>The search goes on for ' + pinned.name + '.</p>' : '') + '<p>Everything has been added already. While the game is open, even in another tab, you earn <b>double</b>.</p>');
   go('Continue', shut, 'green');
   for (const id of e.recruits) reveals.push(() => meet(id));
 }
@@ -1276,7 +1452,7 @@ function buildYou() {
     const row = make('div', 'up', '<span class="dot" style="--tone:' + { damage: '#ff8a5c', rate: '#ffe570', crit: '#c895ff' }[m.id] + '"></span><div class="what"><strong>' + m.name + '</strong><span class="lvl"></span><span class="track"><i></i></span><span class="goal"></span></div><b class="val"></b>');
     const b = button(row, '', null, 'green buy');
     const buy = () => {
-      const { ok } = act('buy', { id: m.id });
+      const { ok } = act('buy', { id: m.id, n: many === Infinity ? 100000 : many });
       if (ok) beep(700, 0.06, 0.04, 'triangle', 0, 1.4);
       return ok;
     };
@@ -1304,6 +1480,14 @@ function buildYou() {
     rows[m.id] = row;
   }
 }
+let many = 1;
+document.querySelectorAll('#many button').forEach((b) => {
+  b.onclick = () => {
+    many = +b.dataset.n || Infinity;
+    document.querySelectorAll('#many button').forEach((x) => x.classList.toggle('on', x === b));
+    paintPanels(true);
+  };
+});
 function paintYou() {
   const vals = { damage: small(V.stats.hit) + ' a shot', rate: V.stats.shots.toFixed(1) + ' / sec', crit: (V.stats.crit * 100).toFixed(1) + '%' };
   for (const t of V.training) {
@@ -1311,10 +1495,11 @@ function paintYou() {
     const m = byId(C.milestones, t.id);
     row.querySelector('.lvl').textContent = 'Lv ' + t.level;
     row.querySelector('i').style.width = ((t.level % 25) / 25) * 100 + '%';
-    row.querySelector('.goal').textContent = 'Lv ' + t.next + ': ' + (t.next === 25 ? m.effect : 'stronger ' + { damage: 'shoves', rate: 'bursts', crit: 'criticals' }[t.id]);
+    row.querySelector('.goal').textContent = 'Lv ' + t.next + ': ' + (t.next === 25 ? m.effect : { damage: '40% more damage', rate: '20% more damage', crit: 'harder criticals' }[t.id]);
     row.querySelector('.val').textContent = vals[t.id];
     const b = row.querySelector('.buy');
-    b.textContent = '$' + fmt(t.cost);
+    const q = many === 1 ? { n: 1, cost: t.cost } : NSCore.quote(S, t.id, many);
+    b.innerHTML = '$' + fmt(q.cost) + (many === 1 ? '' : '<small>+' + q.n + '</small>');
     b.disabled = V.coins < t.cost;
   }
   const next = C.ranks[V.rank + 1];
@@ -1341,7 +1526,7 @@ function paintAbilities() {
     const found = byId(V.posters, r.id).found;
     const b = cardButton((on ? 'equipped ' : '') + (v.level ? '' : 'missing'), tones[a.rarity]);
     b.append(abilityIcon(a.id, !v.level));
-    b.append(make('div', '', '<strong>' + (v.level ? a.name : '???') + '</strong><small>' + C.rarities[a.rarity] + (v.level ? ' · Lv ' + v.level : '') + '</small><span>' + (v.level ? a.description : 'Not found yet. Ability cards come from patrols and bosses.') + '</span>' + (v.level ? '<span class="act">' + (v.act ? '★ ' + byId(C.acts, v.act).name + ' with ' + r.name : found ? 'Put ' + r.name + ' in your crew for a Double Act' : 'Somebody out there would love this') + '</span>' : '')));
+    b.append(make('div', '', '<strong>' + (v.level ? a.name : '???') + '</strong><small>' + C.rarities[a.rarity] + (v.level ? ' · Lv ' + v.level + ' · ' + v.copies + '/' + v.needed + ' cards' : '') + '</small><span>' + (v.level ? a.description : 'Not found yet. Ability cards come from patrols and bosses.') + '</span>' + (v.level ? '<span class="act">' + (v.act ? '★ ' + byId(C.acts, v.act).name + ' with ' + r.name : found ? 'Put ' + r.name + ' in your crew for a Double Act' : 'Somebody out there would love this') + '</span>' : '')));
     if (on) b.append(make('em', 'tag', 'In use'));
     b.disabled = !v.level;
     b.onclick = () => chooseSlot(a);
@@ -1350,7 +1535,7 @@ function paintAbilities() {
 }
 function chooseSlot(a) {
   const v = byId(V.abilities, a.id);
-  const go = open(a.name, '<div class="big" id="pic"></div><p class="centre">' + C.rarities[a.rarity] + ' · Lv ' + v.level + ' · every ' + a.cooldown / 1000 + 's</p><p class="centre">' + a.description + '</p><p class="centre">Finding this card again raises its level.</p>');
+  const go = open(a.name, '<div class="big" id="pic"></div><p class="centre">' + C.rarities[a.rarity] + ' · Lv ' + v.level + ' · every ' + a.cooldown / 1000 + 's</p><p class="centre">' + a.description + '</p><p class="centre">' + plural(v.needed - v.copies, 'more card') + ' to level ' + (v.level + 1) + '.</p>');
   el('pic').append(abilityIcon(a.id));
   const at = V.slots.indexOf(a.id);
   for (let i = 0; i < V.slotCount; i++) {
@@ -1365,7 +1550,7 @@ function paintCrew() {
   box.innerHTML = '';
   const total = Object.values(V.damage).reduce((a, b) => a + b, 0) || 1;
   const list = C.recruits.filter((r) => byId(V.posters, r.id).found);
-  if (!list.length) box.append(make('p', 'centre', 'Nobody yet. Your patrols are looking for ' + (byId(C.recruits, V.pin)?.name || 'someone') + '.'));
+  if (!list.length) box.append(make('p', 'centre', 'Nobody yet. The search is on for ' + (byId(C.recruits, V.pin)?.name || 'someone') + '.'));
   for (const r of list) {
     const p = byId(V.posters, r.id);
     const on = V.crew.includes(r.id);
@@ -1415,7 +1600,7 @@ function openPoster(id) {
   const p = byId(V.posters, id);
   if (p.found) return chooseMate(r);
   const clues = r.clues.map((q, i) => '<li class="' + (i < p.clues ? '' : 'off') + '">' + (i < p.clues ? q : 'Still looking…') + '</li>').join('');
-  const go = open('Missing person', '<div class="big" id="pic"></div><p class="centre" style="color:' + tones[r.rarity] + '">' + C.rarities[r.rarity] + '</p><div class="info"><small>Clues</small><ul>' + clues + '</ul></div><p>' + (p.pinned ? 'Your patrols are searching now, about ' + span((r.search * (1 - p.progress)) / 1000) + ' to go. They keep looking while you are away.' : 'Pin this poster and your patrols will search while they fight, even while you are away. You never lose a clue.') + '</p>');
+  const go = open('Missing person', '<div class="big" id="pic"></div><p class="centre" style="color:' + tones[r.rarity] + '">' + C.rarities[r.rarity] + '</p><div class="info"><small>Clues</small><ul>' + clues + '</ul></div><p>' + (p.pinned ? 'The search is on, about ' + span((r.search * (1 - p.progress)) / 1000) + ' to go. It carries on while you are away.' : 'Pin this poster and the search goes on while you fight, and while you are away. You never lose a clue.') + '</p>');
   const pic = silhouette(id, 190, 180, 1.2, '#0b1020').cloneNode();
   pic.getContext('2d').drawImage(silhouette(id, 190, 180, 1.2, '#0b1020'), 0, 0);
   el('pic').append(pic);
@@ -1471,6 +1656,14 @@ function detail(id) {
   } else {
     go('Put on', () => (act('equip', { id }), shut()), 'green');
     go('Scrap for ' + o.salvage, () => (act('scrap', { ids: [id] }), inventory())).disabled = !!o.lock;
+  }
+  if (!o.s) {
+    const k = V.tuning[w];
+    if (!k.unlocked) el('modal').querySelector('.info').append(make('div', '', 'Calibration opens after stage 25.'));
+    else {
+      el('modal').querySelector('.info').append(make('div', '', '<br><b>Calibration ' + k.level + ' / 10</b> · every ' + C.weapons[w] + ' you own<br>' + (k.level ? 'Extra shot at the next zombie worth ' + Math.round(k.follow * 100) + '% on stages that suit it.' : 'Adds an extra shot at the next zombie on stages that suit it.')));
+      if (k.cost) go('Calibrate for ' + fmt(k.cost) + ' scrap', () => (act('calibrate', { w }), detail(id))).disabled = V.scrap < k.cost;
+    }
   }
   go(o.lock ? 'Stop keeping safe' : 'Keep safe', () => (act('keep', { id }), detail(id)));
 }
@@ -1543,15 +1736,14 @@ function confirmScrap() {
 // ---------- Stages, help ----------
 el('route').onclick = () => {
   const n = V.frontier.stage;
-  const ok = V.frontier.power >= V.frontier.goal;
-  const opts = Array.from({ length: V.cleared }, (_, i) => V.cleared - i).map((x) => '<option value="' + x + '"' + (x === V.farm ? ' selected' : '') + '>Stage ' + x + '</option>').join('');
-  const go = open('Stages', '<div class="info"><b>Stage ' + n + ' • ' + C.types[V.frontier.match] + '</b><br>A ' + C.weapons[V.frontier.match] + ' does 50% more damage here.<br>Power needed ' + fmt(V.frontier.goal) + ' · You have ' + fmt(V.frontier.power) + '</div><p>You push on by yourself. If a stage is too hard, you farm the last one you cleared until you are strong enough.</p>' + (V.cleared ? '<p>Or stay on a cleared stage: <select id="farm">' + opts + '</select></p>' : ''));
+  const opts = Array.from({ length: Math.min(300, V.cleared) }, (_, i) => (i < 200 || V.cleared <= 300 ? V.cleared - i : 300 - i)).map((x) => '<option value="' + x + '"' + (x === V.farm ? ' selected' : '') + '>Stage ' + x + '</option>').join('');
+  const go = open('Stages', '<div class="info"><b>Stage ' + n + ' • ' + C.types[V.frontier.match] + '</b><br>A ' + C.weapons[V.frontier.match] + ' does 50% more damage here.<br>Power needed ' + fmt(V.frontier.goal) + ' · You have ' + fmt(V.frontier.power) + '</div><p>You push on by yourself. If a big zombie beats you, you earn on the last stage you cleared until you are stronger.</p>' + (V.cleared ? '<p>Or stay on a cleared stage: <select id="farm">' + opts + '</select></p>' : ''));
   if (V.cleared) go('Farm', () => (act('farm', { stage: +el('farm').value }), shut()));
-  if (V.farm && V.cleared < 100) go(V.hold ? (ok ? 'Push • ' + n : 'Push when ready') : 'Pushes when ready', () => (act('push'), shut()), 'green').disabled = !V.hold;
+  if (V.farm) go('Push • ' + n, () => (act('push'), shut()), 'green');
   else go('Done', shut, 'green');
 };
 el('help').onclick = () => {
-  const go = open('How Night Shift works', '<ul class="guide"><li><b>Your survivor fights by himself,</b> also while you are away, for up to 12 hours.</li><li><b>Spend cash under the fight.</b> Hold a button to keep buying. Every 25 levels something visibly changes.</li><li><b>Pin a missing person</b> on the noticeboard. Your patrols find clues, bring things home and then find them.</li><li><b>Double Acts:</b> each recruit changes how one of your abilities works. Have both in use and it happens by itself.</li><li><b>Bosses at stage 10 and 25</b> let your survivor rank up for good.</li><li><b>Better gear</b> puts on the best things you have found for this stage.</li></ul>');
+  const go = open('How Night Shift works', '<ul class="guide"><li><b>Your survivor fights by himself,</b> also while you are away, for up to 12 hours.</li><li><b>Spend cash under the fight.</b> Hold a button to keep buying. Every 25 levels is a big jump, and there is no last level.</li><li><b>Every stage</b> is three crowds and one big zombie. Beat him within 30 seconds. If he wins you lose nothing, and you go back for him when you are stronger.</li><li><b>Double pay</b> while the game is open, even in another tab.</li><li><b>Pin a missing person</b> on the noticeboard. You find clues, then things of theirs, then them.</li><li><b>Double Acts:</b> each recruit changes how one of your abilities works. Have both in use and it happens by itself.</li><li><b>Bosses at stages 10, 25, 50, 75 and 100</b> let your survivor rank up for good.</li><li><b>Better gear</b> puts on the best things you have found for this stage.</li></ul>');
   go('Got it', shut, 'green');
 };
 el('levelbar').onclick = () => {
@@ -1626,7 +1818,7 @@ function paintTop() {
   txt('money', fmt(V.coins));
   txt('scrap', fmt(V.scrap));
   txt('place', 'Stage ' + V.stage);
-  txt('status', (V.farm ? 'Farming · ' : '') + C.types[V.match] + ' · Patrol ' + (V.step + 1) + '/' + V.patrols);
+  txt('status', V.farm ? (V.hold ? 'Farming' : 'Earning') + ' · Wave ' + (V.step + 1) + '/4' : 'Wave ' + (V.step + 1) + '/4');
   el('progress').style.width = V.progress * 100 + '%';
   txt('power', fmt(V.stats.power / calm()));
   txt('lvl', 'Lv ' + V.level);
@@ -1634,7 +1826,9 @@ function paintTop() {
   el('xpbar').style.width = Math.min(100, ((V.xp - base) / (V.level ** 2 * 60 - base)) * 100) + '%';
   txt('tally', fmt(V.total) + ' kills');
   const w = V.kit[0];
-  txt('match', w.w === V.match ? C.types[V.match] + ': your ' + w.name + ' does ' + (w.r === 4 ? 85 : 50) + '% more damage' : C.types[V.match] + ': a ' + C.weapons[V.match] + ' does 50% more damage');
+  const b = V.block;
+  if (b && V.farm && !V.hold) txt('match', bigOne(b.stage).name + ' beat you with ' + Math.max(1, Math.ceil(b.left * 100)) + '% health left. Get ' + Math.max(1, Math.ceil((Math.min(V.frontier.goal, b.power * 1.1) / V.frontier.power - 1) * 100)) + '% stronger and you go back for more.');
+  else txt('match', w.w === V.match ? C.types[V.match] + ': your ' + w.name + ' does ' + (w.r === 4 ? 85 : 50) + '% more damage' : C.types[V.match] + ': a ' + C.weapons[V.match] + ' does 50% more damage');
   document.querySelector('[data-tab=gear]').classList.toggle('news', better());
   document.querySelector('[data-tab=you]').classList.toggle('news', !!V.promotion);
 }
@@ -1882,10 +2076,12 @@ let lastFrame = 0;
 let lastTop = 0;
 function forward() {
   const before = V;
+  if (stale) return;
   const events = NSCore.advance(S, now());
   refresh();
   if (events[0]?.type === 'returned') {
     line2 = [];
+    waveNow = -1;
     fx = [];
     later = [];
     if (events[0].elapsed > 120000 && !run) reveals.unshift(() => report(events[0], before));
@@ -1893,9 +2089,7 @@ function forward() {
     for (const a of V.abilities) if (a.level) known.add(a.id);
     return;
   }
-  if (events.some((e) => e.type === 'firstDoubleAct')) for (const e of events) if (e.type === 'doubleAct') e.first = true;
-  if (!run) events.forEach(happen);
-  else for (const e of events) if (e.type === 'recruit' || e.type === 'abilityReady') show(e);
+  tell(events);
 }
 function frame(t) {
   requestAnimationFrame(frame);
@@ -1925,6 +2119,7 @@ function frame(t) {
     later.splice(later.indexOf(l), 1);
     l.fn();
   }
+  moveOn(dt);
   lineUp(dt * speed);
   draw(dt * speed);
 }
@@ -1941,8 +2136,20 @@ document.addEventListener('visibilitychange', () => {
   } else {
     lastFrame = performance.now();
     forward();
+    line2 = [];
+    waveNow = -1;
   }
 });
+// A tab in the background is still on shift, so it keeps earning double
+let quiet = 0;
+setInterval(() => {
+  if (!S || !V || !document.hidden) return;
+  forward();
+  if (now() - quiet > 20000) {
+    quiet = now();
+    save();
+  }
+}, 1000);
 addEventListener('pagehide', () => !document.hidden && checkpoint());
 let resizeTimer = 0;
 addEventListener('resize', () => {
@@ -1966,7 +2173,7 @@ function start() {
   paintTop();
   save();
   if (moved)
-    reveals.unshift(() => open('Welcome to the new Night Shift', '<p>Everything you had is still here: your gear, cash, level and stages.</p><ul class="guide"><li><b>New:</b> cash upgrades right under the fight.</li><li><b>New:</b> missing people to find. Your patrols are already looking for the first one.</li><li><b>New:</b> abilities that fire by themselves, and Double Acts with your crew.</li><li><b>New:</b> your survivor can rank up.</li></ul>')('Let’s go', shut, 'green'));
+    reveals.unshift(() => open('Welcome to the new Night Shift', '<p>Everything you had is still here: your gear, cash, level and stages.</p><ul class="guide"><li><b>New:</b> cash upgrades right under the fight, and they never run out.</li><li><b>New:</b> old zombies stay as weak as they were, so go back and flatten them.</li><li><b>New:</b> double pay while the game is open.</li><li><b>New:</b> missing people to find. The search for the first one has already started.</li><li><b>New:</b> abilities that fire by themselves, and Double Acts with your crew.</li><li><b>New:</b> your survivor can rank up.</li></ul>')('Let’s go', shut, 'green'));
   setInterval(() => !document.hidden && checkpoint(), 4000);
   document.fonts?.load('italic 700 30px Barlow');
   lastFrame = performance.now();
