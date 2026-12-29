@@ -355,7 +355,7 @@ class Run {
     this.emit=emit;this.mode='ready';this.wave=1;this.time=0;this.tier=0;this.buff=noBuff;this.wall=Array(LANES).fill(tiers[0]);
     this.dent=Array(LANES).fill(0);this.combo=0;this.best=0;this.kills=0;this.cash=0;this.earnings=0;this.shots=0;this.headshots=0;
     this.score=0;this.spent=0;this.continues=0;this.bosses=0;this.headkills=0;this.topKill=0;this.topGun=0;this.fired=0;this.revived=0;this.legacy=0;this.touched=0;this.missed=0;this.fixed=0;this.fitted=0;this.globs=[];
-    this.fate=Math.floor(Math.random()*2147483647);this.rid=1+Math.floor(Math.random()*2147483646);this.planned=null;this.boons={};this.contract='';this.stall=null;this.event='';this.report=null;this.active={};this.gift=this.held=0;this.offer=null;this.rules={};this.daily='';this.bears=0;this.charged=[];this.chargeStep=0;this.chargeReady=0;this.seen=0;this.spared=0;this.sight=[];this.mending=-1;this.mendTime=0;this.grace=0;this.rerolls=0;this.nana=0;this.landed=0;this.mends=0;this.boomkills=0;this.duckkills=0;this.trek=0;this.clock=0;this.still=0;this.tally=Array(guns.length).fill(0);this.heat=0;this.peelCount=0;this.away={};this.interest=0;this.coins=[];this.clearField();
+    this.fate=Math.floor(Math.random()*2147483647);this.rid=1+Math.floor(Math.random()*2147483646);this.planned=null;this.boons={};this.contract='';this.stall=null;this.event='';this.report=null;this.active={};this.gift=this.held=0;this.offer=null;this.rules={};this.daily='';this.bears=0;this.charged=[];this.proto=[];this.permits=0;this.chargeStep=0;this.chargeReady=0;this.seen=0;this.spared=0;this.sight=[];this.mending=-1;this.mendTime=0;this.grace=0;this.rerolls=0;this.nana=0;this.landed=0;this.mends=0;this.boomkills=0;this.duckkills=0;this.trek=0;this.clock=0;this.still=0;this.tally=Array(guns.length).fill(0);this.heat=0;this.peelCount=0;this.away={};this.interest=0;this.coins=[];this.clearField();
     this.spins=[];this.spunUntil=-1;this.heading=0;this.finAt=1;this.won=false;
     this.bullets=[];this.enemies=[];this.pending=[];this.queueTime=0;
     this.sentry=0;this.sentryMode=0;this.perkCash=0;this.done=0;this.total=waveCount(1);this.waveMoney=0;this.waveKills=0;
@@ -366,7 +366,7 @@ class Run {
   }
   get room(){return roomFor(this.wave)}
   // Everything thrown, placed or parked. None of it outlives the wave.
-  clearField(){this.fin=null;this.pillows=[];this.flock=[];this.catching=null;this.saved=0;this.petUsed=false;this.panicked=false;this.prime=-1;this.dry=false;this.lostCash=0;this.sentryHeat=0;this.sentryCool=0;this.sentryAim=0;this.ducks=[];this.crate=null;this.dropped=false;this.condemned=false;this.scuffed=false;this.workFor=0;this.workTick=0;this.marks=[];this.planks=[];this.daze=0;this.safeAt=0;this.brickAt=0;this.digAt=0;this.edge=0;this.trod=0;this.laneAt=-1;this.laneFor=0;this.laneMost=0;this.razed=false;this.peels=[];this.coins=[];this.stub=null;this.stubUsed=false;this.heat=0;this.bombs=[];this.fires=[];this.mines=[];this.turrets=[];this.cars=[];this.bear=null;this.bearAt=0;this.lonely=0;this.useCool=0;this.mending=-1;this.mendTime=0;this.sight=[]}
+  clearField(){this.fin=null;this.pillows=[];this.flock=[];this.catching=null;this.saved=0;this.petUsed=false;this.panicked=false;this.prime=-1;this.dry=false;this.lostCash=0;this.sentryHeat=0;this.sentryCool=0;this.sentryAim=0;this.ducks=[];this.crate=null;this.dropped=false;this.clearProto();this.condemned=false;this.scuffed=false;this.workFor=0;this.workTick=0;this.marks=[];this.planks=[];this.daze=0;this.safeAt=0;this.brickAt=0;this.digAt=0;this.edge=0;this.trod=0;this.laneAt=-1;this.laneFor=0;this.laneMost=0;this.razed=false;this.peels=[];this.coins=[];this.stub=null;this.stubUsed=false;this.heat=0;this.bombs=[];this.fires=[];this.mines=[];this.turrets=[];this.cars=[];this.bear=null;this.bearAt=0;this.lonely=0;this.useCool=0;this.mending=-1;this.mendTime=0;this.sight=[]}
   // A daily run has its own dice and its own twist.
   setDaily(day,rules){this.daily=day;this.planned=null;this.fate=Math.abs([...day].reduce((a,c)=>Math.imul(a,31)+c.charCodeAt(0)|0,23));this.rules=rules||{};this.arsenal=this.arsenal.map(g=>this.configure(g.id,g.mods));this.gun=this.arsenal[this.gun.id];for(const g of this.arsenal)if(this.ammo[g.id]!==undefined)this.ammo[g.id]=g.mag;this.wall.fill(this.wallMax);this.total=this.count(this.wave)}
   get plan(){return this.planned||=makePlan(this.fate,w=>this.bossWave(w))}
@@ -409,6 +409,7 @@ class Run {
     const g=buildGun(id,mods,this.permanent,this.paint[id],this.buff),{mag,reload}=this.rules;
     if(mag)g.mag=Math.max(1,Math.ceil(g.mag*mag));if(reload)g.reload*=reload;
     if(this.charged.includes(id)){g.charged=true;g.name=chargedNames[id];g.dmg*=2;g.mag=Math.ceil(g.mag*1.5)}
+    if(this.proto.includes(id))this.protoSpec(g);
     g.cost=this.price(g.cost);return g
   }
   price(n){return Math.round(n*(1-this.buff.shop))}
@@ -456,7 +457,7 @@ class Run {
     const {done,wall,tier,cash,kills,earnings,shots,headshots,best,combo,gun,ammo,score,spent,continues,bosses,headkills,topKill,topGun,fired,revived,legacy,touched,missed,fixed,fitted,gift,held,bears,chargeStep,chargeReady,seen,spared,rerolls,nana,landed,mends,boomkills,duckkills,still,daily,sentry,sentryMode,perkCash}=this;
     return {v:2,failed,done,wall:[...wall],tier,cash,kills,earnings,shots,headshots,best,combo,score,spent,continues,bosses,headkills,topKill,topGun,fired,revived,legacy,touched,missed,fixed,fitted,gift,held,bears,chargeStep,chargeReady,seen,spared,rerolls,nana,landed,mends,boomkills,duckkills,still,daily,sentry,sentryMode,perkCash,fin:this.finAt,trek:Math.round(this.trek),clock:Math.round(this.clock),contract:this.contract,fate:this.fate,rid:this.rid,boons:{...this.boons},stall:this.stall?[...this.stall]:null,tally:[...this.tally],charged:[...this.charged],
       offer:this.offer?[...this.offer]:null,active:Object.fromEntries(Object.entries(this.active).map(([k,v])=>[k,Math.max(.1,Math.round(v*10)/10)])),
-      gun:gun.id,mods:this.arsenal.map(g=>[...g.mods]),owned:guns.filter(g=>ammo[g.id]!==undefined).map(g=>g.id),had:this.had||0,nukeAt:this.nukeAt||0};
+      gun:gun.id,mods:this.arsenal.map(g=>[...g.mods]),owned:guns.filter(g=>ammo[g.id]!==undefined).map(g=>g.id),had:this.had||0,nukeAt:this.nukeAt||0,proto:[...this.proto],permits:this.permits};
   }
   resume(data){
     if(!data||this.mode!=='ready'||tiers[data.tier]===undefined)return false;
@@ -481,6 +482,8 @@ class Run {
        !data.wall.every(h=>valid(h)&&h<=tiers[data.tier]*1.5)||!Array.isArray(data.owned)||
        !data.owned.includes(0)||!data.owned.includes(data.gun)||!data.owned.every(i=>valid(i)&&guns[i]))return false;
     this.charged=Array.isArray(data.charged)?[...new Set(data.charged)].filter(i=>valid(i)&&guns[i]&&data.owned.includes(i)):[];
+    this.proto=Array.isArray(data.proto)?[...new Set(data.proto)].filter(i=>hasProto(i)&&data.owned.includes(i)&&data.mods?.[i]?.length>5):[];
+    this.permits=data.permits===undefined?permitsBy(data.done):valid(data.permits)?Math.min(99,data.permits):0;
     // Version one checkpoints did not have attachments.
     if(data.mods!==undefined){
       if(!Array.isArray(data.mods)||data.mods.length!==guns.length)return false;
@@ -708,12 +711,12 @@ class Run {
   // A fifth of what the gun and everything on it costs. The Pistol is not for sale.
   sellPrice(i){
     const g=this.arsenal[i];if(!i||!g||this.ammo[i]===undefined)return 0;
-    return Math.floor((g.cost+g.mods.reduce((n,k)=>n+this.price(optionsFor(i).find(m=>m.key===k)?.cost||0),0))*.2)
+    return Math.floor((g.cost+(this.protoOn(i)?this.price(protos[i].cost):0)+g.mods.reduce((n,k)=>n+this.price(optionsFor(i).find(m=>m.key===k)?.cost||0),0))*.2)
   }
   sell(i){
     const n=this.sellPrice(i);if(!n)return false;
     if(this.gun.id===i)this.equip(0);
-    this.had=(this.had||0)|1<<i;delete this.ammo[i];this.charged=this.charged.filter(k=>k!==i);this.arsenal[i]=this.configure(i,[]);
+    this.had=(this.had||0)|1<<i;delete this.ammo[i];this.charged=this.charged.filter(k=>k!==i);if(this.protoOn(i)){this.proto=this.proto.filter(k=>k!==i);this.permits++}this.arsenal[i]=this.configure(i,[]);
     this.cash+=n;this.emit('sold',{id:i,n});return true
   }
   // Every gun in the shop, in one run. Whatever has been sold since still counts.
@@ -758,6 +761,7 @@ class Run {
     const done=this.heat<.5?0:this.heat<=.9?1:2;this.heat=0;
     if(!this.ammo[g.id]){this.load();return}
     if(!this.active.ammo&&!g.money)this.ammo[g.id]--;
+    if(this.berserk>0&&g.id===8)this.ammo[8]=Math.min(g.mag,this.ammo[8]+1); // Maximum Disagreement costs nothing
     // Full strength from six rounds up, less for a gun that is always on its first shot
     const opener=this.prime===g.id&&!g.money?perkAt(this.permanent,'opener','rounds')*Math.min(1,g.mag/6):0;if(opener)this.prime=-1;
     this.shots++;this.fired|=1<<g.id;this.kick=.115;this.cool=1/(g.rate*(this.active.rate?1.5:1)*(this.boons.oil?1.3:this.boons.jam?.9:1)*(g.hot?1+g.hot*Math.min(10,this.combo):1));
@@ -767,13 +771,15 @@ class Run {
     this.bloom=Math.min(g.peak-g.rest,this.bloom+g.kick);this.settleDelay=.14;
     // Pellets share a shell, so a blast is one shot: one hit, one miss, one say in the combo.
     const n=g.pellets||1,shell=n>1?{left:n,hit:false,head:false,kills:0,heads:new Set(),x:barrel.x,y:barrel.y,dx:Math.cos(direction),dy:Math.sin(direction)}:null;
+    const crit=g.proto&&g.id===12&&(this.critical=(this.critical||0)+1)%5===0;
     const pull={back:false},peel=!!g.peel&&++this.peelCount%g.peel===0,dmg=g.dmg*(g.money?hpScale(this.wave)**.8:1)*(g.toast&&done===1?g.golden:1)*(1+opener);
-    this.emit('shot',{x:barrel.mx,y:barrel.my,a:direction,g,hand:this.lastHand,done:g.toast?done:0,hot:opener>0});
+    this.emit('shot',{x:barrel.mx,y:barrel.my,a:direction,g,hand:this.lastHand,done:g.toast?done:0,hot:opener>0,crit});
     for(let i=0;i<n;i++){
       const way=direction+(shell?((i+.5)/n*2-1)*g.cone*Math.PI/180*(.8+Math.random()*.4):0);
       const b={x:barrel.x,y:barrel.y,dx:Math.cos(a),dy:Math.sin(a),speed:g.speed,dmg,life:0,pull,color:opener?'#ff7a2b':g.color,id:g.id,result:null,shell,hot:opener>0,
-        last:!this.ammo[g.id]&&g.mag>1,pierce:g.pierce,ap:g.ap,pass:g.pass||g.toast&&done===1?new Set():null,through:0,past:0,charged:g.charged,splash:g.toast&&done===2?125:g.splash,splashDmg:g.toast&&done===2?.8:g.splashDmg,jumps:g.jumps,done,peel,punch:g.punch,limp:g.limp,
+        last:!this.ammo[g.id]&&g.mag>1,proto:g.proto,pierce:g.pierce,ap:g.ap,pass:g.pass||g.toast&&done===1?new Set():null,through:0,past:0,charged:g.charged,splash:g.toast&&done===2?125:g.splash,splashDmg:g.toast&&done===2?.8:g.splashDmg,jumps:g.jumps,done,peel,punch:g.punch,limp:g.limp,
         spun:this.time<this.spunUntil&&(g.id===3||g.id===6)&&!g.mods.includes('scope')};
+      if(crit){b.crit=true;b.dmg*=1.5;b.splash*=1.75;b.splashDmg*=1.25}if(g.proto&&g.id===0)b.color=i?'#ff9a3a':'#36e5ff';
       this.bullets.push(b);
       // Check for enemies against the barrel, then apply spread at the muzzle.
       this.advance(b,barrel.reach);
@@ -989,6 +995,7 @@ class Run {
     if(b.punch&&!kill&&!z.k.boss&&!shield&&!z.dig)this.shove(z,b);
     if(b.splash&&!b.burst){b.burst=true;this.boom(b.x,b.y,{r:b.splash*this.scale,dmg:b.dmg*b.splashDmg,id:b.id,by:'splash',skip:z})}
     if(b.jumps&&!b.burst){b.burst=true;this.zap(z,b)}
+    if(b.proto)this.protoHit(b,z,Math.max(0,dmg+Math.min(0,z.hp)))
   }
   // Knocked back along the lane. Whoever it lands on feels it too.
   shove(z,b){const heavy=[3,TANK,RIOT].includes(z.type);z.push=b.punch*(heavy?.37:1)*this.scale;z.lift=0;z.build=0;z.pushDmg=b.dmg*.6;z.bumped=new Set([z]);z.biting=false;z.windup=0}
@@ -1214,6 +1221,7 @@ class Run {
       b.x=b.x0+(b.x1-b.x0)*b.t;b.y=b.y0+(b.y1-b.y0)*b.t-190*S*4*b.t*(1-b.t)*.5;
       if(b.t<1)continue;
       if(b.key==='grenade')this.boom(b.x1,b.y1,{r:175*S,dmg:330*power,by:'item'});
+      else if(b.key==='shell')this.shellLands(b);
       else if(b.key==='pillow'){this.pillows.push({x:b.x1,y:b.y1,left:5,slept:new Set});this.emit('cosy',{x:b.x1,y:b.y1})}
       else{this.fires.push({x:b.x1,y:b.y1,left:7,rx:150*S,ry:62*S,tick:0});this.emit('fire',{x:b.x1,y:b.y1})}
     }
@@ -1340,6 +1348,7 @@ class Run {
     }
     for(const b of this.bullets)if(!b.result){b.life+=dt;this.advance(b,b.speed*dt)}
     this.bullets=this.bullets.filter(b=>!b.result);
+    this.protoTick(dt);
     this.field(dt);this.events(dt);if(this.flock?.length||this.catching)this.moveDucks(dt);
     this.enemies=this.enemies.filter(z=>z.hp>0);
     for(let i=0;i<LANES;i++)this.dent[i]=Math.max(0,this.dent[i]-dt);
@@ -1394,6 +1403,7 @@ class Run {
   cleared(){
       this.bullets=[];this.globs=[];this.flock=[];this.catching=null;this.score+=100*this.wave;
       this.contract='';
+      if(this.bossWave(this.wave)&&this.wave>=permitFrom)this.permits++;
       if(this.bossWave(this.wave))this.offer=rollOffer(this,this.daily?this.dealt(this.wave)[1]:Math.random);
       this.done=this.wave;this.settleEvent();this.bonus=clearPay(this.wave);this.bounty=this.bossWave(this.wave)?bountyFor(this.wave):0;if(this.bonus+this.bounty)this.grant(this.bonus+this.bounty);
       // Piggy Bank: a little on top of whatever you did not spend
@@ -1676,6 +1686,130 @@ Object.assign(Run.prototype,{
 // The waves this has been beaten at, and what they are called
 const endlessFeats=[[40,'overtime40'],[50,'half'],[60,'contract'],[80,'hours'],[100,'clocked']];
 if(typeof module==='object')module.exports={shiftKey,shifts,directed,contracts};
+
+// ---------- proto.js ----------
+// ---------- Prototypes ----------
+// The last thing that can happen to a gun. All six attachments, a Modification Permit from a late boss, and a lot of cash.
+// Each one has something it always does and a special attack. Side damage never touches the combo, gives no ammo and sets off nothing else.
+const permitFrom=15,specialGap=3;
+const protos={
+  0:{name:'Double Trouble',cost:10000,dmg:2.1,wait:9,special:'Six of the Best',always:'Fires both barrels of both pistols. Every shot is two.',does:'Six shots, six different heads, all at once.',note:'Please count your hands afterwards.'},
+  5:{name:'Arson Department',cost:40000,dmg:2.5,wait:8,special:'Fire Drill',always:'Rounds set zombies on fire.',does:'Fires a grenade where you aim. It does double to anybody already burning.',note:'The fire extinguisher is sold separately.'},
+  6:{name:'Red Thread',cost:55000,dmg:2.1,wait:11,special:'Loose Ends',always:'Every zombie you hit is tied to the last few. Hurt one and the others feel it.',does:'Ties up the nearest six and yanks them back up the lane.',note:'It was all connected.'},
+  8:{name:'Unreasonable Force',cost:75000,dmg:1.9,wait:14,special:'Maximum Disagreement',always:'Two side barrels pick their own targets while you shoot.',does:'Three seconds of everything at once. The side barrels go berserk and it uses no ammo.',note:'The word "reasonable" has been removed from the manual.'},
+  12:{name:'Critical Mass',cost:65000,dmg:1.7,wait:13,special:'Localised Sunrise',always:'Every fifth shot goes critical, with a much bigger blast.',does:'Drops a small sun. It drags everybody in, then goes off.',note:'If it hums, that is fine. If it stops humming, run.'},
+  14:{name:'The Duckling Clause',cost:100000,dmg:1.3,wait:14,special:'Dependent Allowance',always:'Every blast lets out two ducklings. They find somebody. They go off.',does:'Eight ducklings, one after another.',note:'It has started recognising people.'}
+};
+const protoIds=Object.keys(protos).map(Number),hasProto=id=>Object.hasOwn(protos,id);
+// Runs that were past the first permits before Prototypes existed get the ones they would have had
+const permitsBy=done=>Math.max(0,Math.floor(done/5)-permitFrom/5+1);
+Object.assign(Run.prototype,{
+  protoOn(id=this.gun.id){return this.proto.includes(id)},
+  // What still stands between you and it
+  protoNeeds(id){
+    const g=this.arsenal[id],cost=this.price(protos[id].cost);
+    return {own:this.ammo[id]!==undefined,mods:g.mods.length,permit:this.permits>0,cost,cash:this.cash>=cost,built:this.protoOn(id)}
+  },
+  protoReady(id){const n=this.protoNeeds(id);return n.own&&n.mods>5&&n.permit&&n.cash&&!n.built},
+  buildProto(id){
+    if(!hasProto(id)||!this.protoReady(id))return false;
+    const cost=this.price(protos[id].cost),was=this.arsenal[id];this.permits--;this.proto=[...this.proto,id];
+    const g=this.arsenal[id]=this.configure(id,was.mods);this.ammo[id]=g.mag;if(this.gun===was)this.gun=g;if(this.gun.id===id)this.reload=0;
+    this.pay(cost,'proto',id);this.emit('built!',{id,name:g.name});return true
+  },
+  protoSpec(g){
+    const p=protos[g.id];g.proto=1;g.dmg*=p.dmg;if(!g.charged)g.name=p.name;
+    // Both barrels are one shot: one hit, one miss, one say in the combo
+    if(g.id===0){g.pellets=2;g.cone=.9}
+    return g
+  },
+  // Side damage. Whoever it finishes off was not your miss, and it cannot start anything else.
+  extra(z,dmg,id,small){
+    if(z.hp<=0||z.fade>0)return false;if(z.plates>0&&small&&(z.pings=(z.pings||0)+1)%5)return false;
+    const kill=this.hurt(z,dmg,{id,by:'proto'});if(kill)this.robbed(z);return kill
+  },
+  seen_(z){return z.hp>0&&!(z.fade>0)&&!(z.rise>0)&&z.x<this.W-6&&z.dig?.s!=='under'&&!z.under},
+  // Called for every round that lands
+  protoHit(b,z,took=b.dmg){
+    if(b.extra||!b.proto)return;const now=this.time;
+    if(b.id===5&&z.hp>0){if(!(z.lit>now))this.emit('lit',{z});z.lit=now+3.2;z.litBy=b.dmg*.42;z.litSeat=this.cur}
+    if(b.id===6){
+      // Once each for every pull of the trigger, never to somebody the round has already been through, and never more than it really took
+      const had=b.pull.tied||=new Set;had.add(z);const pass=Math.min(b.dmg,took)*.45,tied=this.enemies.filter(o=>!had.has(o)&&o.hp>0&&o.thread>now).sort((a,b)=>b.thread-a.thread).slice(0,5);
+      for(const o of tied){had.add(o);if(pass>0)this.extra(o,pass,6)}
+      if(tied.length)this.emit('sewn',{points:[z,...tied].map(o=>this.middle(o))});
+      if(z.hp>0)z.thread=now+7
+    }
+    if(b.id===14&&!b.hatched){b.hatched=true;for(let i=0;i<2;i++)this.hatch(b.x,z.lane,b.dmg*.3,i)}
+  },
+  hatch(x,lane,dmg,i=0,wait=0){if(this.brood.length<26)this.brood.push({x,lane:clamp(lane+(i%2?1:-1)*(1+(i>>1)),0,LANES-1),y:0,dmg,wait,left:5,seat:this.cur||0,face:1})},
+  // The special attack. Aimed at (x,y), or at the thick of it
+  special_(x,y){
+    const g=this.gun,id=g.id;if(!this.protoOn(id)||this.mode!=='fight'||this.recharge>0||this.daze)return false;
+    if(!Number.isFinite(x)||!Number.isFinite(y))[x,y]=this.crowdSpot();x=clamp(x,this.line-20,this.W-20);y=clamp(y,this.foot(0)-70*this.scale,this.foot(LANES-1));
+    const S=this.scale,at=this.barrel(0),live=this.enemies.filter(z=>this.seen_(z)),near=[...live].sort((a,b)=>a.x-b.x);
+    if([0,6].includes(id)&&!live.length)return false;
+    this.coolDown(id);this.emit('special',{id,x,y,mx:at.mx,my:at.my});
+    if(id===0){
+      const pick=near.slice(0,6);while(pick.length&&pick.length<6)pick.push(pick[pick.length%near.length]);
+      const points=[];for(const z of pick){const p=this.pose(z);points.push([p.hx,p.hy]);if(z.helmet){z.helmet=false}this.extra(z,g.dmg*2*2.6*(z.k.boss?.8:1),0)}
+      this.emit('volley',{points,mx:at.mx,my:at.my})
+    }
+    if(id===5)this.bombs.push({key:'shell',x:at.mx,y:at.my,x0:at.mx,y0:at.my,x1:x,y1:y,t:0,time:.42,dmg:g.dmg,seat:this.cur});
+    if(id===6){
+      const list=near.slice(0,6);for(const z of list){z.thread=this.time+7;if(!z.k.boss&&!z.dig){z.push=(([3,TANK,RIOT].includes(z.type)?120:300)*S);z.pushDmg=0;z.bumped=new Set(this.enemies);z.biting=false;z.lift=z.build=z.windup=0}}
+      this.emit('sewn',{points:list.map(z=>this.middle(z)),big:true});for(const z of list)this.extra(z,g.dmg*1.6*(z.k.boss?.8:1),6)
+    }
+    if(id===8)this.berserk=3;
+    if(id===12)this.wells.push({x,y,t:0,dmg:g.dmg,seat:this.cur||0});
+    if(id===14){const l=Math.round((y-this.foot(0))/(this.foot(1)-this.foot(0)));for(let i=0;i<8;i++)this.hatch(this.line+20*S,clamp(l+[0,1,-1,2,-2,3,-3,0][i],0,LANES-1),g.dmg*.6,0,i*.13),this.brood.at(-1)&&(this.brood.at(-1).lane=clamp(l+[0,1,-1,2,-2,3,-3,0][i],0,LANES-1))}
+    return true
+  },
+  shellLands(b){
+    const S=this.scale,r=175*S,hot=[];for(const z of this.enemies){const [x,y]=this.middle(z);if(z.hp>0&&z.lit>this.time&&Math.hypot(x-b.x1,(y-b.y1)*1.15)<r)hot.push(z)}
+    this.emit('blast',{x:b.x1,y:b.y1,r,by:'proto',id:5});
+    for(const z of [...this.enemies]){const [x,y]=this.middle(z);if(!(z.hp>0)||z.fade>0||Math.hypot(x-b.x1,(y-b.y1)*1.15)>=r)continue;this.extra(z,b.dmg*(hot.includes(z)?14:7)*(z.k.boss?.7:1),5);if(z.hp>0){z.lit=this.time+3.2;z.litBy=b.dmg*.42;z.litSeat=this.cur;this.emit('lit',{z})}}
+    if(hot.length)this.emit('cooked',{x:b.x1,y:b.y1,n:hot.length})
+  },
+  // Every gun recharges on its own, also while it is put away. Going from one special to the next takes three seconds.
+  coolDown(id){this.cools[id]=protos[id].wait;this.gap=specialGap},
+  // Everything that carries on by itself, for one player
+  coolTick(dt){this.gap=Math.max(0,(this.gap||0)-dt);for(const k in this.cools)if((this.cools[k]-=dt)<=0)delete this.cools[k]},
+  protoTick(dt){
+    const me=this.cur||0,S=this.scale,now=this.time;this.coolTick(dt);
+    if(this.berserk>0)this.berserk=Math.max(0,this.berserk-dt);if(this.mode!=='fight')return;
+    // Fire
+    this.litTick=(this.litTick||0)-dt;if(this.litTick<=0){this.litTick=.3;for(const z of [...this.enemies])if(z.lit>now&&(z.litSeat||0)===me&&z.hp>0){z.burning=.45;this.extra(z,z.litBy*.3*(z.k.boss?.7:1),5,true)}}
+    // Side barrels: they work while you are shooting, and for as long as they are berserk
+    const g=this.gun;
+    if(g.id===8&&g.proto){
+      this.sideCool=(this.sideCool||0)-dt;const busy=this.berserk>0||this.kick>.02;
+      if(busy&&this.sideCool<=0){
+        this.sideCool=this.berserk>0?.045:.13;const list=this.enemies.filter(z=>this.seen_(z)&&z.x>this.line-60*S);
+        if(list.length){const side=this.sideOn=1-(this.sideOn||0),far=[...list].sort((a,b)=>a.x-b.x),z=far[Math.floor(Math.random()*Math.min(far.length,this.berserk>0?8:3))],[X,Y]=this.middle(z),at=this.barrel(0);
+          this.emit('sidefire',{x:at.mx-30*S,y:at.my+(side?14:-14)*S,X,Y,id:8});this.extra(z,g.dmg*(this.berserk>0?.85:.42)*(z.k.boss?.7:1),8,true)}
+      }
+    }
+    for(const w of this.wells){
+      if(w.seat!==me)continue;w.t+=dt;
+      if(w.t<.95){for(const z of this.enemies)if(z.hp>0&&!z.k.boss&&!z.dig&&!(z.rise>0)&&z.x>this.line+20*S&&Math.abs(z.x-w.x)<330*S&&Math.abs(this.foot(z.lane)-44*S-w.y)<260*S){z.x+=Math.sign(w.x-z.x)*Math.min(Math.abs(w.x-z.x),([3,TANK,RIOT].includes(z.type)?110:260)*S*dt);z.stun=Math.max(z.stun,.06)}}
+      else{w.gone=true;this.emit('blast',{x:w.x,y:w.y,r:250*S,by:'proto',id:12});for(const z of [...this.enemies]){const [x,y]=this.middle(z);if(z.hp>0&&!(z.fade>0)&&Math.hypot(x-w.x,(y-w.y)*1.1)<250*S)this.extra(z,w.dmg*4.5*(z.k.boss?.7:1),12)}}
+    }
+    this.wells=this.wells.filter(w=>!w.gone);
+    for(const d of this.brood){
+      if(d.seat!==me)continue;if((d.wait-=dt)>0)continue;d.left-=dt;
+      let best=null,far=1e9;for(const z of this.enemies)if(this.seen_(z)&&z.x>this.line-30*S){const n=Math.abs(z.x-d.x)+Math.abs(z.lane-d.lane)*150*S;if(n<far){far=n;best=z}}
+      if(best){d.face=best.x<d.x?-1:1;if(Math.abs(best.lane-d.lane)>.05)d.lane+=Math.sign(best.lane-d.lane)*Math.min(Math.abs(best.lane-d.lane),5*dt);d.x+=Math.sign(best.x-d.x)*Math.min(Math.abs(best.x-d.x),520*S*dt)}
+      if(best&&Math.abs(best.x-d.x)<26*S&&Math.abs(best.lane-d.lane)<.35||d.left<=0){
+        d.gone=true;const x=d.x,y=this.foot(Math.round(d.lane))-26*S;this.emit('ducklet',{x,y});if(d.left>0)for(const z of [...this.enemies]){const [a,b]=this.middle(z);if(z.hp>0&&!(z.fade>0)&&Math.hypot(a-x,b-y)<85*S)this.extra(z,d.dmg*(z.k.boss?.7:1),14)}
+      }
+    }
+    this.brood=this.brood.filter(d=>!d.gone)
+  },
+  clearProto(){this.cools={};this.gap=0;this.berserk=0;this.wells=[];this.brood=[];this.sideCool=0;this.critical=0}
+});
+Object.defineProperty(Run.prototype,'recharge',{get(){return Math.max(this.cools?.[this.gun?.id]||0,this.gap||0)},set(v){this.cools={...this.cools,[this.gun.id]:v};if(!v)this.gap=0}});
+if(typeof module==='object')Object.assign(module.exports||{},{protos,protoIds,hasProto,permitsBy});
 
 // ---------- finale.js ----------
 // Wave 30, Operation: Plug It. Three jobs under fire and one big button. This file is only the rules, and Run calls into it.
@@ -2755,6 +2889,7 @@ function gunArt(canvas,gun){
   // Ducks and flowers need headroom
   const room=gun.paint==='infest'?pistol||gun.mods.length?.62:.8:gun.paint==='overgrown'&&pistol?.82:pistol&&!gun.pair?.88:1;if(room<1){c.translate(80*(1-room),62*(1-room));c.scale(room,room)}
   if(gun.mods.length&&!gun.pair&&gun.paint!=='infest'){const k=({5:.84,4:.8,7:.84,8:.86,1:.84,12:.84,10:.9,17:.9,19:.9,6:.94,0:.92,2:.88})[id]||1,up={5:-5,4:-6,7:0,8:-1,1:-6,12:-4,10:-3,17:-3,19:3,0:-3,2:-3}[id]||0;c.translate(80*(1-k),33*(1-k)+up);c.scale(k,k)}
+  if(gun.proto){const k=gun.id===14?.74:gun.id===0?.84:gun.id===8?.88:.86;c.translate(80*(1-k)-(gun.id===14?12:0),36*(1-k)+2);c.scale(k,k)}
   if(gun.pair)local(87,22,scale,-.09,()=>fittedGun(gun));
   local(gun.pair?40:pistol?61:id===1||id===12||id===15?73:id===14?72:id===11?68:64,gun.pair?39:id===18?34:pistol&&!gun.mods.length?25:33,scale,-.10,()=>fittedGun(gun));c=prev
 }
@@ -3150,6 +3285,7 @@ function asleep(g,z){
 }
 function flyingKit(g){
   for(const b of g.bombs)local(b.x,b.y,g.scale*1.1,b.key==='pillow'?b.t*6.3:b.t*13,()=>{
+    if(b.key==='shell'){glow(0,0,26,'#ff681f99');rect(-12,-7,22,14,'#394c64',INK,3,4);path('M10 -7Q20 -5 20 0Q20 5 10 7Z','#ff681f',INK,2.6);return}
     if(b.key==='pillow')return local(0,0,.8,0,()=>pillowArt());
     if(b.key==='grenade'){dot(0,2,10,'#6f8f3f',INK,3);flat('M-6 1Q-6 -5 1 -6L-1 3Z','#a9c95f');rect(-4,-14,8,7,'#98acc3',INK,2.4,1)}
     else{path('M-6 -4L-3 -14H3L6 -4V12H-6Z','#c2703d',INK,2.8);rect(-5,2,10,8,'#ffb35c');flame(0,-14,.5,g.time)}
@@ -3789,6 +3925,196 @@ const chargedMark=g=>{c.globalCompositeOperation='source-over';c.globalAlpha=1;c
 fittedGun=gun=>gun.charged?chargedGun(gun,()=>dressedGun(gun)):dressedGun(gun);
 // Where the second hand goes, on the arm. Pistols and pairs do without.
 const frontHand={1:[33,9],2:null,3:[52,7],4:[52,6],5:[53,7],6:[54,7],7:[52,8],8:[25,-17],9:[51,9],10:[48,6],11:[42,7],12:[38,12],13:[40,9],14:[37,14],15:[41,10],16:[46,7],17:[46,6],19:[35,15],20:[40,9],21:[39,10],22:[27,14]};
+
+// ---------- protoart.js ----------
+// ---------- What Prototypes look like ----------
+// Drawn over any gun with any skin: one big shape, one colour, one thing that moves. gun.fire is 0 to 1 as it shoots.
+const protoColour={0:['#36e5ff','#1aa5cf','#c9f8ff'],5:['#ff681f','#c93f10','#ffc06a'],6:['#ff244f','#b30f38','#ff9db0'],8:['#ffd029','#d6940c','#fff1a0'],12:['#82ff39','#3fae18','#e6ffd0'],14:['#b75cff','#7d2fc4','#e6c4ff']};
+// The company stamp: hazard tape and a very small duck
+const stampGDS=(x,y,w=11)=>{rect(x,y,w,5,'#ffcf45',INK,1.6,1);c.save();c.beginPath();c.rect(x+.8,y+.8,w-1.6,3.4);c.clip();for(let i=-2;i<w;i+=4)seg(x+i,y+5,x+i+4,y,INK,1.5);c.restore()};
+const protoParts={
+  0:{over(t,e,k,[m,d,l],f){
+    const g=f.extended?25:18;rect(-15,g-1,18,7,m,INK,2.4,1.6);line('M-12 '+(g+1)+'H-3',l,1.6);
+    // The collar kicks back on its spring
+    line('M'+(e-13)+' 7L'+(e-10)+' 11L'+(e-7)+' 7L'+(e-4)+' 11',INK,4);line('M'+(e-13)+' 7L'+(e-10)+' 11L'+(e-7)+' 7L'+(e-4)+' 11','#cfd9e6',1.6);
+    rect(e-2,-6.5,11,11,'#5a6c86',INK,2.4,1.5);rect(e+5,-4,4,6,'#0f1a2a');
+    c.save();c.translate(-6*k,0);path('M'+(e-9)+' -13Q'+(e-9)+' -17 '+(e-5)+' -17H'+(e+3)+'Q'+(e+7)+' -17 '+(e+7)+' -13V-8H'+(e+2)+'V6H'+(e+7)+'V11Q'+(e+7)+' 15 '+(e+3)+' 15H'+(e-5)+'Q'+(e-9)+' 15 '+(e-9)+' 11Z',m,INK,3);line('M'+(e-5)+' -12V9',l,2.4);flat('M'+(e-3)+' 9H'+(e+5)+'V13H'+(e-3)+'Z',d);c.restore();
+  }},
+  5:{over(t,e,k,[m,d,l]){
+    // Launcher
+    rect(23,8,36,13,'#394c64',INK,3,3);for(const x of [30,37,44])rect(x,6.6,5.4,15.8,'#98acc3',INK,2.2,1.6);rect(54,6,8,17,'#293549',INK,2.8,2);oval(62,14.5,2.6,5.6,'#0f1a2a',INK,1.6);
+    // The heat shield lifts as it warms up
+    c.save();c.translate(0,-3.4*k+Math.sin(t*5)*.5);
+    path('M18 5V-9Q22 -19 34 -21Q31 -15 34 -12Q40 -27 57 -29Q52 -22 54 -17Q58 -21 65 -21Q62 -5 51 5Z',m,INK,3.2);flat('M22 2V-7Q25 -14 30 -16Q29 -11 34 -8Q42 -20 50 -23Q48 -16 53 -12Q56 -14 59 -15Q56 -3 49 2Z',d);flat('M22 -1V-7Q25 -14 30 -16Q29 -11 34 -8Q42 -20 50 -23Q48 -18 50 -14Q43 -11 38 -3Q30 -5 22 -1Z',m);
+    for(let i=0;i<3;i++){const on=(Math.floor(t*6)+i)%3===0;rect(26+i*8,-6,4,8,on||k?l:'#2a1210',INK,1.8,2);if(on)glow(28+i*8,-2,8,'#ffb35caa')}c.restore();
+  }},
+  6:{over(t,e,k,[m,d,l]){
+    const sx=33,sy=20;
+    // One taut thread from the bolt, round the spool, out to the muzzle
+    const run='M2 9L'+(sx-6)+' '+(sy+3)+'M'+(sx+2)+' '+(sy+6)+'L'+(e+1)+' 2';line(run,INK,5.6);line(run,m,2.8);
+    rect(sx-10,7,20,4.4,'#5a6c86',INK,2.2,1);rect(sx-2.4,10,4.8,8,'#5a6c86',INK,2);
+    for(const x of [-6,-2.4])oval(sx+x,sy,4.6,8,x<-3?d:m,INK,2.4);dot(sx+3,sy,8.4,m,INK,2.8);
+    local(sx+3,sy,1,-t*(k?26:1.2),()=>{for(let i=0;i<3;i++)local(0,0,1,i*2.094,()=>dot(4.6,0,1.5,d));dot(0,0,2.6,l,INK,1.4)});
+    path('M'+(e-6)+' -8H'+(e+4)+'V6H'+(e-1)+'V1H'+(e-6)+'Z',m,INK,2.6);
+    rect(-6,-20.6,5,11.4,m,INK,2.2,1);rect(53,-22.6,5,15,m,INK,2.2,1);
+    // Something slides along it
+    const q=(t*.55)%1,px=sx+2+(e-sx-1)*q,py=sy+6-(sy+4)*q;glow(px,py,9,'#ff244faa');dot(px,py,2,'#fff')
+  }},
+  8:{over(t,e,k,[m,d,l]){
+    for(const x of [37,e-10]){rect(x-1,-17.5,9,35,m,INK,3,2.4);rect(x+1,-14,2.4,28,l);rect(x+4.6,-14,2,28,d)}
+    // The turbine
+    dot(-3,-1,18,'#394c64',INK,3.2);dot(-3,-1,15,m,INK,2);
+    local(-3,-1,1,t*(k?30:1.6),()=>{for(let i=0;i<3;i++)local(0,0,1,i*2.094,()=>path('M2 -3Q4 -12 12 -7.6Q14 -4 12.6 1Q8 -3 3 1.6Z',INK,null));dot(0,0,4.4,l,INK,2)});
+  }},
+  12:{over(t,e,k,[m,d,l]){
+    // The reactor sits in the body, low enough to see over
+    const r=12.8+Math.sin(t*3.2)*.9-k*4,x=7,y=-7;
+    for(const s of [-1,1]){c.save();c.translate(x,0);c.scale(s,1);path('M5 8Q19 6 20 -8Q20 -17 13 -21Q15 -13 13 -7Q11 0 3 3Z','#98acc3',INK,2.8);line('M17 -10Q16 0 9 5','#d9e4f0',1.6);c.restore()}
+    dot(x,y,r,m,INK,3);dot(x+1.2,y+1.6,r*.7,'#a9ff70');dot(x-r*.34,y-r*.36,r*.24,'#fbfff5');
+    for(const [x,h] of [[e-14,12],[e-7,8.6]]){oval(x,0,3.6,h,m,INK,2.4);line('M'+(x-1)+' '+(-h*.55)+'V'+h*.1,l,1.5)}dot(e+3,0,4.6,m,INK,2.4);dot(e+2,-1.4,1.4,l)}},
+  14:{under(t,e,k,[m,d,l]){path('M-30 6Q-44 10 -50 2Q-47 1 -46 -1Q-54 -4 -55 -13Q-50 -10 -47 -11Q-51 -18 -48 -26Q-40 -22 -38 -14Q-34 -10 -29 -10Z',m,INK,3);line('M-46 -20Q-42 -12 -36 -6M-50 -8Q-44 -3 -37 0',d,2)},
+  over(t,e,k,[m,d,l]){
+    const x=27,open=.13+k*.36,look=Math.max(0,Math.sin(t*.7))*2.6;
+    // Beak first, the head sits over its root
+    local(x+13,3,1,open,()=>{path('M-2 -1H18Q29 0 31 6Q28 12 16 11Q4 10 -4 6Z',d,INK,3)});
+    path('M'+(x+12)+' -13H'+(x+30)+'V-6L'+(x+18)+' 10H'+(x+10)+'Z','#2a0d3f',null);local(x+13,2,1,-open*.8,()=>{path('M-4 -7Q8 -8 16 -9Q28 -15 33 -8Q34 -1 24 1H-2Z',m,INK,3);line('M8 -5Q20 -7 27 -9',l,2)});
+    dot(x,-3,20.4,m,INK,3.4);flat('M'+(x-17)+' 3Q'+(x-10)+' 14 '+(x+4)+' 13Q'+(x+13)+' 11 '+(x+16)+' 3Q'+(x+11)+' 15 '+x+' 16Q'+(x-13)+' 14 '+(x-17)+' 3Z',d);path('M'+(x-11)+' -13Q'+(x-5)+' -20 '+(x+4)+' -19',null,l,2.6);
+    path('M'+(x-4)+' -22Q'+(x-6)+' -31 '+(x+2)+' -33Q'+(x+1)+' -27 '+(x+7)+' -29Q'+(x+5)+' -24 '+(x+5)+' -21Z',m,INK,2.6);
+    rect(x-24,-19,8,33,'#98acc3',INK,3,2.6);line('M'+(x-21.500)+' -15V8','#e4edf6',2);
+    dot(x+7,-9,5.6,'#fff',INK,2.4);dot(x+9-look,-9+look*.2,2.9,INK);dot(x+10-look,-10,1,'#fff')
+  }}
+};
+const arcs=(pts,t)=>{for(let i=0;i<pts.length-1;i++){if((Math.floor(t*9)+i)%3===2)continue;const [a,b]=pts[i],[x,y]=pts[i+1],j=Math.sin(t*31+i*7)*4;const s='M'+a+' '+b+'L'+((a+x)/2+j)+' '+((b+y)/2-5-j)+'L'+x+' '+y;line(s,'#ffcf45',3.4);line(s,'#fffdf0',1.5)}};
+const arcAt={0:[[4,-13],[18,-17],[31,-20],[41,-8]],5:[[4,-15],[22,-20],[38,-27],[58,-33]],6:[[-2,-12],[24,-24],[48,-10],[76,-11]],8:[[-20,-18],[8,-26],[34,-21],[68,-21]],12:[[-16,-14],[-6,-25],[18,-28],[32,-12]],14:[[-26,-17],[0,-24],[28,-34],[50,-18]]};
+const plainFitted=fittedGun;
+fittedGun=gun=>{
+  const p=gun.proto&&protoParts[gun.id];if(!p)return plainFitted(gun);
+  const t=gun.at??nowish(),e=gun.length-19,k=gun.fire??(gun===game?.gun?Math.min(1,(game.kick||0)/.115):0),col=protoColour[gun.id],f=Object.fromEntries(gun.mods.map(m=>[m,true]));
+  // The Ray Gun's grip hung down to his ankles
+  const slim=gun.id===12?{...gun,mods:gun.mods.filter(m=>m!=='dual')}:gun;
+  p.under?.(t,e,k,col,f);plainFitted(slim);p.over?.(t,e,k,col,f);
+  if(gun.charged)arcs(arcAt[gun.id],t)
+};
+
+const protoTone=id=>protoColour[id]?.[0]||'#c45cff';
+// ---------- On the field ----------
+const threads=[];
+function protoGround(g){
+  const S=g.scale;
+  for(const w of g.wells||[]){
+    const k=Math.min(1,w.t/.95),r=(30+44*k)*S+Math.sin(g.time*30)*2*S;
+    c.save();c.globalAlpha=.3+.4*k;oval(w.x,w.y+30*S,250*S*(1.25-k*.5),90*S*(1.25-k*.5),'#82ff3933','#82ff39',3*S);c.restore();
+    for(let i=0;i<9;i++){const a=i*.698+g.time*5,d=(1-(g.time*1.6+i*.37)%1)*230*S;dot(w.x+Math.cos(a)*d,w.y+Math.sin(a)*d*.6,3.4*S,'#c9ff9a',INK,1)}
+    glow(w.x,w.y,r*2.6,'#82ff39aa');dot(w.x,w.y,r,'#6fdc2a',INK,4*S);dot(w.x+r*.1,w.y+r*.12,r*.68,'#b6ff7a');dot(w.x-r*.32,w.y-r*.34,r*.22,'#fbfff5')
+  }
+}
+function protoAbove(g,dt){
+  const S=g.scale;
+  for(const d of g.brood||[]){if(d.wait>0)continue;const at=Math.floor(d.lane),y=g.foot(at)+(g.foot(Math.min(LANES-1,at+1))-g.foot(at))*(d.lane-at)+6*S;oval(d.x,y,13*S,4*S,'#0d2d3066');duckling(d.x,y-Math.abs(Math.sin(g.time*17+d.x*.02))*9*S,1.2*S,d.face<0,'#cf8bff')}
+  for(const t of threads){
+    t.t-=dt;const k=Math.max(0,t.t/t.of);c.save();c.globalAlpha=k;
+    if(t.kind==='sew'){for(let i=1;i<t.p.length;i++){const [a,b]=t.p[i-1],[x,y]=t.p[i],s='M'+a+' '+b+'Q'+((a+x)/2)+' '+((b+y)/2+18*S*k)+' '+x+' '+y;line(s,INK,(t.big?8:5.4)*S);line(s,'#ff244f',(t.big?4.4:2.8)*S)}for(const [x,y] of t.p){dot(x,y,(t.big?8:5)*S,'#ff244f',INK,2*S)}}
+    else for(const [x,y] of t.p){seg(t.x,t.y,x,y,INK,(t.w+3)*S);seg(t.x,t.y,x,y,t.col,t.w*S);seg(t.x,t.y,x,y,'#ffffff',t.w*.35*S)}
+    c.restore()
+  }
+  for(let i=threads.length-1;i>=0;i--)if(threads[i].t<=0)threads.splice(i,1)
+}
+function protoNews(kind,d){
+  const S=game.scale;if(kind==='start')keysNews();
+  switch(kind){
+    case 'special':{
+      const col=protoTone(d.id);ring(d.mx,d.my,46*S,col,.3,7);burst(d.mx,d.my,16,[col,'#fff',protoColour[d.id][2]],320);shake=Math.max(shake,5);
+      ({0(){for(let i=0;i<6;i++)fx(900-i*30,140,.13,.1,'square',i*.05)},5(){fx(180,60,.35,.3,'square');fx(900,120,.2,.16,'noise')},6(){fx(220,980,.16,.3,'sawtooth');fx(1400,300,.1,.2,'triangle',.18)},8(){for(let i=0;i<14;i++)fx(300+i*34,120,.06,.09,'sawtooth',i*.2)},12(){fx(70,420,.3,.95,'sawtooth');fx(140,840,.12,.95,'sine')},14(){for(let i=0;i<8;i++)quack(i*.13,1.5+(i%3)*.12)}})[d.id]();break
+    }
+    case 'volley':threads.push({kind:'shot',x:d.mx,y:d.my,p:d.points,col:'#36e5ff',w:4,t:.24,of:.24});for(const [x,y] of d.points){burst(x,y,9,['#36e5ff','#ff9a3a','#fff'],260);ring(x,y,26*S,'#36e5ff',.25,5)}break;
+    case 'sidefire':threads.push({kind:'shot',x:d.x,y:d.y,p:[[d.X,d.Y]],col:'#ffd029',w:3.6,t:.1,of:.1});burst(d.X,d.Y,2,['#ffd029','#fff1a0'],140);if(once('side',70))fx(1500,340,.05,.05,'square');break;
+    case 'sewn':threads.push({kind:'sew',p:d.points,big:!!d.big,t:d.big?.8:.3,of:d.big?.8:.3});if(d.big)for(const [x,y] of d.points)burst(x,y,8,['#ff244f','#ff9db0'],220);else if(once('sewn',70))fx(1300,700,.05,.07,'triangle');break;
+    case 'cooked':if(once('cooked',500))announce('Cooking accident!');burst(d.x,d.y,30,['#ff681f','#ffc06a','#fff1a0','#3b1c12'],420);shake=12;fx(120,30,.4,.7,'noise');break;
+    case 'ducklet':burst(d.x,d.y,10,['#cf8bff','#ffd83a','#fff'],230);ring(d.x,d.y,70*S,'#b75cff',.26,6);if(once('ducklet',60))fx(700,180,.12,.16,'square');break;
+    case 'built!':{
+      const col=protoTone(d.id);announce(protos[d.id].name+'!');[262,392,523,784,1047].forEach((f,i)=>fx(f,f*1.01,.1,.4,'triangle',i*.09));fx(90,40,.3,.6,'square',.1);quack(.65,1);if(!coop)saveRun();
+      if(!specialTold()){specialTold(true);if(!touch)setTimeout(()=>toast('Special attack','Right click','or press G'),900)}
+    }
+  }
+}
+// ---------- For people whose right hand still thinks it is throwing grenades ----------
+let toldKeys=0;
+function keysNews(){
+  if(toldKeys||touch||coop&&coop.paused)return;toldKeys=1;
+  try{if(localStorage.getItem('corpsecontrol.keys28'))return;localStorage.setItem('corpsecontrol.keys28','1')}catch{return}
+  if((stat('waves')||0)<3)return;
+  const el=$('keysNews');el.hidden=false;setTimeout(()=>{el.hidden=true},14000)
+}
+// ---------- The button for the special attack ----------
+const specialTold=on=>{try{if(on)localStorage.setItem('corpsecontrol.special','1');return localStorage.getItem('corpsecontrol.special')==='1'}catch{return true}};
+let specialWas='',specialReady=false,nudges=0;
+function doSpecial(aimed){
+  if(overlay||game.mode!=='fight'||lessonOn())return false;
+  if(!game.proto?.includes(game.gun.id)){
+    // Right click used to be power-ups, and hands remember
+    if(aimed&&kitPick&&nudges<3&&once('nudge',4000)){nudges++;pop(game.player.x+40*game.scale,game.player.y-120*game.scale,'Press E for power-ups','#ffe27a',24,1.6)}
+    return false
+  }
+  if(game.recharge>0){if(once('notyet',300))fx(220,150,.07,.1,'square');return false}
+  return aimed?game.special_(game.aim.x,game.aim.y):game.special_()
+}
+function specialHud(){
+  const el=$('special'),g=game,on=g.mode==='fight'&&!!g.proto?.includes(g.gun.id)&&!overlay;
+  if(el.hidden===on)el.hidden=!on;if(!on){specialReady=false;return}
+  const p=protos[g.gun.id],left=Math.max(0,g.recharge||0),k=1-left/(left>(g.cools[g.gun.id]||0)?specialGap:p.wait),key=g.gun.id+'|'+Math.round(k*60);
+  if(key!==specialWas){specialWas=key;el.style.setProperty('--k',(k*360).toFixed(0)+'deg');el.style.setProperty('--tone',protoTone(g.gun.id));el.classList.toggle('ready',!left);put('specialLeft',left?Math.ceil(left):'');el.title=p.special+' (right click or G)'}
+  if(!left&&!specialReady){specialReady=true;if(g.time>1)fx(1250,1700,.07,.09,'triangle')}else if(left)specialReady=false;
+  if(el.dataset.gun!=g.gun.id){el.dataset.gun=g.gun.id;const q=c;c=setup($('specialArt'),64,64,3);try{specialArt[g.gun.id]()}finally{c=q}}
+  // For anybody who would rather not think about it
+  if(settings.special==='on'&&!left&&!g.daze){const near=g.enemies.filter(z=>z.hp>0&&z.x<g.W-60).length;if(near>=4||g.enemies.some(z=>z.k.boss&&z.x<g.W-120))doSpecial(false)}
+}
+const specialArt={
+  0(){for(const [x,y] of [[20,20],[44,20],[32,32],[20,44],[44,44]]){dot(x,y,6.4,'#36e5ff',INK,2.6);dot(x,y,2,'#fff')}},
+  5(){path('M18 40Q18 22 32 14Q46 22 46 40L42 50H22Z','#ff681f',INK,3);path('M26 42Q24 32 33 25Q32 32 38 34Q41 42 35 47H29Z','#ffe07a');rect(20,48,24,6,'#394c64',INK,2.6,2)},
+  6(){line('M12 16L30 34L14 50M30 34L52 20M30 34L50 50',INK,8);line('M12 16L30 34L14 50M30 34L52 20M30 34L50 50','#ff244f',4);dot(30,34,8,'#ff244f',INK,3);dot(30,34,3,'#ff9db0')},
+  8(){dot(32,32,21,'#ffd029',INK,3.2);for(let i=0;i<3;i++)local(32,32,1,i*2.094,()=>path('M2 -3Q5 -16 16 -10Q18 -5 16 1Q10 -3 3 1.6Z',INK,null));dot(32,32,5,'#fff1a0',INK,2.4)},
+  12(){for(let i=0;i<8;i++)local(32,32,1,i*.785,()=>path('M17 -4L27 0L17 4Z','#82ff39',INK,2));dot(32,32,14,'#82ff39',INK,3);dot(28,28,4,'#fbfff5')},
+  14(){duckling(24,30,1,false,'#cf8bff');duckling(38,46,1.2,false,'#b75cff')}
+};
+// ---------- In the shop ----------
+let protoView=-1,builtNow=-1;
+const permitText=g=>g.permits>1?g.permits+' permits':g.permits?'1 permit':'No permit yet';
+function protoStage(id){
+  const g=game,n=g.protoNeeds(id);if(n.built)return ['built','Prototype fitted'];if(!n.own)return ['open',touch?'Prototype':'Prototype compatible'];
+  if(n.mods<6)return ['mine','Prototype · '+n.mods+'/6'+(touch?'':' upgrades')];
+  if(!n.permit)return ['mine',touch?'Needs a permit':'Prototype · needs a permit'];if(!n.cash)return ['mine','Prototype · '+CASH(n.cost)];return ['ready','Prototype ready']
+}
+const protoTag=id=>{const [k,text]=protoStage(id);return '<button class="protoTag '+k+'" data-op="proto-see-'+id+'" title="See what this gun can become">'+text+'</button>'};
+const protoClass=id=>hasProto(id)?' proto '+protoStage(id)[0]+(settings.calm==='on'?' still':'')+'" style="--tone:'+(game.protoOn(id)?protoTone(id):'#c45cff'):'';
+function protoChecks(id){
+  const g=game,n=g.protoNeeds(id),row=(ok,text)=>'<li class="'+(ok?'ok':'')+'">'+text+'</li>';
+  return '<ul class="protoChecks">'+(n.own?'':row(false,'Buy the '+guns[id].name))+row(n.mods>5,n.mods>5?'All six attachments':'Attachments: '+n.mods+' of 6')+
+    row(n.permit,n.permit?'Modification Permit':'Modification Permit: beat a boss from wave '+permitFrom+' on')+row(n.cash,CASH(n.cost)+(n.cash?'':' <small>you have '+CASH(g.cash)+'</small>'))+'</ul>'+(id===0?'<small class="keepsIt">The Pistol is not for sale, so this permit stays used.</small>':'')
+}
+const buildButton=id=>button(game.protoReady(id)?'Build it · '+CASH(game.price(protos[id].cost)):'Not yet','proto-build-'+id,'act gold',!game.protoReady(id));
+// The box on the Attachments page
+function protoBox(gun){
+  const id=gun.id,p=protos[id],built=game.protoOn(id);
+  return '<div class="protoBox '+protoStage(id)[0]+'" style="--tone:'+protoTone(id)+'"><b>'+(built?p.special+' <small>'+(touch?'the round button':'right click or G')+'</small>':'Can become: '+p.name)+'</b>'+(built?'<span>'+p.does+'</span>':protoChecks(id)+'<div>'+button('See it','proto-see-'+id,'navy')+buildButton(id)+'</div>')+'</div>'
+}
+function protoHTML(id){
+  const g=game,p=protos[id],n=g.protoNeeds(id);
+  return '<div class="protoSheet" style="--tone:'+protoTone(id)+'"><div class="protoArt"><span>'+gunNames[id]+' Prototype</span><canvas id="protoArt"></canvas><h2>'+p.name+'</h2>'+(n.built?'<div class="stamp'+(builtNow===id?' fresh':'')+'">Prototype approved<small>Warranty void upon approval</small></div>':'')+'</div><div class="protoInfo">'+
+    '<dl><dt>Always</dt><dd>'+p.always+'</dd><dt>'+p.special+'<small>'+(touch?'Its own round button':'Right click or G')+' · every '+p.wait+' seconds</small></dt><dd>'+p.does+'</dd></dl>'+
+    (n.built?'<p class="protoDone">Built. It is yours until the end of this run.</p>':protoChecks(id)+buildButton(id))+'<blockquote>'+p.note+'<cite>Geoffrey</cite></blockquote></div></div><div class="row">'+button('Back','proto-back')+'</div>'
+}
+function paintProto(){
+  const el=$('protoArt');if(!el)return;const id=protoView,q=c;c=setup(el,430,220,2);
+  try{const g=buildGun(id,optionsFor(id).map(m=>m.key),[],career.paint[id]),gun={...g,proto:1,pair:false,at:performance.now()/1000,fire:Math.max(0,Math.sin(performance.now()/420)*2-1)},k=id===0?2.5:id===14?2.5:2.7,x=id===0?190:id===14?165:140;
+    glow(220,110,150,protoTone(id)+'55');if(id===0)local(x-26,86,k*.92,0,()=>fittedGun(gun));local(x,id===5?126:112,k,0,()=>fittedGun(gun))}finally{c=q}
+}
+function protoAction(op){
+  const [what,n]=op.split('-'),id=+n;
+  if(what==='back')protoView=-1;if(what==='see'&&hasProto(id))protoView=id;
+  builtNow=what==='build'&&game.protoReady(id)?id:-1;if(what==='build')protoView=id;
+  if(what==='build'&&hasProto(id)&&game.buildProto(id)!==false&&!coop?.guest){if(!coop)saveRun()}
+  renderPanel();hud()
+}
 
 // ---------- pets.js ----------
 // The pets. Like every companion they stand on 0,0 and face right. t is time and step is how far they have walked.
@@ -4602,6 +4928,7 @@ function inspector(g){
 }
 // On the grass, before anybody is drawn
 function eventGround(g){
+  protoGround(g);
   duckGround(g);
   if(g.boons.brick)brickArt(g.W*.05,g.foot(6)+16*g.scale,g.scale*1.25);
   if(g.boons.air){const x=g.W*.05+46*g.scale,y=g.foot(6)+24*g.scale,S=g.scale;for(let i=0;i<3;i++){const k=(g.time*.45+i/3)%1;dot(x+Math.sin(g.time*2+i*2)*5*S,y-(12+k*44)*S,(2+k*2.6)*S,null,'#dff6ff',1.8)}local(x,y,S,0,()=>jarArt())}
@@ -4617,7 +4944,7 @@ function eventGround(g){
   }
 }
 function eventAbove(g,dt){
-  const S=g.scale;duckAbove(g,dt);
+  const S=g.scale;duckAbove(g,dt);protoAbove(g,dt);
   if(g.crate){const o=g.crate,down=o.y>=g.foot(o.lane);oval(o.x,g.foot(o.lane),(down?34:22)*S,8*S,'#0d2d3080');crateArt(o.x,o.y,S,{chute:!down,tilt:down?0:Math.sin(o.t*2.4)*.09})}
   for(let i=strays.length-1;i>=0;i--){const d=strays[i];d.t+=dt;if(d.t>7){strays.splice(i,1);continue}
     const turn=d.t<2.2?Math.floor(d.t*2.2)%2:0;if(d.t>2.2)d.x+=95*S*dt;duckling(d.x,d.y-Math.abs(Math.sin(d.t*9))*(d.t>2.2?5:0)*S,1.7*S,!!turn);if(d.t<2.2)label('?',d.x,d.y-52*S,28*S,'#fff',INK,5)}
@@ -4947,7 +5274,7 @@ function drawGoodbye(){
 let range=null;
 const rangeTypes=[[0,'Walker'],[1,'Sprinter'],[2,'Security'],[3,'Bruiser'],[4,'Soldier'],[9,'Riot'],[5,'Tank'],[11,'Chef Cleaver']];
 const rangeWaves=[1,5,10,15,20,25,30,40],rangeCounts=[1,3,7,15,30];
-const rangeEvents=new Set(['shot','impact','kill','loading','loaded','equip','blast','blasted','zap','tracer','broken','cripple','returned','bump','slip','banged']);
+const rangeEvents=new Set(['shot','impact','kill','loading','loaded','equip','blast','blasted','zap','tracer','broken','cripple','returned','bump','slip','banged','special','volley','sidefire','sewn','cooked','ducklet']);
 class RangeRun extends Run{
   constructor(){super((k,d)=>{if(rangeEvents.has(k)){eventFX(k,d);rangeEvent(k,d)}});this.range=true}
   // Nobody bites, nobody has a trick, nothing in the scenery can be set off
@@ -4971,6 +5298,7 @@ function openRange(from,gun=0){
   const g=game=new RangeRun;g.applyProfile(career,buffOf(career));g.outfit={...g.outfit,pal:'none'};g.stash={};g.size(W,H);
   // Every gun you could buy is on the table, with whatever you had fitted to it already
   for(const a of old.arsenal)if(!a.secret||old.ammo[a.id]!==undefined||stat('feat.'+a.secret)){const mods=from==='shop'?a.mods:from==='locker'&&gunDressed?optionsFor(a.id).map(m=>m.key):[];g.arsenal[a.id]=g.configure(a.id,mods);g.ammo[a.id]=g.arsenal[a.id].mag}
+  if(old.proto?.length&&from==='shop'){g.proto=[...old.proto];for(const i of g.proto)if(g.ammo[i]!==undefined){g.arsenal[i]=g.configure(i,g.arsenal[i].mods);g.ammo[i]=g.arsenal[i].mag}}
   g.gun=g.arsenal[g.ammo[gun]===undefined?0:gun];g.mode='fight';g.total=1;
   const keep=rangeKept;
   range={g,from,type:keep.type,count:keep.count,wave:keep.wave,walk:keep.walk,test:null,result:null,due:0,seen:new Map,dealt:[],dps:0,hits:0,fired:0,board:0,fall:0,bill:4800,loud:0,best:keep.best};
@@ -5083,8 +5411,8 @@ function rangeHTML(){
       stats([['Gun',res.gun],['On target',Math.round(res.acc*100)+'%'],['Headshot kills',Math.round(res.heads*100)+'%'],['Shots',res.shots]])+
       '<blockquote>'+res.say+'<cite>Geoffrey, Range Safety Officer</cite></blockquote></div></section><div class="row">'+button('Change gun','range-back')+button('Again','range-test-'+res.t,'green')+'</div>'
   }
-  return top+'<div class="rgCols"><section class="rgGuns"><h2>Gun</h2><div class="rgGrid">'+ids.map(i=>button('<canvas data-gun="'+i+'"></canvas><span>'+g.arsenal[i].name+'</span>','range-gun-'+i,i===gun.id?'gold':'')).join('')+'</div></section>'+
-    '<section class="rgMods"><h2>Attachments <button data-op="range-all">'+(gun.mods.length>5?'Take all off':'Fit all')+'</button></h2>'+mods.map(m=>'<button class="rgMod'+(gun.mods.includes(m.key)?' on':'')+'" data-op="range-mod-'+m.key+'" aria-pressed="'+gun.mods.includes(m.key)+'">'+modIcon(m.key)+'<span><b>'+m.name+'</b><small>'+m.description+'</small></span><i></i></button>').join('')+'</section>'+
+  return top+'<div class="rgCols"><section class="rgGuns"><h2>Gun</h2><div class="rgGrid">'+ids.map(i=>button('<canvas data-gun="'+i+'"></canvas><span>'+(g.arsenal[i].proto?guns[i].name:g.arsenal[i].name)+'</span>','range-gun-'+i,i===gun.id?'gold':'')).join('')+'</div></section>'+
+    '<section class="rgMods"><h2>Attachments <button data-op="range-all">'+(gun.mods.length>5?'Take all off':'Fit all')+'</button></h2>'+(hasProto(gun.id)?'<button class="rgMod rgProto'+(gun.proto?' on':'')+'" style="--tone:'+protoTone(gun.id)+'" data-op="range-proto" aria-pressed="'+!!gun.proto+'"><span><b>'+protos[gun.id].name+'</b><small>Try the Prototype</small></span><i></i></button>':'')+mods.map(m=>'<button class="rgMod'+(gun.mods.includes(m.key)?' on':'')+'" data-op="range-mod-'+m.key+'" aria-pressed="'+gun.mods.includes(m.key)+'">'+modIcon(m.key)+'<span><b>'+m.name+'</b><small>'+m.description+'</small></span><i></i></button>').join('')+'</section>'+
     '<section class="rgTargets"><h2>Targets</h2><div class="rgZeds">'+rangeTypes.map(([t,n])=>button('<canvas data-zed="'+t+'"></canvas><span>'+n+'</span>','range-type-'+t,t===r.type?'gold':'')).join('')+'</div>'+
       '<label>Targets</label>'+pick(rangeCounts.map(n=>[n,n]),r.type===11?1:r.count,'count')+'<label>Wave strength</label>'+pick(rangeWaves.map(n=>[n,n]),r.wave,'wave')+'<label>Movement</label>'+pick([[0,'Stand still'],[1,'Walk']],+r.walk,'walk')+'</section></div>'+
     '<div class="rgFoot"><div class="rgCompare"><span><b>'+gun.name+'</b>'+num2(sustained(gun)*2.5)+' damage a second with headshots · <b class="n">'+rangeShots(gun)+'</b> headshot'+(rangeShots(gun)===1?' drops':'s drop')+' this '+rangeTypes.find(t=>t[0]===r.type)[1]+'</span>'+
@@ -5107,7 +5435,11 @@ function rangeAction(op){
   if(what==='back'){r.result=null;return redo()}
   if(what==='test')return rangeTest(v);
   if(what==='gun'&&g.ammo[v]!==undefined){g.gun=g.arsenal[+v];g.reload=g.cool=0;return redo()}
+  if(what==='proto'&&hasProto(g.gun.id)){
+    const id=g.gun.id,on=!g.gun.proto;g.proto=on?[...g.proto,id]:g.proto.filter(i=>i!==id);const now=g.arsenal[id]=g.configure(id,on?optionsFor(id).map(m=>m.key):g.gun.mods);g.gun=now;g.ammo[id]=now.mag;g.reload=g.recharge=0;activeGun=-1;return redo()
+  }
   if(what==='mod'||what==='all'){
+    g.proto=g.proto.filter(i=>i!==g.gun.id);
     const all=optionsFor(g.gun.id).map(m=>m.key),has=g.gun.mods,mods=what==='all'?(has.length>5?[]:all):has.includes(v)?has.filter(m=>m!==v):all.includes(v)?[...has,v]:has;
     const now=g.arsenal[g.gun.id]=g.configure(g.gun.id,mods);g.gun=now;g.ammo[now.id]=now.mag;g.reload=0;activeGun=-1;return redo()
   }
@@ -5677,6 +6009,7 @@ const settingList=[
   ['toasts','Unlock notifications',onOff],
   ['hints','Control hints',onOff],
   ['blur','Auto-pause',onOff,'when you click away'],
+  ['special','Automatic special attacks',onOff,'for Prototype guns'],
   ['stats','Anonymous stats',onOff,'helps balance the game'],
   ['touch','Touch controls',[['auto','Auto'],['on','On'],['off','Off']]],
   ['cross','Size',[['small','Small'],['medium','Medium'],['large','Large']]],
@@ -5684,9 +6017,9 @@ const settingList=[
   ['sfxMute','',onOff],['musicMute','',onOff]
 ];
 const levels3=[['master','Master volume'],['volume','Sound effects'],['music','Music']];
-const settingGroups=[[['Audio',['master','volume','music']],['Crosshair',['cross','colour','preview']]],[['Display',['screen','shake','calm','fps']],['Gameplay',['numbers','progress','toasts','hints','blur','stats','touch']]]];
+const settingGroups=[[['Audio',['master','volume','music']],['Crosshair',['cross','colour','preview']]],[['Display',['screen','shake','calm','fps']],['Gameplay',['numbers','progress','toasts','hints','blur','special','stats','touch']]]];
 const crossColours={cream:'#fffde7',green:'#a6ff4d',pink:'#ff7fb8',cyan:'#6ff2ff',red:'#ff6a5c'};
-const freshSettings={master:100,volume:100,music:40,sfxMute:'off',musicMute:'off',calm:'off',shake:'full',numbers:'on',progress:'corner',toasts:'on',hints:'on',cross:'medium',colour:'cream',touch:'auto',blur:'on',fps:'off',stats:'on'};
+const freshSettings={master:100,volume:100,music:40,sfxMute:'off',musicMute:'off',calm:'off',shake:'full',numbers:'on',progress:'corner',toasts:'on',hints:'on',cross:'medium',colour:'cream',touch:'auto',blur:'on',fps:'off',special:'off',stats:'on'};
 const settings={...freshSettings};
 try{
   const saved=JSON.parse(localStorage.getItem('corpsecontrol.settings.v1'))||{};
@@ -5826,6 +6159,9 @@ const feats=[
   ['onemag','No Time to Reload','Clear wave 5 or later without reloading',15],
   ['showoff','Show-off','Finish a boss with a 360 no scope headshot',35],
   ['swap','Swap Meet','Get headshot kills with four different guns inside six seconds',20],
+  ['proto','Void Where Prohibited','Build a Prototype',20],
+  ['cooked','Cooking Accident','Hit a burning zombie with the grenade from Arson Department',15],
+  ['protos','Research and Destruction','Build all six Prototypes, over as many runs as you like',60],
   // Locations: each one is won by dressing for it
   ['beach','Life\'s a Beach','Clear wave 15 in goggles, armbands, beach shorts and nothing on top',20],
   ['disco','Dance Floor Filler','Reach a combo of 30 in star specs, disco pants and roller skates',20],
@@ -5995,6 +6331,8 @@ class Tracker {
       case 'intercepted':this.add('intercepts');break;
       case 'petsave':this.add('petsaves');this.add('saved.'+d.kind);break;
       case 'dozed':if(d.hush)this.feat('indoor');break;
+      case 'built!':this.add('proto.'+d.id);this.feat('proto');if(protoIds.every(i=>(this.total?.('proto.'+i)||0)>0||this.log['proto.'+i]))this.feat('protos');break;
+      case 'cooked':this.feat('cooked');break;
       case 'sold':case 'caught':if(g.cash>=25000)this.feat('assets');break;
       case 'boss':this.met(d.z);break;
       case 'plank':if(d.id>=0){this.add('hits');this.add('g'+d.id+'.hits');w.hits++}if(d.down){this.add('planks');if((this.total?.('planks')||this.log.planks)>=15)this.feat('planning')}break;
@@ -8307,7 +8645,7 @@ function recordsHTML(){
 
 // ---------- menu.js ----------
 // The main menu, the settings screen and the living title picture behind them.
-const version='0.27.2';
+const version='0.28.0';
 let askReset=false;
 // The sign over the door. Drawn, not typed: two words the same width, a bite, some slime and a guest.
 const wordmark=(()=>{
@@ -8501,7 +8839,7 @@ function helpHTML(){
   return closeButton+'<h1 id="panelTitle">How to play</h1><div class="lessons">'+lessons.map(([k,n,text])=>'<section><canvas data-help="'+k+'"></canvas><h3>'+n+'</h3><p>'+(touch?text.replace('hold F','hold the repair button'):text)+'</p></section>').join('')+'</div>'+
     '<div class="knows"><b>Good to know</b><span>Leg shots slow zombies down.</span><span>Shoot Bloaters near a crowd.</span><span>Stand still and fire in bursts to steady your aim.</span><span>Power-ups stay with you between runs.</span></div>'+
     (touch?'<div class="knows"><span><b>Left thumb moves.</b> Touch anywhere behind the barricade and slide.</span><span><b>Right thumb shoots.</b> Tap, hold or drag over your targets.</span></div>':
-    '<div class="keys">'+key('WASD','Move')+key('Mouse','Aim &amp; fire')+key('Space','Also fires')+key('R','Reload')+key('B','Shop')+key('1–9 / Wheel','Switch gun')+key('F','Repair')+key('E','Use power-up')+key('Q','Next power-up')+key('T','Emote')+key('X','Pet your companion')+key('Esc','Pause')+'</div>')+
+    '<div class="keys">'+key('WASD','Move')+key('Mouse','Aim &amp; fire')+key('Space','Also fires')+key('R','Reload')+key('B','Shop')+key('1–9 / Wheel','Switch gun')+key('F','Repair')+key('E','Use power-up')+key('Right click','Special attack')+key('Q','Next power-up')+key('T','Emote')+key('X','Pet your companion')+key('Esc','Pause')+'</div>')+
     '<div class="row">'+(game.mode==='fight'?'':button(duck+'<span>Play the tutorial<small>Geoffrey will show you</small></span>','lesson','blue tutor'))+button('Got it','close','green')+'</div>'
 }
 // A zombie to stand in a picture
@@ -9609,10 +9947,10 @@ const music=(()=>{
 // Goes up whenever what the two sides say to each other changes
 // Where the two sides meet. The test page is served from the same place. The website is not.
 const coHere=location.hostname.endsWith('.workers.dev')||location.port==='8799',coBase=coHere?location.origin:'https://corpse-control-coop.andrewjamesh11.workers.dev';
-const coVersion=12,coStale='You two have different versions of the game. Both of you: refresh the page, then try again.';
+const coVersion=13,coStale='You two have different versions of the game. Both of you: refresh the page, then try again.';
 const coTones=['#4fc3ff','#ffa63d'],coShare=[1,.57,.42,.34],coCrowd=[1,1.8,2.5,3.2],coPace=[1,1.75,2.4,3],coBoss=[1,2.1,3,3.9],coTeam=new Set(['slow','wall']),coRate=1/15;
 // Everything that belongs to one player rather than to the run
-const seatKeys=['player','aim','gun','arsenal','ammo','bloom','settleDelay','hand','lastHand','cool','reload','kick','heat','combo','gift','held','best','chargeStep','chargeReady','charged','mending','mendTime','daze','safeAt','spins','spunUntil','heading','edge','laneAt','laneFor','laneMost','away','permanent','paint','buff','outfit','speed','repairFactor','cash','earnings','waveMoney','kit','offer','rerolls','useCool','perkCash','interest','spent','headkills','missed','lostCash','trod','active','shots','fired','saved','prime','dry','petUsed','had'];
+const seatKeys=['player','aim','gun','arsenal','ammo','bloom','settleDelay','hand','lastHand','cool','reload','kick','heat','combo','gift','held','best','chargeStep','chargeReady','charged','mending','mendTime','daze','safeAt','spins','spunUntil','heading','edge','laneAt','laneFor','laneMost','away','permanent','paint','buff','outfit','speed','repairFactor','cash','earnings','waveMoney','kit','offer','rerolls','useCool','perkCash','interest','spent','headkills','missed','lostCash','trod','active','shots','fired','saved','prime','dry','petUsed','had','proto','permits','cools','gap','berserk','sideCool','sideOn','critical','litTick'];
 // Plays back what the other side sent, a moment late and at an even pace. The moment grows on a patchy connection.
 // Every report carries the sender's own time, so it does not matter that some arrive in clumps.
 class Playback{
@@ -9724,12 +10062,12 @@ class Duo extends Run{
   // Everything as it stood when the wave began, so losing a rich wave on purpose earns nothing
   snapshot(){
     const team={nukeAt:this.nukeAt||0,tier:this.tier,sentry:this.sentry,sentryMode:this.sentryMode,score:this.score,kills:this.kills,bosses:this.bosses,contract:this.contract,fate:this.fate},seats=[];
-    this.everyone(()=>seats.push(structuredClone({cash:this.cash,earnings:this.earnings,spent:this.spent,combo:this.combo,gift:this.gift,held:this.held||0,best:this.best,headkills:this.headkills,chargeStep:this.chargeStep,chargeReady:this.chargeReady,charged:this.charged,kit:this.kit,active:this.active,rerolls:this.rerolls,gun:this.gun.id,guns:this.arsenal.filter(g=>this.ammo[g.id]!==undefined).map(g=>[g.id,[...g.mods]])})));
+    this.everyone(()=>seats.push(structuredClone({cash:this.cash,earnings:this.earnings,spent:this.spent,combo:this.combo,gift:this.gift,held:this.held||0,best:this.best,headkills:this.headkills,chargeStep:this.chargeStep,chargeReady:this.chargeReady,charged:this.charged,kit:this.kit,active:this.active,rerolls:this.rerolls,proto:this.proto,permits:this.permits,gun:this.gun.id,guns:this.arsenal.filter(g=>this.ammo[g.id]!==undefined).map(g=>[g.id,[...g.mods]])})));
     return {team,seats,board:structuredClone(this.board),wall:[...this.wall]}
   }
   // A run that was put away between two waves
   bringBack(s){
-    this.rewind(s.k);this.wall=s.k.wall.map(h=>clamp(Math.round(h)||0,0,this.wallMax));this.done=this.wave=s.done;this.total=this.count(s.done+1);this.continues=s.again;this.mode='clear';this.enemies=[];this.finAt=[2,3].includes(s.fin)&&s.done===finaleWave-1?s.fin:1;this.everyone(i=>{this.offer=s.offers[i]})
+    this.rewind(s.k);if(s.k.seats[0].permits===undefined)this.everyone(()=>{this.permits=permitsBy(s.done)});this.wall=s.k.wall.map(h=>clamp(Math.round(h)||0,0,this.wallMax));this.done=this.wave=s.done;this.total=this.count(s.done+1);this.continues=s.again;this.mode='clear';this.enemies=[];this.finAt=[2,3].includes(s.fin)&&s.done===finaleWave-1?s.fin:1;this.everyone(i=>{this.offer=s.offers[i]})
   }
   rewind(k){
     Object.assign(this,k.team);this.board=structuredClone(k.board);
@@ -9768,8 +10106,10 @@ class Duo extends Run{
     this.others(()=>{
       for(const k of Object.keys(this.active))if((this.active[k]-=dt)<=0){delete this.active[k];this.emit('faded',{key:k})}
     });
+    this.others(()=>this.protoTick(dt));
     super.world(dt);
     if(this.mode==='clear')this.others(()=>{
+      if(this.bossWave(this.wave)&&this.wave>=permitFrom)this.permits++;
       this.offer=this.bossWave(this.wave)?rollOffer(this,Math.random):null;this.daze=this.reload=this.kick=0;
       const rate=perkAt(this.permanent,'piggy');this.interest=rate?Math.min(Math.floor(this.cash*rate),this.wave*10*perkLevel(this.permanent,'piggy')):0;this.cash+=this.interest
     })
@@ -9858,7 +10198,7 @@ class Echo extends Duo{
   constructor(out,seat){super(out);this.use(seat);this.me=seat;this.gone=new Map();this.play=new Playback;this.enemies=[]}
   size(w,h){super.size(w,h);if(this.me!==undefined&&this.mode!=='fight')this.enemies=[]}
   step(dt,input){
-    this.time+=dt;this.useCool=Math.max(0,this.useCool-dt);for(const z of this.enemies)z.flash=Math.max(0,z.flash-dt);
+    this.time+=dt;this.useCool=Math.max(0,this.useCool-dt);this.coolTick(dt);this.berserk=Math.max(0,(this.berserk||0)-dt);for(const z of this.enemies)z.flash=Math.max(0,z.flash-dt);
     for(const o of this.planks){o.born+=dt;o.flash=Math.max(0,o.flash-dt)}
     for(const l of [this.fires,this.turrets,this.coins])for(const o of l)o.left-=dt;for(const v of this.cars)v.x+=1050*this.scale*dt;for(const k in this.active)this.active[k]=Math.max(.1,this.active[k]-dt);
     for(let i=0;i<LANES;i++)this.dent[i]=Math.max(0,this.dent[i]-dt);
@@ -9874,6 +10214,12 @@ class Echo extends Duo{
     this.glide()
   }
   turnValve(){}
+  // The host does the damage. This only starts the clock, so the button answers at once
+  special_(x,y){
+    if(!this.protoOn()||this.mode!=='fight'||this.recharge>0||this.daze)return false;
+    this.coolDown(this.gun.id);if(this.gun.id===8)this.berserk=3;this.order('special',{id:this.gun.id,...(Number.isFinite(x)&&Number.isFinite(y)?{x:Math.round(x),y:Math.round(y)}:{})});if(coop)coop.asked3=coop.n;return true
+  }
+  buildProto(id){return this.order('proto',{id,p:this.price(protos[id].cost)})}
   strike(b,z){if(b.pierce||b.pass)(b.pass||=new Set).add(z);else b.result={head:false}}
   chip(){}
   graze(){}
@@ -9888,7 +10234,8 @@ class Echo extends Duo{
   adopt(s,last){
     if(!s||typeof s!=='object')return;
     this.cash=s.cash;this.kit=s.kit||{};this.offer=s.offer||null;this.rerolls=s.rr||0;this.active={...s.act};this.combo=s.combo;this.gift=s.gift;this.saved=s.sv||0;this.daze=s.daze||0;this.best=s.best;
-    const ch=s.ch||[],moved=ch.join()!==this.charged.join();this.charged=ch;
+    const ch=s.ch||[],pr=s.pr||[],moved=ch.join()!==this.charged.join()||pr.join()!==this.proto.join();this.charged=ch;this.proto=pr;this.permits=s.pm||0;
+    if(last>=(coop?.asked3||0)){const was=this.cools||{};this.cools=Object.fromEntries((s.rc||[]).map(([k,v])=>[k,clamp(was[k]??v,v-1,v)]));this.gap=s.gp?clamp(this.gap||0,s.gp-1,s.gp):0}
     const mine=new Set((s.guns||[]).map(g=>g[0]));
     for(const [id,mods] of s.guns||[]){
       if(!guns[id])continue;const was=this.arsenal[id],known=this.ammo[id]!==undefined;
@@ -9899,7 +10246,7 @@ class Echo extends Duo{
     if(last>=(coop?.asked2||0)&&this.gun.id!==s.gun&&this.ammo[s.gun]!==undefined)super.equip(s.gun)
   }
   dressGun(i,s){
-    if(!s||!guns[s.id])return;this.as(i,()=>{const key=s.id+(s.mods||[]).join()+!!s.ch;if(this.seats[i].gunKey===key)return;this.seats[i].gunKey=key;this.charged=s.ch?[s.id]:[];this.ammo[s.id]=1;this.gun=this.arsenal[s.id]=this.configure(s.id,s.mods||[])})
+    if(!s||!guns[s.id])return;this.as(i,()=>{const key=s.id+(s.mods||[]).join()+!!s.ch+!!s.pr;if(this.seats[i].gunKey===key)return;this.seats[i].gunKey=key;this.charged=s.ch?[s.id]:[];this.proto=s.pr&&hasProto(s.id)?[s.id]:[];this.ammo[s.id]=1;this.gun=this.arsenal[s.id]=this.configure(s.id,s.mods||[])})
   }
   lost(){}
   mend(){const job=this.fin&&finJob(this);this.mending=job?3:this.mendable();this.mendTime=0}
@@ -9914,11 +10261,11 @@ class Echo extends Duo{
 // ---------- What travels ----------
 const zFlags=['swing','biting','crawl','helmet','shield','armour','windup','charge','fade','rise','parked','rally','lift','frozen','burning','slip','slipMax','gold','special','build','groove','under','plates','reel','sleep'];
 const tidy=n=>typeof n==='number'?Math.round(n*100)/100:n;
-const shareable=new Set(['cosy','dozed','impact','cash','wall','boss','roar','scream','spit','splash','blast','blasted','broken','cripple','summon','mend','gold','shot','buy','used','fire','tracer','zap','lift','lob','bricked','hammer','built','plank','dig','mound','climb','slip','bump','coin','stubborn','panic','insured','petsave','faded','charged','stocked','skint','returned','fin','clang','stagger','claim']);
+const shareable=new Set(['special','volley','sewn','cooked','ducklet','sidefire','built!','cosy','dozed','impact','cash','wall','boss','roar','scream','spit','splash','blast','blasted','broken','cripple','summon','mend','gold','shot','buy','used','fire','tracer','zap','lift','lob','bricked','hammer','built','plank','dig','mound','climb','slip','bump','coin','stubborn','panic','insured','petsave','faded','charged','stocked','skint','returned','fin','clang','stagger','claim']);
 // Things that only concern the player they happen to
-const personal=new Set(['sold','cash','loading','loaded','equip','miss','mend','buy','coin','faded','stocked','skint','charged','guarded','insured','returned']);
+const personal=new Set(['built!','sold','cash','loading','loaded','equip','miss','mend','buy','coin','faded','stocked','skint','charged','guarded','insured','returned']);
 // What lies about on the field, and which parts of it the picture needs
-const coLists={marks:['x','y','thrown'],planks:['lane','x','hp','max','flash','born'],coins:['x','y','n','mine','left','x0','y0','t'],bombs:['key','x','y','t'],fires:['x','y','left','rx','ry'],pillows:['x','y','left'],mines:['lane','x','arm'],turrets:['x','y','left','aim','cool'],cars:['lane','x'],peels:['lane','x','t']};
+const coLists={marks:['x','y','thrown'],planks:['lane','x','hp','max','flash','born'],coins:['x','y','n','mine','left','x0','y0','t'],bombs:['key','x','y','t'],fires:['x','y','left','rx','ry'],pillows:['x','y','left'],mines:['lane','x','arm'],turrets:['x','y','left','aim','cool'],cars:['lane','x'],wells:['x','y','t'],brood:['x','lane','face','wait'],peels:['lane','x','t']};
 function pack(d){
   if(!d||typeof d!=='object')return d;const o={};
   for(const [k,v] of Object.entries(d)){
@@ -9989,6 +10336,11 @@ class Session{
           g.equip(m.id);return
         }
         case 'mod':{const mod=optionsFor(g.gun.id).find(i=>i.key===m.key);if(m.gun!==g.gun.id||!mod)return;if(g.price(mod.cost)>seen)return 'price';if(g.price(mod.cost)>g.cash)return 'cash';g.install(m.key);return}
+        case 'special':if(m.id!==g.gun.id)return;Number.isFinite(m.x)&&Number.isFinite(m.y)?g.special_(m.x,m.y):g.special_();return
+        case 'proto':{
+          if(!hasProto(m.id))return;const n=g.protoNeeds(m.id);if(n.built||!n.own||n.mods<6||!n.permit)return 'late';if(n.cost>seen)return 'price';if(!n.cash)return 'cash';
+          if(g.buildProto(m.id))this.sayOthers(this.name(seat)+' built '+protos[m.id].name,seat);return
+        }
         case 'sell':if(whole(m.id))g.sell(m.id);return
         case 'fix':if(!whole(m.i)||m.i>=LANES)return;if(!g.repairCost(m.i))return 'late';if(g.repairCost(m.i)>g.cash)return 'cash';g.repair(m.i);return
         case 'all':if(!g.damage)return 'late';if(g.fixAll>seen*1.15)return 'price';g.fixAll>g.cash?g.fixSome():g.restore();return
@@ -10024,10 +10376,10 @@ class Session{
   // Anything bought or given: the screens have to follow
   changed(){if(this.g.mode!=='fight')this.lobby();if(overlay==='reward'&&!this.g.offer)this.show(this.after||'ready');else if(['shop','reward'].includes(overlay))renderPanel();hud()}
   mine(seat){
-    const g=this.g,s=g.as(seat,()=>({cash:Math.round(g.cash),gun:g.gun.id,guns:g.arsenal.filter(a=>g.ammo[a.id]!==undefined).map(a=>[a.id,a.mods]),ch:g.charged,kit:g.kit,offer:g.offer,rr:g.rerolls,act:Object.fromEntries(Object.entries({...g.active,...Object.fromEntries(Object.entries(g.seats[0].active&&g.cur!==0?g.seats[0].active:g.active).filter(([k])=>coTeam.has(k)))}).map(([k,v])=>[k,Math.ceil(v)])),combo:g.combo,gift:g.gift,sv:g.saved||0,best:g.best,daze:tidy(g.daze)}));
+    const g=this.g,s=g.as(seat,()=>({cash:Math.round(g.cash),gun:g.gun.id,guns:g.arsenal.filter(a=>g.ammo[a.id]!==undefined).map(a=>[a.id,a.mods]),ch:g.charged,pr:g.proto,pm:g.permits,rc:Object.entries(g.cools).map(([k,v])=>[+k,Math.ceil(v)]),gp:Math.ceil(g.gap||0),kit:g.kit,offer:g.offer,rr:g.rerolls,act:Object.fromEntries(Object.entries({...g.active,...Object.fromEntries(Object.entries(g.seats[0].active&&g.cur!==0?g.seats[0].active:g.active).filter(([k])=>coTeam.has(k)))}).map(([k,v])=>[k,Math.ceil(v)])),combo:g.combo,gift:g.gift,sv:g.saved||0,best:g.best,daze:tidy(g.daze)}));
     const now=JSON.stringify(s);if(now===this.lastMine)return undefined;this.lastMine=now;return {...s,n:this.doneTo[seat]}
   }
-  guns(){const g=this.g;return g.seats.map((s,i)=>{const o=i===g.cur?g:s;return {id:o.gun.id,mods:o.gun.mods,ch:o.gun.charged?1:0}})}
+  guns(){const g=this.g;return g.seats.map((s,i)=>{const o=i===g.cur?g:s;return {id:o.gun.id,mods:o.gun.mods,ch:o.gun.charged?1:0,pr:o.gun.proto?1:0}})}
   team(){const g=this.g;return {tier:g.tier,wall:g.wall.map(Math.round),sentry:g.sentry,mode:g.sentryMode,nk:g.nukeAt||0,deal:g.contract,fate:g.fate,done:g.done,again:g.continues,ask:this.askAt.map(t=>t>performance.now()?1:0)}}
   asking(i){return this.askAt[i]>performance.now()}
   fromTeam(m){
@@ -10245,7 +10597,7 @@ function savedDuo(){
   try{
     const s=JSON.parse(localStorage.getItem(duoKey)),whole=n=>Number.isSafeInteger(n)&&n>=0;
     if(s?.v!==1||!/^[A-Z]{5}$/.test(s.code)||!whole(s.done)||s.done<1||s.done>999||!whole(s.again)||typeof s.run!=='string'||s.k?.seats?.length!==2||s.k.board?.length!==2||s.k.wall?.length!==LANES||tiers[s.k.team?.tier]===undefined||!(s.k.team.sentry<=sentryPrice.length))return null;
-    if(!s.k.seats.every(p=>Number.isFinite(p.cash)&&p.cash>=0&&guns[p.gun]&&Array.isArray(p.guns)&&p.guns.some(g=>g[0]===p.gun)&&p.guns.every(([id,mods])=>guns[id]&&Array.isArray(mods)&&mods.every(m=>optionsFor(id).some(o=>o.key===m)))&&p.charged.every(i=>guns[i])))return null;
+    if(!s.k.seats.every(p=>Number.isFinite(p.cash)&&p.cash>=0&&guns[p.gun]&&Array.isArray(p.guns)&&p.guns.some(g=>g[0]===p.gun)&&p.guns.every(([id,mods])=>guns[id]&&Array.isArray(mods)&&mods.every(m=>optionsFor(id).some(o=>o.key===m)))&&p.charged.every(i=>guns[i])&&(p.proto===undefined||Array.isArray(p.proto)&&whole(p.permits)&&p.proto.every(i=>hasProto(i)&&p.guns.some(g=>g[0]===i&&g[1].length>5)))))return null;
     s.offers=[0,1].map(i=>Array.isArray(s.offers?.[i])&&s.offers[i].length===3&&s.offers[i].every(k=>Object.hasOwn(prizes,k))?s.offers[i]:null);if(typeof s.token!=='string')s.token=undefined;return s
   }catch{return null}
 }
@@ -10710,14 +11062,14 @@ const countHere=()=>syncHere(),askedNot=()=>navigator.globalPrivacyControl===tru
 const wasTold=()=>{try{return localStorage.getItem(toldKey)==='1'}catch{return false}};
 const setTold=()=>{try{localStorage.setItem(toldKey,'1')}catch{}};
 const countsOn=()=>countHere()&&settings.stats==='on'&&!askedNot()&&wasTold();
-const newCount=run=>({run,by:{},used:[],nukes:0,time:0,frames:0,slow:0,cause:-1});
+const newCount=run=>({run,by:{},used:[],protos:[],nukes:0,time:0,frames:0,slow:0,cause:-1});
 let countNow=null,countStop=false,countSkip='';
 // Only on this device, so a refresh in the middle of a run does not lose half of it
 function countFor(run){
   if(countNow?.run===run)return countNow;
   let old=null;try{old=JSON.parse(localStorage.getItem(countKey))}catch{}
   const n=v=>Number.isFinite(v)&&v>=0?v:0,plain=o=>o&&typeof o==='object'&&!Array.isArray(o)?o:{};
-  countNow=newCount(run);if(old&&old.run===run){for(const k of ['nukes','time','frames','slow'])countNow[k]=n(old[k]);countNow.by=plain(old.by);countNow.used=Array.isArray(old.used)?old.used.filter(i=>guns[i]):[]}
+  countNow=newCount(run);if(old&&old.run===run){for(const k of ['nukes','time','frames','slow'])countNow[k]=n(old[k]);countNow.by=plain(old.by);countNow.used=Array.isArray(old.used)?old.used.filter(i=>guns[i]):[];countNow.protos=Array.isArray(old.protos)?old.protos.filter(hasProto):[]}
   return countNow
 }
 const keepCount=()=>{if(countNow)try{localStorage.setItem(countKey,JSON.stringify(countNow))}catch{}};
@@ -10741,7 +11093,7 @@ function countReady(){
 function countEvent(kind,d){
   if(game.mode==='ready'||!countReady())return;
   if(kind==='kill'&&d.id>=0&&guns[d.id]){
-    const k=countFor(countRun()),w=game.wave,row=k.by[w]||(k.by[w]={});row[d.id]=(row[d.id]||0)+Math.round(d.z.hpMax||1);if(!k.used.includes(d.id))k.used.push(d.id);
+    const k=countFor(countRun()),w=game.wave,row=k.by[w]||(k.by[w]={});row[d.id]=(row[d.id]||0)+Math.round(d.z.hpMax||1);if(!k.used.includes(d.id))k.used.push(d.id);if(hasProto(d.id)&&!k.protos.includes(d.id)&&(game.proto.includes(d.id)||game.seats?.some(s=>s.proto?.includes(d.id))))k.protos.push(d.id);
     for(const old of Object.keys(k.by))if(+old<w-4)delete k.by[old]
   }
   if(kind==='over'){const z=[...game.enemies].sort((a,b)=>a.x-b.x)[0];countFor(countRun()).cause=z?z.type:-1}
@@ -10755,7 +11107,7 @@ function countMessage(lost){
   const k=countFor(countRun()),g=game,wave=Math.min(999,lost?g.wave:g.done),total={};
   for(const row of Object.values(k.by))for(const [id,n] of Object.entries(plainRow(row)))total[id]=(total[id]||0)+n;
   const best=Object.entries(total).sort((a,b)=>b[1]-a[1])[0],steps=perks.reduce((n,p)=>n+perkLevel(career.unlocks,p.key),0)/(perks.length*3),fps=k.time?k.frames/k.time:60;
-  return {schema:1,version,mode:coop?'duo':g.daily?'daily':'solo',device:touch?'phone':'computer',wave,outcome:lost?'lost':'ended',minutes:countBand(k.time/60,[5,10,15,20,30,45,60]),cause:lost?k.cause:-1,guns:[...k.used].sort((a,b)=>a-b),mainGun:best?+best[0]:-1,prototypes:[],nukes:Math.min(99,k.nukes),cashLeft:countBand(g.cash,[1000,5000,10000,25000,50000]),progression:steps===0?0:countBand(steps,[.0001,.34,.67]),performance:fps>=50&&k.slow<k.frames*.05?'smooth':fps>=28?'choppy':'poor'}
+  return {schema:1,version,mode:coop?'duo':g.daily?'daily':'solo',device:touch?'phone':'computer',wave,outcome:lost?'lost':'ended',minutes:countBand(k.time/60,[5,10,15,20,30,45,60]),cause:lost?k.cause:-1,guns:[...k.used].sort((a,b)=>a-b),mainGun:best?+best[0]:-1,prototypes:[...k.protos].sort((a,b)=>a-b),nukes:Math.min(99,k.nukes),cashLeft:countBand(g.cash,[1000,5000,10000,25000,50000]),progression:steps===0?0:countBand(steps,[.0001,.34,.67]),performance:fps>=50&&k.slow<k.frames*.05?'smooth':fps>=28?'choppy':'poor'}
 }
 const plainRow=o=>Object.fromEntries(Object.entries(o||{}).filter(([id,n])=>guns[id]&&Number.isFinite(n)));
 function countEnd(lost){
@@ -10770,7 +11122,7 @@ function countEnd(lost){
 const countNote=()=>countHere()&&settings.stats==='on'&&!askedNot()&&!wasTold()?'<div class="countNote" role="status"><p><b>Help us balance Corpse Control</b>When a run ends, we send gameplay stats such as your wave, weapons and performance. No names or player IDs. You can turn this off at any time in Settings.</p><div>'+button('Keep on','count-ok')+button('What is sent','count-show')+button('Turn off','count-off')+'</div></div>':'';
 const countWords={minutes:['under 5','5 to 10','10 to 15','15 to 20','20 to 30','30 to 45','45 to 60','over 60'],cashLeft:['under $1k','$1k to $5k','$5k to $10k','$10k to $25k','$25k to $50k','over $50k'],progression:['none','some','many','most']};
 function countsHTML(){
-  const rows=[['Game version',version],['Mode','solo, duo or daily'],['Device','phone or computer, nothing more'],['Wave you reached','34'],['How it ended','lost, or you ended it'],['Fighting time','20 to 30 minutes'],['What got through',kinds[3].name],['Guns you got kills with',[0,5,8].map(i=>guns[i].name).join(', ')],['Your main gun at the end',guns[5].name],['Prototypes used','none'],['Nukes used after wave 30','2'],['Cash left','$1k to $5k'],['Perks owned','none, some, many or most'],['How smoothly it ran','smooth, choppy or poor']];
+  const rows=[['Game version',version],['Mode','solo, duo or daily'],['Device','phone or computer, nothing more'],['Wave you reached','34'],['How it ended','lost, or you ended it'],['Fighting time','20 to 30 minutes'],['What got through',kinds[3].name],['Guns you got kills with',[0,5,8].map(i=>guns[i].name).join(', ')],['Your main gun at the end',guns[5].name],['Prototypes used',protos[5].name],['Nukes used after wave 30','2'],['Cash left','$1k to $5k'],['Perks owned','none, some, many or most'],['How smoothly it ran','smooth, choppy or poor']];
   const on=settings.stats==='on'&&!askedNot(),asking=on&&!wasTold();
   return closeButton+'<h1 id="panelTitle">Anonymous stats</h1><p>One short message when a run ends. It is added to daily totals and then thrown away, and the totals are deleted after 400 days. In duo, nothing is sent unless you both have this on.</p><div class="countRows">'+rows.map(r=>'<div><span>'+r[0]+'</span><b>'+r[1]+'</b></div>').join('')+'</div><p><b>Never in it:</b> your name, any ID, your save, sync code or location. Like any website, our host can see your internet address and browser when a message arrives. Your address is used to stop spam: it is held in memory for up to an hour, and never added to the stats.</p><p class="countOn '+(on?'on':'')+'">'+(asking?'Nothing is sent until you choose.':'Stats are <b>'+(on?'on':'off')+'</b>.')+(askedNot()?' Your browser asks sites not to track you, so they stay off.':'')+'</p><div class="row">'+(asking?button('Keep on','count-ok')+button('Turn off','count-off'):(askedNot()?'':button(on?'Turn off':'Turn on',on?'count-off':'count-on'))+button('Done','count-done','green'))+'</div>'
 }
@@ -10844,7 +11196,7 @@ function eventFX(kind,d){
   if(coop)bookDuo(kind,d);
   if(!coop&&!practice)tracker.on(kind,d,game);
   lessonEvent(kind,d);
-  eventNews(kind,d);
+  eventNews(kind,d);protoNews(kind,d);
   switch(kind){
     case 'shot':
       flashShot(d);shotSound(d.g.id,d.done);
@@ -11015,14 +11367,14 @@ function hud(){
   const g=game,gun=g.gun;
   if(g.mode!==priorMode){
     priorMode=g.mode;stage.classList.toggle('fight',g.mode==='fight');stage.classList.toggle('ranging',!!range);
-    $('actions').hidden=g.mode!=='ready';$('hints').hidden=g.mode!=='fight'||settings.hints==='off'||touch&&thumbsUsed===3;
+    $('actions').hidden=g.mode!=='ready';$('hints').hidden=g.mode!=='fight'||settings.hints==='off'||g.proto?.length>0||touch&&thumbsUsed===3;
     
     $('load').title=g.mode==='ready'?'Browse weapons':'Reload (R)';
   }
-  if(gun!==activeGun||gun.charged&&once('sheen',70)||liveSkins[gun.paint]&&once('live',900)){
+  if(gun!==activeGun||(gun.charged||gun.proto)&&once('sheen',70)||liveSkins[gun.paint]&&once('live',900)){
     activeGun=gun;gunArt($('weaponArt'),gun);$('load').classList.toggle('charged',!!gun.charged);
   }
-  stage.classList.toggle('danger',danger());mendPrompt();finBar();$('panic').hidden=!g.boons.button||g.mode!=='fight';
+  stage.classList.toggle('danger',danger());mendPrompt();finBar();specialHud();$('panic').hidden=!g.boons.button||g.mode!=='fight';
   put('round',g.wave);put('start','Start wave '+g.wave);put('count',g.waveKills+' / '+g.total);put('balance',CASH(g.cash));
   const percent=(100*g.waveKills/g.total).toFixed(2)+'%';
   if($('progress').dataset.p!==percent){$('progress').dataset.p=percent;$('progress').style.width=percent}
@@ -11106,7 +11458,7 @@ function gunCard(id){
   const label=active?'Upgrade':owns?'Equip':CASH(gun.cost)+lacks(gun.cost,g.cash);
   // A gun you own but are not holding can be picked up by clicking anywhere on its card.
   const full=gun.mods.length>5;
-  return '<div class="card '+(active?'equipped':owns?'mine':'')+(gun.charged?' charged':'')+'"'+(owns&&!active?' data-op="gun'+id+'"':'')+'><header><div><h3>'+gun.name+'</h3><small>'+(sellSure===id&&(gun.charged||gun.mods.length)?'<b class="lose">You lose '+[gun.mods.length?gun.mods.length+' upgrade'+(gun.mods.length>1?'s':''):'',gun.charged?'its charge':''].filter(Boolean).join(' and ')+'</b>':gun.type)+(sellSure===id?'':gun.charged?' · <b>Charged</b>':full&&!active?' · <b>Max</b>':full?'':gun.mods.length?' · <b>'+gun.mods.length+' of 6</b>':'')+(owns&&id&&!practice&&sellSure!==id&&!gun.charged&&gun.mods.length<6&&beatsHeavies(gun)?' · <b class="heavyText" title="Headshots drop a Bruiser in under 1.5 seconds on the next wave">Beats heavies</b>':'')+'</small></div><span>'+(owns&&id&&!practice?'<button class="sell'+(sellSure===id?' sure':'')+'" data-op="sell-'+id+'" title="A fifth of what the gun and its attachments cost">'+(sellSure===id?'Sure? ':'Sell ')+CASH(g.sellPrice(id))+'</button>':beatsHeavies(gun)?'<i class="heavy" title="Headshots drop a Bruiser in under 1.5 seconds on the next wave">Beats heavies</i>':active?'Equipped':'')+'</span></header><main><canvas data-gun="'+id+'"></canvas>'+(active&&full?'<b class="maxed">Max</b>':button(label,active?'mods':'gun'+id,'act '+(owns?'green':'gold'),!owns&&g.cash<gun.cost))+'</main><div class="stats"><span>DMG <b>'+(gun.pellets?gun.pellets+'×':'')+Number(gun.dmg.toFixed(1))+'</b></span><span>'+(gun.money?'Shot <b>'+CASH(g.fee):'Mag <b>'+gun.mag)+'</b></span><span><b>'+Number(gun.rate.toFixed(2))+'</b>/s</span><span>Cash <b>×'+gun.pay+'</b></span></div></div>'
+  return '<div class="card '+(active?'equipped':owns?'mine':'')+(gun.charged?' charged':'')+(hasProto(id)?protoClass(id):'')+'"'+(owns&&!active?' data-op="gun'+id+'"':'')+'><header><div><h3>'+gun.name+'</h3><small>'+(sellSure===id&&hasProto(id)?'<b class="lose protoLose">'+(g.protoOn(id)?'You get the permit back':'Can become '+protos[id].name)+'</b>':hasProto(id)?protoTag(id):sellSure===id&&(gun.charged||gun.mods.length)?'<b class="lose">You lose '+[gun.mods.length?gun.mods.length+' upgrade'+(gun.mods.length>1?'s':''):'',gun.charged?'its charge':''].filter(Boolean).join(' and ')+'</b>':gun.type)+(sellSure===id||hasProto(id)?'':gun.charged?' · <b>Charged</b>':full&&!active?' · <b>Max</b>':full?'':gun.mods.length?' · <b>'+gun.mods.length+' of 6</b>':'')+(owns&&id&&!practice&&sellSure!==id&&!hasProto(id)&&!gun.charged&&gun.mods.length<6&&beatsHeavies(gun)?' · <b class="heavyText" title="Headshots drop a Bruiser in under 1.5 seconds on the next wave">Beats heavies</b>':'')+'</small></div><span>'+(owns&&id&&!practice?'<button class="sell'+(sellSure===id?' sure':'')+'" data-op="sell-'+id+'" title="A fifth of what the gun and its attachments cost">'+(sellSure===id?'Sure? ':'Sell ')+CASH(g.sellPrice(id))+'</button>':beatsHeavies(gun)?'<i class="heavy" title="Headshots drop a Bruiser in under 1.5 seconds on the next wave">Beats heavies</i>':active?'Equipped':'')+'</span></header><main><canvas data-gun="'+id+'"></canvas>'+(hasProto(id)&&owns&&g.protoReady(id)?button('Build','proto-see-'+id,'act protoGo'):active&&full?'<b class="maxed">Max</b>':button(label,active?'mods':'gun'+id,'act '+(owns?'green':'gold'),!owns&&g.cash<gun.cost))+'</main><div class="stats"><span>DMG <b>'+(gun.pellets?gun.pellets+'×':'')+Number(gun.dmg.toFixed(1))+'</b></span><span>'+(gun.money?'Shot <b>'+CASH(g.fee):'Mag <b>'+gun.mag)+'</b></span><span><b>'+Number(gun.rate.toFixed(2))+'</b>/s</span><span>Cash <b>×'+gun.pay+'</b></span></div></div>'
 }
 // Before and after for one upgrade, worked out from the real gun rather than written by hand.
 const sustained=g=>g.dmg*(g.pellets||1)*(g.splash?1.3:1)*g.mag/(g.mag/g.rate+g.reload);
@@ -11140,11 +11492,13 @@ function upgradeHTML(gun){
     const cost=game.price(list),gift=free&&key==='laser',owned=gun.mods.includes(key),change=owned?'':upgradeEffect(gun,key);
     return '<div class="modRow '+(gift?'gift ':'')+(owned?'installed':i===5?'special':'')+'">'+modIcon(key)+'<div><h3>'+name+(key===pick?'<small>Best value</small>':'')+'</h3><span>'+description+'</span>'+(change?'<span class="change">'+change+'</span>':'')+'</div>'+button(owned?'✓ Fitted':gift?'<s>'+CASH(cost)+'</s> Free':CASH(cost)+(free?'':lacks(cost,game.cash)),'mod-'+key,'act '+(gift?'green':'gold'),owned||!gift&&(free||game.cash<cost))+'</div>'
   }).join('');
-  return '<div class="workshop">'+art+'<div class="modStats">'+values+'</div><div class="modNote">'+(free||lessonOn()?'Courtesy of Geoffrey. Don\'t ask where he got it.':gun.charged?'Double damage and half as many rounds again, until the run ends.':gun.mods.length<6&&stat('tip.mods')<4?'A fully upgraded gun can beat one that costs far more. Try improving a favourite.':gunNotes[gun.id]||'Upgrades stay with this weapon for the run.')+'</div></div><div class="choices">'+items+'</div></div>'
+  const canProto=hasProto(gun.id)&&!free&&!lessonOn();
+  return '<div class="workshop">'+art+(canProto?protoBox(gun):'')+'<div class="modStats">'+values+'</div>'+(canProto?'':'<div class="modNote">'+(free||lessonOn()?'Courtesy of Geoffrey. Don\'t ask where he got it.':gun.charged?'Double damage and half as many rounds again, until the run ends.':gun.mods.length<6&&stat('tip.mods')<4?'A fully upgraded gun can beat one that costs far more. Try improving a favourite.':gunNotes[gun.id]||'Upgrades stay with this weapon for the run.')+'</div>')+'</div><div class="choices">'+items+'</div></div>'
 }
 function shopHTML(){
   let g=game;
   const top='<div class="notes"><h1 id="panelTitle">Shop</h1><div class="tabs">'+button('Weapons','guns',tab==='guns'?'gold':'')+button('Attachments','mods',tab==='mods'?'gold':'')+button('Defences','wall',tab==='wall'?'gold':'')+button('Power-ups','kit',tab==='kit'?'gold':'')+(g.mode==='clear'&&!coop&&!practice?button(icon('aim')+'Try guns','range-open','tryGuns'):'')+'</div><div class="cashDisplay">'+icon('notes')+CASH(g.cash)+'</div></div>'+closeButton;
+  if(protoView>=0)return top+protoHTML(protoView);
   if(tab==='mods')return top+upgradeHTML(g.gun);
   if(tab==='kit')return top+kitShopHTML();
   if(tab==='guns')return top+'<div class="inventory'+(secretShelf?' secrets':'')+'">'+(secretShelf?secretGuns:regularGuns).map(gunCard).join('')+(secretShelf?'</div>':'<button class="card door" data-op="shelf">'+(secretGuns.some(i=>gunReady(g.arsenal[i]))?'<span class="fan">'+secretGuns.filter(i=>gunReady(g.arsenal[i])).slice(-3).map(i=>'<canvas data-gun="'+i+'"></canvas>').join('')+'</span>':'<span class="unknown">?</span>')+'<b>Secret weapons</b><small>'+secretGuns.filter(i=>gunReady(g.arsenal[i])).length+' of '+secretGuns.length+' found</small>'+(!coop&&!practice&&!stat('feat.maxed')&&g.swept>=8?'<small class="lose">'+g.swept+' of '+regularGuns.length+' regular guns this run</small>':'')+'</button></div>')+
@@ -11265,6 +11619,7 @@ function pause(){
   if(overlay==='coop'&&looking)return coopAction('co-looked');
   if(overlay==='coop'&&!coop)return coopAction('co-leave');
   if(overlay==='locker'&&storeDye){storeDye=false;dyePick='';return renderPanel()}
+  if(overlay==='shop'&&protoView>=0){protoView=-1;return renderPanel()}
   if(overlay==='shop'&&secretShelf){secretShelf=false;return renderPanel()}
   if(overlay==='settings'&&askReset){askReset=false;return renderPanel()}
   if(coop)return coop.pause();
@@ -11338,7 +11693,8 @@ panel.addEventListener('click',e=>{
   if(op==='lesson')return practiceLesson();
   if(op==='mod-laser'&&giftOn())return takeGift();
   if(['restart','pause','shop'].includes(op))return setOverlay(op);
-  if(op==='guns'||op==='wall'||op==='mods'||op==='kit')tab=op;
+  if(op.startsWith('proto-'))return protoAction(op.slice(6));
+  if(op==='guns'||op==='wall'||op==='mods'||op==='kit'){tab=op;protoView=-1}
   else if(op==='shelf')secretShelf=!secretShelf;
   else if(op.startsWith('kit-'))buyKit(op.slice(4));
   else if(op.startsWith('mod-'))game.install(op.slice(4));
@@ -11356,7 +11712,7 @@ panel.addEventListener('click',e=>{
 $('shade').onclick=e=>{if(e.target===$('shade'))closePanel()};
 $('start').onclick=start;$('shop').onclick=shop;$('pauseBtn').onclick=pause;$('audio').onclick=toggleAudio;
 $('menuBtn').onclick=()=>setOverlay('menu');
-$('panic').onclick=panicDuck;
+$('panic').onclick=panicDuck;$('keysNews').querySelector('button').onclick=()=>{$('keysNews').hidden=true};$('special').onclick=()=>{doSpecial(false);field.focus({preventScroll:true})};
 $('help').onclick=()=>setOverlay('help');
 $('load').onclick=()=>{if(game.mode==='ready')shop();else game.load()};
 function toggleScreen(){
@@ -11368,7 +11724,8 @@ $('fullscreen').onclick=toggleScreen;$('fullscreen').hidden=!document.fullscreen
 document.addEventListener('fullscreenchange',()=>{$('fullscreen').innerHTML=icon(document.fullscreenElement?'shrink':'expand');resize()});
 let lastShape='';
 function resize(){
-  let width=window.innerWidth,height=window.innerHeight;
+  // A tab opened in the background can have no size at all yet. It asks again once it does.
+  let width=window.innerWidth||1280,height=window.innerHeight||720;
   // Only turn the game sideways on phones and tablets, where the player can turn the screen too.
   rotated=height>width&&matchMedia('(pointer:coarse)').matches;
   if(rotated)[width,height]=[height,width];
@@ -11418,7 +11775,7 @@ function grab(e){try{field.setPointerCapture(e.pointerId)}catch{}}
 window.addEventListener('pointerdown',e=>{
   audioInit();
   if(e.pointerType==='touch'&&!touch&&settings.touch==='auto'){touch=true;resize()}
-  if(e.button===2)return aimedKit(e);
+  if(e.button===2)return aimedSpecial(e);
   if(overlay||e.button!==0||e.target!==field)return;
   if(lessonTap())return e.preventDefault();
   const pt=point(e);
@@ -11439,7 +11796,7 @@ window.addEventListener('pointerdown',e=>{
 window.addEventListener('pointermove',e=>{
   if(overlay)return;
   // Pressing the right button while the left one is down arrives here, not as a new press.
-  if(e.button===2&&e.buttons&2)aimedKit(e);
+  if(e.button===2&&e.buttons&2)aimedSpecial(e);
   if(throwMove(e,point(e)))return;
   if(e.pointerId===leftPointer)moveStick(e);
   else if(e.pointerId===rightPointer)pointAim(point(e));
@@ -11448,7 +11805,8 @@ window.addEventListener('pointermove',e=>{
     if(!overButton)pointAim(point(e));
   }
 });
-function aimedKit(e){if(overlay||e.pointerType==='touch'||game.mode!=='fight'||e.target!==field||!kitPick)return;pointAim(point(e));useKit(kitPick,true)}
+// The right button is for the special attack and nothing else
+function aimedSpecial(e){if(overlay||e.pointerType==='touch'||game.mode!=='fight'||e.target!==field)return;pointAim(point(e));doSpecial(true)}
 function pointerUp(e){
   if(e.type!=='lostpointercapture'&&throwUp(e,point(e)))return;
   if(leftPointer===e.pointerId)liftStick();
@@ -11485,6 +11843,7 @@ window.addEventListener('keydown',e=>{
     else if(k==='KeyR')game.load();
     if(k==='KeyE'&&kitPick)useKit(kitPick,!touch);
     if(k==='KeyQ')pickKit(1);
+    if(k==='KeyG'&&!e.repeat)doSpecial(!touch);
     // 1 to 9 are the guns you own, cheapest first.
     if(/^Digit[1-9]$/.test(k)){const id=ownedGuns()[+k[5]-1];if(id!==undefined)game.equip(id)}
   }
@@ -11543,7 +11902,8 @@ function frame(t){
   // The combo steps aside for anything walking behind it
   if(once('peek',120)){const low=game.mode==='fight'&&!overlay&&game.enemies.some(z=>z.hp>0&&z.lane>5&&z.x>game.W-250);if(low!==peeking){peeking=low;$('streak').classList.toggle('faint',low)}}
   // Charged guns keep shimmering in the shop.
-  if(overlay==='shop'&&once('shine',50))for(const el of panel.querySelectorAll('canvas[data-gun]'))if(game.arsenal[+el.dataset.gun].charged)gunArt(el,game.arsenal[+el.dataset.gun]);
+  if(overlay==='shop'&&once('shine',50))for(const el of panel.querySelectorAll('canvas[data-gun]'))if(game.arsenal[+el.dataset.gun].charged||game.arsenal[+el.dataset.gun].proto)gunArt(el,game.arsenal[+el.dataset.gun]);
+  if(overlay==='shop'&&protoView>=0&&once('protoArt',40))paintProto();
   // The title screen stays alive. Every other panel sits over a still picture.
   if(overlay==='settings')drawAim(rawDt);
   if(overlay==='book')drawBookArt(rawDt);

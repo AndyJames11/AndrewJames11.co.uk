@@ -1306,6 +1306,47 @@ body:has(#panel:is(.menu,.records,.book,.locker,.settings,.help,.daily,.codes)) 
 .kitSlot.aiming{box-shadow:0 0 0 4rem #ffd257}
 #panel .card .sell{-webkit-text-stroke:0;text-shadow:none}#panel .card .heavyText,#panel .card .lose{color:#ffb35c;white-space:nowrap}
 #panel .bibPick{display:flex;align-items:center;justify-content:flex-end;align-self:stretch;width:100%;box-sizing:border-box;padding-right:14rem;gap:10rem;font:700 20rem/1 Barlow;color:#dbe7f5;margin:2rem 0}#panel .bibPick input{width:70rem;height:40rem;text-align:center;border-radius:10rem;border:3rem solid var(--ink);background:#0d1a2c;color:#ffd257;font:700 25rem/1 Barlow}
+/* ---------- Prototypes ---------- */
+#special{position:absolute;left:26rem;bottom:158rem;width:74rem;height:74rem;min-width:0;padding:0;border-radius:50%;border:0;background:conic-gradient(var(--tone,#c45cff) var(--k,0deg),#1b2941 0);box-shadow:0 0 0 4rem var(--ink),0 5rem 0 4rem #0007;pointer-events:auto;display:grid;place-items:center}
+#special[hidden]{display:none}#special canvas{width:58rem;height:58rem;border-radius:50%;background:#1d2d48;grid-area:1/1}
+#special b{grid-area:1/1;font:italic 700 34rem/1 Barlow;color:#fff;-webkit-text-stroke:6rem var(--ink);paint-order:stroke;z-index:1}
+#special small{position:absolute;left:50%;bottom:-19rem;transform:translateX(-50%);font:italic 700 15rem/1 Barlow;color:#fff;white-space:nowrap;-webkit-text-stroke:3.5rem var(--ink);paint-order:stroke;text-transform:uppercase}
+#special:not(.ready) canvas{filter:grayscale(.8) brightness(.5)}
+#special.ready{animation:specialReady .5s ease-out}@keyframes specialReady{40%{transform:scale(1.22)}}
+.touch #special{left:auto;right:30rem;bottom:128rem;width:112rem;height:112rem}.touch #special canvas{width:88rem;height:88rem}.touch #special small{display:none}.touch #special b{font-size:46rem}
+.shop.guns .card.proto{border-color:#8a45bd}
+.shop.guns .card.proto.ready{border-color:#d07bff;box-shadow:0 0 0 2rem #d07bff,0 0 22rem #b34dffaa}
+.shop.guns .card.proto.built{border-color:var(--tone);box-shadow:0 0 14rem var(--tone)}
+.shop.guns .card.proto.open{border-color:#0c182b}
+.shop.guns .card.proto.ready:after{content:"";position:absolute;inset:0;background:linear-gradient(105deg,#fff0 42%,#f0d2ff66 50%,#fff0 58%) 0 0/300% 100%;animation:protoGlint 2.6s linear infinite;pointer-events:none}@keyframes protoGlint{from{background-position:130% 0}to{background-position:-60% 0}}
+.shop.guns .card.proto.still:after{display:none!important}
+#panel .protoTag{pointer-events:auto;height:22rem;min-width:0;margin:2rem 0 0;padding:0 8rem 1rem;border-radius:7rem;border:0;box-shadow:none;background:#8a45bd;color:#fff;font:700 14.500rem/1 Barlow;letter-spacing:.3rem;text-transform:uppercase;-webkit-text-stroke:0;text-shadow:none;white-space:nowrap}
+#panel .protoTag.open{background:#3a2c58;color:#d9b3f5}#panel .protoTag.ready{background:#c45cff}#panel .protoTag.built{background:var(--tone);color:#101926}
+.touch #panel .protoTag{height:30rem;font-size:17rem}
+.protoBox{margin:12rem 0 0;padding:10rem 14rem 12rem;border-radius:14rem;border:3rem solid #8a45bd;background:linear-gradient(140deg,#3a2260,#201a3c);font:700 17rem/1.25 Nunito;color:#e6d8f5;text-align:left}
+.protoBox.ready{border-color:#d07bff;box-shadow:0 0 18rem #b34dff88}.protoBox.built{border-color:var(--tone)}
+.protoBox>b{display:block;font:italic 700 24rem/1.1 Barlow;color:#fff;text-transform:uppercase}.protoBox>b small{font-size:15rem;color:var(--tone)}
+.protoBox>div{display:flex;gap:8rem;margin-top:8rem}#panel .protoBox button{height:42rem;font-size:20rem;padding:0 14rem 2rem;min-width:0}#panel .protoBox .act{flex:1}
+.protoChecks{list-style:none;margin:5rem 0 0;padding:0}.protoChecks li{padding-left:24rem;position:relative;color:#c9b4dd}.protoChecks li:before{content:"✗";position:absolute;left:2rem;color:#ff8a7a}.protoChecks li.ok{color:#fff}.protoChecks li.ok:before{content:"✓";color:#a6ff4d}.protoChecks small{color:#ffb35c}
+.protoSheet{display:grid;grid-template-columns:480rem 1fr;gap:26rem;margin:18rem auto 6rem;max-width:1080rem;text-align:left}
+.protoArt{border-radius:18rem;border:3rem solid var(--tone);padding:14rem 18rem 18rem;text-align:center;background:linear-gradient(#ffffff0d 2rem,#0000 2rem) 0 0/100% 26rem,linear-gradient(90deg,#ffffff0d 2rem,#0000 2rem) 0 0/26rem 100%,#241a45}
+.protoArt span{font:700 18rem Barlow;letter-spacing:1.5rem;text-transform:uppercase;color:#d9b3f5}.protoArt canvas{display:block;width:430rem;height:220rem;margin:10rem auto 6rem}.protoArt h2{font-size:40rem;color:var(--tone)}
+.protoInfo{font:700 20rem/1.3 Nunito;color:#dfe8f4}.protoInfo dl{margin:0 0 10rem}.protoInfo dt{font:italic 700 25rem/1.1 Barlow;color:var(--tone);text-transform:uppercase}.protoInfo dt small{margin-left:10rem;font:700 15rem Nunito;color:#a9bcd3;text-transform:none}.protoInfo dd{margin:2rem 0 12rem}
+.protoInfo .protoChecks{margin:0 0 12rem}#panel .protoInfo .act{height:56rem;min-width:230rem;font-size:26rem}.protoInfo blockquote{margin:14rem 0 0;padding:9rem 14rem;border-radius:12rem;background:#0f1c30;font-style:italic;color:#fff3cf}.protoInfo cite{display:block;font:700 14rem Barlow;color:#a9bcd3;text-transform:uppercase}.protoDone{color:#a6ff4d}
+#panel .rgProto{background:linear-gradient(#4b2a72,#2c1c4c)}.rgProto.on i{background:var(--tone)}
+.shop.guns .card.proto.built h3{font-size:20rem;margin-top:3rem}.shop.guns .card header small .protoLose{display:block;margin-top:7rem;font-size:15rem}
+#panel .card .act.protoGo{background:linear-gradient(#d98bff,#9a3fe0);color:#fff}
+.gunSummary+.protoBox{margin:10rem 0}
+.protoArt{position:relative}.stamp{position:absolute;right:8rem;top:34rem;transform:rotate(-11deg);padding:7rem 14rem 8rem;border:4rem solid #a6ff4d;border-radius:10rem;color:#a6ff4d;background:#101926cc;font:italic 700 25rem/1 Barlow;text-transform:uppercase}.stamp small{display:block;margin-top:4rem;font:700 13rem Barlow;color:#d9ffc0}
+.stamp.fresh{animation:stamped .38s cubic-bezier(.3,1.6,.5,1) .25s both}@keyframes stamped{from{transform:rotate(9deg) scale(3);opacity:0}}
+#keysNews{position:absolute;left:50%;bottom:74rem;transform:translateX(-50%);display:flex;align-items:center;gap:16rem;padding:9rem 12rem 10rem 20rem;border-radius:14rem;background:#152338f2;border:3rem solid #c45cff;font:700 19rem Barlow;color:#fff;white-space:nowrap;pointer-events:auto;z-index:4}#keysNews[hidden]{display:none}
+#keysNews b{font-style:italic;font-size:21rem;color:#e3b0ff;text-transform:uppercase}#keysNews kbd{padding:2rem 8rem 3rem;margin-right:6rem;border-radius:6rem;background:#2c3f5d;font:inherit}#keysNews button{min-width:0;width:34rem;height:34rem;padding:0;font-size:22rem}
+#weapon{white-space:nowrap}
+/* ---------- The Night Shift, ChatGPT's idle game: its link on the menu ---------- */
+#shiftLink{display:none}#stage:has(#shade.menu:not([hidden]) #panel.menu) #shiftLink{display:flex;position:absolute;z-index:4;right:26rem;top:170rem;align-items:center;gap:12rem;padding:10rem 15rem 12rem;color:#fff;background:linear-gradient(#6446ab,#392c69);border:3rem solid #10142b;box-shadow:inset 0 3rem #ffffff35,0 4rem #11172c;border-radius:15rem;text-decoration:none;font:700 italic 28rem/1 Barlow,sans-serif;text-transform:uppercase}
+#shiftLink b{font:700 17rem/1 Barlow,sans-serif;color:#271b3e;background:#ffda68;padding:5rem 8rem;border-radius:5rem}
+#shiftLink svg{width:30rem;height:30rem}#shiftLink:hover{filter:brightness(1.2)}
+.keepsIt{display:block;margin:-4rem 0 10rem 24rem;font-size:15rem;color:#ffb35c}.protoBox .keepsIt{margin:2rem 0 0 24rem}
 
 /* Sits behind the game, so it is only ever seen if the game has not started */
 #loading{position:fixed;inset:0;display:grid;place-content:center;justify-items:center;gap:12px;padding:24px;font:700 18px/1.4 sans-serif;text-align:center;color:#c7d6eb}
