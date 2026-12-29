@@ -1,0 +1,1976 @@
+// Night Shift 0.05: everything you see and touch. The rules live in nightshift-050-core.js (NSCore),
+// the recruits' looks in nightshift-050-art.js, and the shared art in art-kit.js.
+// This file never changes the state itself. It sends NSCore.act() and draws what NSCore reports.
+'use strict';
+(() => {
+const el = (id) => document.getElementById(id);
+const C = NSCore.content;
+const now = () => Date.now();
+const modal = el('modal');
+const outfit = NS.look();
+const tones = ['#98accb', '#88ea8a', '#57caff', '#c895ff', '#ffbc48', '#ff5f7a'];
+const byId = (list, id) => list.find((x) => x.id === id);
+const plural = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
+const fmt = (n) => {
+  if (n < 100000) return Math.floor(n).toLocaleString('en-GB');
+  const [k, u] = n < 1e6 ? [1e3, 'k'] : n < 1e9 ? [1e6, 'm'] : [1e9, 'bn'];
+  return (Math.floor((n / k) * 10) / 10).toLocaleString('en-GB') + u;
+};
+const small = (n) => (n < 20 ? n.toFixed(1) : fmt(Math.round(n)));
+const span = (s) => (s < 60 ? Math.ceil(s) + 's' : s < 5400 ? Math.ceil(s / 60) + 'm' : s < 172800 ? (s / 3600).toFixed(1) + 'h' : (s / 86400).toFixed(1) + ' days');
+const txt = (id, s) => {
+  const n = el(id);
+  if (n.textContent !== s) n.textContent = s;
+};
+const make = (tag, cls, html) => {
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (html !== undefined) n.innerHTML = html;
+  return n;
+};
+const button = (parent, text, fn, cls = '') => {
+  const b = make('button', cls);
+  b.textContent = text;
+  b.onclick = fn;
+  parent.append(b);
+  return b;
+};
+
+// ---------- Saving ----------
+// v1 is never written. A damaged v2 is kept aside before anything replaces it.
+const KEY = C.key;
+let lastText = null;
+let stale = false;
+const read = (k) => {
+  try {
+    return localStorage.getItem(k);
+  } catch {
+    return null;
+  }
+};
+function write(k, text) {
+  try {
+    localStorage.setItem(k, text);
+    return true;
+  } catch {
+    return false;
+  }
+}
+function save() {
+  if (stale || !S) return;
+  if (read(KEY) !== lastText) {
+    stale = true;
+    txt('save', 'Changed in another tab. Reload this one before playing.');
+    return;
+  }
+  const text = NSCore.save(S);
+  if (write(KEY, text)) {
+    lastText = text;
+    txt('save', 'Saved on this device');
+  } else txt('save', 'Can’t save here. Progress lasts until you close this page.');
+}
+addEventListener('storage', (e) => {
+  if (e.key === KEY && read(KEY) !== lastText) {
+    stale = true;
+    txt('save', 'Changed in another tab. Reload this one before playing.');
+  }
+});
+let S = null;
+let V = null;
+let moved = false;
+function begin() {
+  const text = read(KEY);
+  if (text !== null) {
+    try {
+      S = NSCore.load(text, now());
+      lastText = text;
+      return true;
+    } catch {
+      return rescue(text);
+    }
+  }
+  return older();
+}
+function older() {
+  const text = read(C.legacyKey);
+  try {
+    S = NSCore.load(text, now());
+    moved = text !== null;
+    return true;
+  } catch {
+    // Neither copy is touched, so either can still be recovered
+    const act = open('Your save needs checking', '<p>Nothing has been overwritten. You can start a fresh shift and keep the old save for recovery, or leave this page as it is.</p>');
+    act('Start fresh', () => {
+      write(C.legacyKey + '.kept', text);
+      S = NSCore.load(null, now());
+      modal.close();
+      start();
+    });
+    return false;
+  }
+}
+function rescue(text) {
+  const act = open('Your save needs checking', '<p>Something is wrong with your newest Night Shift save. A copy will be kept, whatever you choose.</p>');
+  act('Go back to my older save', () => {
+    write(KEY + '.kept', text);
+    lastText = text;
+    if (older()) {
+      modal.close();
+      start();
+    }
+  }, 'green');
+  return false;
+}
+
+// ---------- Sound ----------
+let audio = null;
+function beep(f = 440, len = 0.09, vol = 0.06, type = 'triangle', wait = 0, to = 0.4) {
+  if (!V?.sound || !audio) return;
+  const o = audio.createOscillator();
+  const g = audio.createGain();
+  const t = audio.currentTime + wait;
+  o.type = type;
+  o.frequency.setValueAtTime(f, t);
+  o.frequency.exponentialRampToValueAtTime(Math.max(20, f * to), t + len);
+  g.gain.setValueAtTime(vol, t);
+  g.gain.exponentialRampToValueAtTime(0.001, t + len);
+  o.connect(g).connect(audio.destination);
+  o.start(t);
+  o.stop(t + len);
+}
+const tune = (notes, gap = 0.08) => notes.forEach((f, i) => beep(f, 0.22, 0.05, 'triangle', i * gap, 0.98));
+const boom = () => {
+  beep(150, 0.35, 0.09, 'sawtooth', 0, 0.2);
+  beep(70, 0.4, 0.09, 'sine', 0, 0.4);
+};
+function wakeSound() {
+  if (V?.sound && !audio && window.AudioContext) audio = new AudioContext();
+  audio?.resume();
+}
+document.addEventListener('pointerdown', wakeSound);
+
+// ---------- Small pictures ----------
+const original = fittedGun;
+const accents = ['#ffd455', '#47efdd', '#ff8169', '#cc9cff', '#88ee69'];
+const guise = [0, 1, 5, 8, 4];
+const mags = [14, 44, 9, 6, 8];
+const paints = NS.paint();
+const tools = new Map();
+function tool(o) {
+  if (!tools.has(o.w)) {
+    const id = guise[o.w];
+    tools.set(o.w, { ...NS.gun(id, { paint: paints[id] }), shift: o.w, length: [64, 72, 86, 104, 78][o.w], reload: 1.3 });
+  }
+  return tools.get(o.w);
+}
+function drawOn(node, w, h, fn) {
+  const old = c;
+  try {
+    c = setup(node, w, h, 2);
+    fn();
+  } finally {
+    c = old;
+  }
+  return node;
+}
+const abilityArt = {
+  grenade() {
+    dot(0, 6, 20, '#5c8f4a', INK, 4);
+    oval(-7, 0, 5, 8, '#8ac06f');
+    rect(-7, -24, 14, 12, '#8491ae', INK, 3, 3);
+    path('M6 -21L21 -8', null, INK, 7);
+    path('M6 -21L21 -8', null, '#d5e7f3', 3);
+  },
+  freeze() {
+    for (let i = 0; i < 3; i++)
+      local(0, 0, 1, (i * PI) / 3, () => {
+        seg(0, -27, 0, 27, INK, 10);
+        path('M-9 -23L0 -14L9 -23M-9 23L0 14L9 23', null, INK, 9);
+      });
+    for (let i = 0; i < 3; i++)
+      local(0, 0, 1, (i * PI) / 3, () => {
+        seg(0, -27, 0, 27, '#9be9ff', 5);
+        path('M-9 -23L0 -14L9 -23M-9 23L0 14L9 23', null, '#9be9ff', 4);
+      });
+  },
+  sentry() {
+    for (const x of [-17, 17]) {
+      seg(0, 2, x, 26, INK, 8);
+      seg(0, 2, x, 26, '#58677f', 3.6);
+    }
+    rect(-22, -20, 36, 26, '#57caff', INK, 4, 6);
+    rect(-17, -15, 26, 6, '#c9f0ff', null, 0, 2);
+    rect(12, -14, 22, 6, '#d5e2ef', INK, 2.6, 2);
+    rect(12, -4, 22, 6, '#d5e2ef', INK, 2.6, 2);
+  },
+  car() {
+    path('M-32 10V-2L-20 -6L-11 -22H12L22 -6L33 -2V10Z', '#e8534f', INK, 4);
+    path('M-13 -6L-7 -17H-1V-6ZM4 -6V-17H10L16 -6Z', '#bfe6ff', INK, 2.4);
+    for (const x of [-17, 17]) {
+      dot(x, 11, 9, '#2b3350', INK, 3);
+      dot(x, 11, 3.6, '#dfe8f4');
+    }
+    for (const y of [-14, -4, 6]) line(`M-46 ${y}H-37`, '#ffffff99', 3);
+  },
+  flare() {
+    glow(4, -14, 30, '#ff5a3c99');
+    rect(-22, 4, 30, 13, '#d8413a', INK, 3.6, 4);
+    path('M-18 16L-12 30H-2L-4 16Z', '#9b2430', INK, 3.2);
+    rect(5, 2, 14, 16, '#ffbc48', INK, 3.2, 3);
+    path('M10 -6L14 -28L20 -12L32 -20L24 -6Z', '#ffe570', INK, 3);
+  },
+  geoffrey() {
+    palSprite('ceo', 2, 30, 1.15, 0);
+  }
+};
+const icons = new Map();
+function abilityIcon(id, dim = false) {
+  const n = document.createElement('canvas');
+  drawOn(n, 84, 84, () => {
+    c.translate(42, 42);
+    abilityArt[id]();
+    if (dim) {
+      c.globalCompositeOperation = 'source-in';
+      c.fillStyle = '#4a5677';
+      c.fillRect(-42, -42, 84, 84);
+    }
+  });
+  return n;
+}
+function gearIcon(o) {
+  return drawOn(document.createElement('canvas'), 130, 64, () =>
+    local(o.s ? 65 : [44, 43, 48, 34, 42][o.w], 31, 1.05, -0.12, () => {
+      const a = tones[o.r];
+      if (!o.s) drawTool(o.w, paints[guise[o.w]]);
+      if (o.s === 1) {
+        path('M-26 6Q-27 -21 -3 -21Q21 -22 22 4L32 10L32 15H-25Z', a, INK, 4);
+        path('M-11 -20L-5 -23L1 -22L4 3H-6Z', '#ffffff80');
+        seg(-25, 6, 23, 6, INK, 4);
+        rect(-19, 10, 36, 9, '#50597a', INK, 3, 4);
+      }
+      if (o.s === 2) {
+        path('M-23 -18L-10 -23Q0 0 10 -23L23 -18L19 -5L25 20H-25L-19 -5Z', a, INK, 4);
+        rect(-20, 3, 40, 13, '#344766', INK, 3, 2);
+        seg(0, 3, 0, 16, INK, 3);
+        seg(-13, -6, 13, -6, '#fff8', 4);
+      }
+      if (o.s === 3)
+        for (const x of [-23, 4]) {
+          rect(x, -18, 23, 30, a, INK, 4, 7);
+          rect(x + 14, -9, 11, 18, a, INK, 3, 5);
+          rect(x, 8, 21, 11, '#545e82', INK, 4, 2);
+          seg(x + 6, -11, x + 13, -11, '#fff9', 3);
+        }
+    })
+  );
+}
+// Night Shift's own five weapons, in the finish chosen for them in Survival
+function drawTool(i, key) {
+  const f = finishes.find((k) => k.key === key);
+  const m = f?.palette?.[0] || '#8491ae';
+  const h = f?.palette?.[1] || '#d5e7f3';
+  const a = accents[i];
+  const box = (x, y, w, z, b, r = 3) => rect(x, y, w, z, b, INK, 3, r);
+  finishOn({ paint: key }, f, () => {
+    box(-5, 0, 12, 20, '#424861');
+    box(-12, -10, 44, 18, m);
+    rect(-9, -7, 36, 4, h);
+    if (i === 0) {
+      box(29, -10, 16, 19, a);
+      box(16, -3, 30, 6, INK);
+      box(-8, -15, 39, 8, a);
+    }
+    if (i === 1) {
+      box(28, -6, 25, 12, m);
+      box(15, 5, 11, 17, a);
+      box(4, -16, 16, 7, INK);
+      for (let j = 0; j < 3; j++) seg(5 + j * 7, -6, 2 + j * 7, 3, a, 3);
+    }
+    if (i === 2) {
+      box(-25, -5, 20, 12, m);
+      box(25, -9, 42, 15, m);
+      box(35, 0, 18, 10, a);
+      box(58, -11, 9, 19, a);
+    }
+    if (i === 3) {
+      box(-32, -7, 24, 15, m);
+      box(30, -4, 55, 7, h);
+      box(0, -20, 37, 10, INK);
+      box(29, -22, 9, 14, a);
+      box(78, -6, 7, 11, a);
+    }
+    if (i === 4) {
+      box(15, -14, 40, 26, m);
+      box(48, -17, 11, 32, a);
+      dot(16, 4, 13, a, INK, 3);
+      rect(10, 1, 12, 5, INK);
+    }
+  });
+}
+fittedGun = (g) => (g.shift === undefined ? original(g) : drawTool(g.shift, g.paint));
+
+// ---------- The field ----------
+const field = el('field');
+const H = 470;
+let W = 1280;
+const bg = document.createElement('canvas');
+const fg = document.createElement('canvas');
+const HERO = { x: 205, y: 372, s: 1.72 };
+const MATES = [[74, 268], [70, 366]];
+const WALL = 345;
+const NEAR = 392;
+let ctx2 = null;
+function scene() {
+  if (run) {
+    W = 1280;
+    ctx2 = NS.canvas(field, W, 720);
+    makeScenery(run, bg, fg, 1.25);
+    return;
+  }
+  const wide = (el('arena').clientWidth || innerWidth) > 760;
+  W = wide ? 1280 : 800;
+  const ratio = Math.min(2, ((field.clientWidth || W) / W) * (devicePixelRatio || 1));
+  ctx2 = setup(field, W, H, Math.max(0.6, Math.min(1.5, ratio)));
+  makeScenery({ W, H, line: WALL, top: 225, end: 402, row: 26 }, bg, fg, 1.25);
+  line2 = [];
+}
+function backdrop(h, t) {
+  c = ctx2;
+  c.drawImage(bg, 0, 0, W, h);
+  for (let j = 0; j < 26; j++) dot((j * 971 + t * 7) % W, h * 0.45 + ((j * 17) % (h * 0.43)) + Math.sin(j + t) * 11, 1.8, '#fbf197a1');
+}
+function tracer(x, y, X, Y, col, f, w = 3) {
+  if (f <= 0) return;
+  c.save();
+  c.globalAlpha = Math.min(1, f);
+  seg(x, y, X, Y, col, w);
+  dot(X, Y, 6, '#fff9c4');
+  dot(x, y, 7, col);
+  c.restore();
+}
+
+// ---------- The line of zombies ----------
+// The core fights the front few and gives each a number. Numbers go up by one, so the ones still walking in
+// already know who they are. Everyone walks at one steady speed. Killing faster only moves where they fall.
+const walkIn = [
+  { gap: 150, y: (m) => 338 + Math.sin(m * 4) * 34, k: () => 1, pace: 9 },
+  { gap: 84, y: () => 342, k: (m) => (Math.floor(m / 8) % 2 ? 4 : 2), pace: 5, inStep: true },
+  { gap: 56, y: (m) => 338 + (((m * 37) % 11) - 5) * 9, k: () => 0, pace: 5 },
+  { gap: 110, y: (m) => 338 + Math.sin(m * 4) * 41, k: (m) => [2, 3, 4, 2, 5][m % 5], pace: 5 },
+  { gap: 96, at: (m) => [1.5, 0.75, 0.75][m % 3], y: (m) => 338 + [-40, 34, -4][m % 3], k: (m) => [0, 3, 2, 4][Math.floor(m / 3) % 4], pace: 5 }
+];
+const bossKind = (n) => (n === 3 ? 5 : 11 + ((Math.floor(n / 10) - 1) % 4));
+let line2 = [];
+let pace = 0;
+let space = 1; // how much of their usual gap they keep. A strong kit meets a thicker crowd, not a faster one.
+const calm = () => (V.boost > 0 ? 1.6 : 1);
+function newcomer(id, x) {
+  const w = walkIn[V.match];
+  return { id, x, y: w.y(id), k: w.k(id), look: id % 4, step: w.pace, phase: w.inStep ? 0 : (id % 97) * 1.7, hp: 1, flash: 0, push: 0, b: false };
+}
+function front() {
+  const spare = V.stats.power / calm() / V.goal;
+  const far = W * 0.76;
+  return spare <= 1 ? NEAR : NEAR + (far - NEAR) * (1 - 1 / Math.sqrt(spare));
+}
+function lineUp(dt) {
+  const ts = V.targets;
+  if (!ts.length) return;
+  const w = walkIn[V.match];
+  const lead = ts[0].id;
+  const known2 = new Set(ts.map((t) => t.id));
+  if (!line2.some((z) => known2.has(z.id))) {
+    line2 = [newcomer(lead, front() + w.gap)];
+    pace = 0;
+  }
+  // Numbers can jump after changing stage. Whoever is standing there takes the number the core is fighting.
+  const newest = ts.at(-1).id;
+  const spare = line2.filter((z) => !z.gone && !z.doomed && !known2.has(z.id) && z.id <= newest);
+  for (const t of ts) {
+    if (inLine(t.id)) continue;
+    const z = spare.shift();
+    if (z) z.id = t.id;
+    else line2.push(newcomer(t.id, line2.at(-1).x + w.gap * space));
+  }
+  if (spare.length) line2 = line2.filter((z) => !spare.includes(z));
+  const plain = ts.find((t) => !t.boss);
+  if (plain) {
+    // How long one zombie lasts against this kit, abilities and crew included, but never Overdrive
+    const each = clamp(plain.max / ((V.stats.dps / calm()) * 1.35), 0.33, 2.4);
+    const want = clamp(w.gap / each, 24, 118);
+    pace = pace ? pace + (want - pace) * Math.min(1, dt * 0.12) : want;
+    space = clamp((pace * each) / w.gap, 0.22, 1);
+  }
+  // The boss comes last. Abilities can kill out of order, so count on from the newest number the core has given out.
+  const last = V.boss ? ts.at(-1).id + V.size - Math.round(V.progress * V.size) - ts.length : -1;
+  for (let guard = 0; guard < 40; guard++) {
+    const tail = line2.at(-1);
+    if (tail.x > W + 90 && tail.id >= ts.at(-1).id) break;
+    const ahead = line2.find((z) => !z.gone)?.x ?? front();
+    const pull = space * clamp(1 + (front() - ahead) / 500, 0.55, 1.3);
+    const z = newcomer(tail.id + 1, tail.x + w.gap * (w.at?.(tail.id + 1) ?? 1) * pull);
+    line2.push(z);
+  }
+  const frozen = V.effects.freeze > V.play;
+  let spot = 0;
+  for (const z of line2) {
+    const t = ts.find((q) => q.id === z.id);
+    if ((t?.boss || z.id === last) && !z.b) {
+      z.b = true;
+      z.k = bossKind(V.stage);
+      z.y = 340;
+      z.x = Math.max(z.x + 60, NEAR + 200);
+    }
+    if (t) z.hp += (t.hp / t.max - z.hp) * Math.min(1, dt * 14);
+    z.flash = Math.max(0, z.flash - dt);
+    if (z.push > 0.5) {
+      const p = z.push * Math.min(1, dt * 9);
+      z.x += p;
+      z.push -= p;
+    }
+    const stop = NEAR + Math.min(spot, 5) * 25;
+    z.cold = frozen && !!t;
+    if (z.gone) continue;
+    spot++;
+    z.bite = z.x <= stop + 1;
+    if (!z.cold) {
+      if (!z.bite) z.x = Math.max(stop, z.x - pace * (z.b ? 0.8 : 1) * dt);
+      z.phase += z.step * dt * (z.bite ? 0.4 : 1);
+    }
+  }
+}
+const inLine = (id) => line2.find((z) => z.id === id);
+const chest = (z) => [z.x, z.y - (z.b ? 118 : 80)];
+// Walking poses are drawn once and reused. Only hurt, frozen or special zombies are drawn live.
+const walks = new Map();
+function marcher(z) {
+  const frame = Math.floor((z.phase * 16) / (2 * PI)) % 16;
+  const key = (z.k * 4 + z.look) * 16 + frame;
+  let n = walks.get(key);
+  if (!n) {
+    if (walks.size > 260) walks.clear();
+    n = drawOn(document.createElement('canvas'), 220, 280, () => NS.zombie(z.k, 110, 250, { scale: 1.4, phase: (frame * PI) / 8, look: z.look }));
+    walks.set(key, n);
+  }
+  c.drawImage(n, z.x - 110, z.y - 250, 220, 280);
+}
+function drawZombie(z, t) {
+  const live = z.b || z.k > 4 || z.hp < 0.985 || z.flash > 0 || (z.bite && z.x < NEAR + 30);
+  if (live) NS.zombie(z.k, z.x, z.y, { time: t, scale: z.b ? 1.18 : 1.4, phase: z.phase, look: z.look, hp: Math.max(0, z.hp), flash: z.flash, biting: z.bite && !z.cold ? 0.5 + 0.5 * Math.sin(t * 7 + z.id) : 0 });
+  else marcher(z);
+  if (z.cold) {
+    c.save();
+    c.globalAlpha = 0.55;
+    path(`M${z.x - 34} ${z.y + 5}L${z.x - 42} ${z.y - 62}L${z.x - 18} ${z.y - 116}L${z.x + 24} ${z.y - 112}L${z.x + 40} ${z.y - 54}L${z.x + 32} ${z.y + 5}Z`, '#9be9ff', '#e6fbff', 3.4);
+    c.restore();
+    line(`M${z.x - 20} ${z.y - 92}L${z.x - 8} ${z.y - 104}M${z.x - 26} ${z.y - 60}L${z.x - 4} ${z.y - 82}`, '#ffffffdd', 4);
+  }
+}
+
+// ---------- Effects ----------
+let clock = 0; // seconds of visible time. It slows for a first Double Act.
+let slow = 0;
+let fx = [];
+let later = [];
+let shake = 0;
+const add = (life, draw, front2 = true) => fx.push({ at: clock, life, draw, front: front2 });
+const after = (s, fn) => later.push({ at: clock + s, fn });
+const banners = [];
+function float(x, y, text, size, col, life = 0.75) {
+  const n = fx.filter((f) => f.word).length;
+  if (n > 16) return;
+  add(life, (r) => {
+    c.save();
+    c.globalAlpha = Math.min(1, 3 * (1 - r));
+    label(text, x, y - 46 * r, size * (r < 0.12 ? 0.7 + r * 3 : 1.06), col, INK, size / 5);
+    c.restore();
+  });
+  fx.at(-1).word = true;
+}
+function burst(x, y, r, col = '#ffb347') {
+  shake = Math.max(shake, 5);
+  add(0.42, (k) => {
+    c.save();
+    c.globalAlpha = 1 - k;
+    glow(x, y, r * (1.1 + k), col + 'cc');
+    dot(x, y, r * (0.35 + 0.65 * k), null, '#fff3b0', 9 * (1 - k) + 1);
+    for (let i = 0; i < 9; i++) {
+      const a = i * 0.7 + x;
+      dot(x + Math.cos(a) * r * k * 1.1, y + Math.sin(a) * r * k * 0.8, 9 * (1 - k), i % 2 ? '#ff7a2c' : '#ffd257', INK, 2);
+    }
+    c.restore();
+  });
+}
+// Coins and scrap leap out of a zombie, then fly up to the counters
+function loot(x, y, kind, n) {
+  for (let i = 0; i < n; i++) {
+    const vx = (Math.random() - 0.35) * 260;
+    const vy = -190 - Math.random() * 170;
+    const wait = 0.36 + Math.random() * 0.2 + i * 0.03;
+    const goal = counterAt(kind);
+    const f = (k, life) => {
+      const s = k * life;
+      let X = x + vx * Math.min(s, wait);
+      let Y = Math.min(y + 40, y - 40 + vy * Math.min(s, wait) + 520 * Math.min(s, wait) ** 2);
+      if (s > wait) {
+        const q = ((s - wait) / (life - wait)) ** 2;
+        X += (goal[0] - X) * q;
+        Y += (goal[1] - Y) * q;
+      }
+      if (kind === 'money') {
+        dot(X, Y, 10, '#ffcd44', INK, 3);
+        dot(X - 2, Y - 2, 4.4, '#fff394');
+      } else {
+        path(`M${X - 9} ${Y - 5}L${X} ${Y - 10}L${X + 9} ${Y - 5}V${Y + 5}L${X} ${Y + 10}L${X - 9} ${Y + 5}Z`, '#73dfcc', INK, 3);
+        dot(X, Y, 3.4, '#14524d');
+      }
+    };
+    const life = wait + 0.42;
+    add(life, (k) => f(k, life));
+    after(life, () => bump(kind));
+  }
+}
+function counterAt(kind) {
+  const a = field.getBoundingClientRect();
+  const b = el(kind).getBoundingClientRect();
+  return [((b.left + b.width / 2 - a.left) / a.width) * W, -20];
+}
+function bump(id) {
+  const n = el(id);
+  n.classList.remove('bump');
+  void n.offsetWidth;
+  n.classList.add('bump');
+}
+function gearDrop(item, x, y) {
+  const col = tones[item.r];
+  const pic = gearIcon(item);
+  const big = item.r >= 3;
+  add(big ? 2.4 : 1.3, (k) => {
+    const hop = Math.abs(Math.sin(Math.min(1, k * 2.4) * PI)) * 60;
+    c.save();
+    c.globalAlpha = Math.min(1, 6 * (1 - k));
+    if (big) {
+      const w = 34 + Math.sin(clock * 9) * 5;
+      const g = c.createLinearGradient(0, 0, 0, y);
+      g.addColorStop(0, col + '00');
+      g.addColorStop(1, col + 'dd');
+      c.fillStyle = g;
+      c.fillRect(x - w, 0, w * 2, y);
+      c.fillStyle = '#ffffff66';
+      c.fillRect(x - w * 0.3, 0, w * 0.6, y);
+      oval(x, y, 62, 14, col + '66', col, 4);
+    }
+    c.drawImage(pic, x - 58, y - 64 - hop, 116, 57);
+    label(big ? C.rarities[item.r].toUpperCase() + '!' : item.name, x, y - 78 - hop, big ? 34 : 22, col, INK, 6);
+    c.restore();
+  });
+  if (big) {
+    slow = Math.max(slow, 0.35);
+    tune(item.r === 4 ? [523, 659, 784, 1047, 1319] : [523, 659, 784]);
+  } else beep(620, 0.08, 0.03);
+}
+function topple(z, sideways) {
+  const spin = sideways ? 3.4 : 1.5;
+  const fly = sideways ? 260 : 24;
+  const goggles = V.training[2].level >= 25 && z.crit;
+  add(0.5, (r) => {
+    if (r >= 1) return;
+    c.save();
+    c.globalAlpha = 1 - r * r;
+    c.translate(z.x + fly * r, z.y + 9 * r - (sideways ? 150 * Math.sin(r * PI) : 0));
+    c.rotate(spin * r);
+    NS.zombie(z.k, 0, 0, { time: clock, scale: z.b ? 1.18 : 1.4, phase: 0, hp: 0, flash: 0, look: z.look });
+    c.restore();
+  }, false);
+  if (goggles)
+    add(0.7, (r) => local(z.x + 90 * r, z.y - 110 - 130 * r + 210 * r * r, 1.1, 7 * r, () => {
+      for (const x of [-9, 9]) dot(x, 0, 9, '#37ebda', INK, 3.4);
+    }));
+}
+function banner(text, sub, col, life = 1.5, who = null) {
+  banners.length = 0;
+  banners.push({ text, sub, col, life, who, at: clock });
+}
+function drawBanner() {
+  const b = banners[0];
+  if (!b) return;
+  const r = (clock - b.at) / b.life;
+  if (r >= 1) return banners.pop();
+  const k = Math.min(1, r * 9) * Math.min(1, (1 - r) * 7);
+  const y = 118;
+  c.save();
+  c.globalAlpha = k;
+  const mid = W / 2 + (1 - Math.min(1, r * 7)) * 90;
+  const wide = Math.min(W * 0.46, 330);
+  path(`M${mid - wide} ${y - 38}L${mid + wide + 26} ${y - 44}L${mid + wide} ${y + 34}L${mid - wide - 26} ${y + 40}Z`, '#101830ee', b.col, 4);
+  if (b.who) {
+    c.save();
+    c.beginPath();
+    c.rect(mid - wide - 26, y - 110, 160, 146);
+    c.clip();
+    drawRecruit(b.who, mid - wide + 46, y + 74, { scale: 1.35, aim: [mid + 900, y], time: clock });
+    c.restore();
+  }
+  const x = b.who ? mid + 52 : mid;
+  label(b.sub, x, y - 14, 21, '#cfd9f5', INK, 4);
+  label(b.text, x, y + 20, 37, b.col, INK, 7);
+  c.restore();
+}
+
+// ---------- What each ability looks like ----------
+const spots = (ids) => ids.map(inLine).filter(Boolean);
+function lob(x, y, z, art, land, time = 0.4) {
+  const [X, Y] = [z.x, z.y - 40];
+  add(time, (r) => local(x + (X - x) * r, y + (Y - y) * r - 150 * Math.sin(r * PI), 0.8, r * 9, art));
+  after(time, () => land(X, Y));
+}
+const parcel = () => {
+  rect(-20, -15, 40, 30, '#b57a45', INK, 4, 3);
+  line('M-18 0H18M0 -13V13', '#ffe98a', 4);
+  rect(5, -11, 10, 9, '#d8413a', INK, 2);
+};
+function walkBy(draw, time, from = -140, to = W + 160) {
+  add(time, (r) => draw(from + (to - from) * r));
+}
+const passes = { car: 1.0, geoffrey: 2.0 };
+const passDelay = (id, x) => ((x + 140) / (W + 300)) * passes[id];
+const casts = {
+  grenade(e) {
+    beep(300, 0.15, 0.04);
+    for (const z of spots(e.targets).slice(0, 1)) lob(HERO.x + 60, 240, z, abilityArt.grenade, (x, y) => (burst(x + 30, y, 120), boom()));
+  },
+  freeze() {
+    tune([1568, 1319, 1047], 0.05);
+    iceRing(HERO.x + 80);
+  },
+  sentry() {
+    beep(520, 0.12, 0.05, 'square');
+  },
+  car() {
+    beep(110, 0.9, 0.07, 'sawtooth', 0, 1.7);
+    walkBy((x) => carArt({ foot: () => 372, scale: 1.05, time: clock }, { x, lane: 0 }), passes.car);
+    after(0.5, () => (shake = 7));
+  },
+  flare(e) {
+    beep(500, 0.4, 0.05, 'triangle', 0, 2.6);
+    const z = inLine(e.target);
+    if (z) lob(HERO.x + 60, 240, z, () => (glow(0, 0, 40, '#ff5a3c'), dot(0, 0, 9, '#fff3b0', '#ff5a3c', 5)), () => {}, 0.3);
+  },
+  geoffrey(e) {
+    tune([392, 330, 392], 0.12);
+    const veil = pairOn('geoffrey');
+    walkBy((x) => {
+      palSprite('ceo', x, 384, 2.1, clock);
+      if (veil) {
+        c.save();
+        c.globalAlpha = 0.45;
+        path(`M${x + 4} 300Q${x + 34} 288 ${x + 62} 302L${x + 66} 346H${x + 2}Z`, '#ffcf4d', INK, 3);
+        c.restore();
+        path(`M${x - 8} 304Q${x + 32} 284 ${x + 74} 304Q${x + 32} 316 ${x - 8} 304Z`, '#f7f4ea', INK, 3.6);
+        swarm(x - 70, 300, 12);
+      }
+    }, passes.geoffrey);
+  }
+};
+function iceRing(x) {
+  add(0.7, (r) => {
+    c.save();
+    c.globalAlpha = 1 - r;
+    oval(x + 260 * r, 345, 80 + 520 * r, 26 + 90 * r, '#9be9ff33', '#e6fbff', 7);
+    for (let i = 0; i < 12; i++) {
+      const a = i * 0.55 - 0.9;
+      dot(x + 260 * r + Math.cos(a) * (80 + 520 * r), 335 + Math.sin(a) * (26 + 90 * r), 6, '#ffffff');
+    }
+    c.restore();
+  });
+}
+function swarm(x, y, n) {
+  for (let i = 0; i < n; i++) {
+    const a = clock * (5 + (i % 4)) + i * 2.1;
+    const X = x + Math.cos(a) * (20 + (i % 5) * 9);
+    const Y = y + Math.sin(a * 1.3) * (16 + (i % 3) * 10);
+    oval(X, Y - 4, 4, 2.6, '#ffffffcc');
+    oval(X, Y, 5.4, 3.8, '#ffce3a', INK, 1.8);
+  }
+}
+const actArt = {
+  recorded_delivery(e) {
+    const from = mateAt('alf');
+    const zs = line2.filter((z) => !z.gone && z.x < W).slice(0, 6);
+    [0, 2, 4].forEach((n, i) => {
+      const z = zs[Math.min(n, zs.length - 1)];
+      if (z) after(i * 0.12, () => lob(from[0] + 30, from[1] - 70, z, parcel, (x, y) => (burst(x, y, 92, '#ff6f61'), boom()), 0.45));
+    });
+  },
+  hard_scoop() {},
+  live_wire() {},
+  roadside_assistance() {
+    after(0.9, () => {
+      burst(wreckX(), 330, 90);
+      boom();
+    });
+  },
+  opening_night() {},
+  industrial_relations() {}
+};
+const wreckX = () => W * 0.62;
+const pairOn = (id) => !!byId(V.abilities, id)?.act;
+const mateAt = (id) => MATES[Math.max(0, V.crew.indexOf(id))];
+// Things that last a few seconds are drawn from the core's own timers
+function lasting(t) {
+  const f = V.effects;
+  const left = (k) => (f[k] || 0) - V.play;
+  const z = line2.find((q) => !q.gone);
+  if (left('sentry') > 0) {
+    turretArt({ scale: 1, time: t }, { x: WALL + 62, y: 388, aim: z ? Math.atan2(z.y - 80 - 342, z.x - WALL - 62) : 0, cool: t % 0.2 < 0.07 ? 0.2 : 0, left: 30 });
+    if (z && t % 0.2 < 0.09) tracer(WALL + 105, 338, ...chest(z), '#57caff', 0.9);
+    if (f.wire) {
+      const [x, y] = mateAt('kit');
+      path(`M${x + 30} ${y - 26}Q${(x + WALL) / 2} ${y + 30} ${WALL + 52} 372`, null, INK, 7);
+      path(`M${x + 30} ${y - 26}Q${(x + WALL) / 2} ${y + 30} ${WALL + 52} 372`, null, '#ff8a3c', 3);
+    }
+  }
+  if (left('wreck') > 0 && left('wreck') < 3300) {
+    const x = wreckX();
+    local(x, 392, 1.15, 0.05, () => yardArt.mo());
+    turretArt({ scale: 0.8, time: t }, { x: x + 34, y: 336, aim: z ? Math.atan2(z.y - 80 - 300, z.x - x - 34) : 0, cool: t % 0.16 < 0.06 ? 0.2 : 0, left: 30 });
+    if (z && t % 0.16 < 0.08) tracer(x + 70, 298, ...chest(z), '#ff8a5c', 0.9);
+  }
+  const marked = left('flare') > 0 && inLine(f.mark);
+  if (marked && !marked.gone) {
+    const [x, y] = chest(marked);
+    if (f.follow) {
+      c.save();
+      c.globalAlpha = 0.3;
+      path(`M${x - 30} -10H${x + 30}L${x + 78} ${marked.y + 12}H${x - 78}Z`, '#fff3b0', null);
+      c.restore();
+      oval(x, marked.y + 8, 78, 16, '#fff3b055', '#ffe570', 3);
+    }
+    local(x, y - 74 + Math.sin(t * 7) * 5, 1, 0, () => path('M-15 -15H15L0 12Z', '#ff5a3c', INK, 4));
+  }
+  if (left('bees') > 0) {
+    const b = [...line2].filter((q) => !q.gone).slice(0, 5).sort((p, q) => (q.b ? 1 : 0) - (p.b ? 1 : 0) || q.hp - p.hp)[0];
+    if (b) swarm(b.x, b.y - 90, 18);
+  }
+}
+
+// ---------- What happened, told as pictures ----------
+const crewShots = {};
+const heroKinds = new Set(['shot', 'burst', 'shove', 'critical']);
+const reveals = []; // cards that wait their turn
+let gain = null;
+let lastNumber = 0;
+function happen(e) {
+  const pass = passes[e.kind];
+  const wait = e.type === 'damage' || e.type === 'kill' ? (pass ? passDelay(e.kind, inLine(e.target)?.x ?? W / 2) : e.kind === 'grenade' ? 0.4 : e.kind === 'recorded_delivery' ? 0.55 : 0) : 0;
+  if (wait) {
+    const z = e.type === 'kill' && inLine(e.target);
+    if (z) z.doomed = true;
+    return after(wait, () => show(e));
+  }
+  show(e);
+}
+function show(e) {
+  const z = e.target === null ? null : inLine(e.target);
+  switch (e.type) {
+    case 'damage': {
+      if (!z || z.x > W + 30) break;
+      z.flash = 0.09;
+      const [x, y] = chest(z);
+      const y0 = y - (z.b ? 60 : 34);
+      if (heroKinds.has(e.kind)) {
+        z.crit = e.kind === 'critical';
+        if (e.kind === 'shove' || (V.training[0].level >= 25 && e.kind !== 'shot')) if (!z.b) z.push = Math.min(26, z.push + 14);
+        if (e.kind === 'burst') for (const a of [-14, 14]) add(0.14, (r) => tracer(...muzzle(), x, y + a, '#ffe570', 1 - r, 4));
+        // The core caps a hit at the health that was left. Show what the shot was worth, as the upgrades panel does.
+        const each = V.stats.hit * (z.crit ? 2 + 0.25 * Math.floor(V.training[2].level / 25) : 1);
+        if (settings.numbers === 'on' && (z.crit || clock - lastNumber > 0.22)) {
+          lastNumber = clock;
+          float(x + (Math.random() - 0.3) * 40, y0, small(each) + (z.crit ? '!' : ''), z.crit ? 40 : 25, z.crit ? '#ff8a5c' : '#ffe570');
+        }
+      } else if (e.source === 'hero' || e.kind !== 'shot') {
+        const who = { grenade: '#ffb347', car: '#ff8a78', geoffrey: '#fff7da', sentry: '#8fd8ff', recorded_delivery: '#ff8d7a', arc: '#ffe98a', wreck: '#ff8a5c', bees: '#ffce3a' }[e.kind] || '#fff7da';
+        if (e.kind === 'arc') {
+          const lead = line2.find((q) => !q.gone);
+          if (lead) add(0.18, () => zap(chest(lead), [x, y]));
+        }
+        if (settings.numbers === 'on' && (!['sentry', 'wreck', 'bees'].includes(e.kind) || Math.random() < 0.5)) float(x + 16, y0 - 8, small(e.amount), ['sentry', 'wreck', 'bees', 'arc'].includes(e.kind) ? 23 : 36, who);
+      } else crewShots[e.source] = { at: clock, x, y };
+      break;
+    }
+    case 'kill': {
+      if (!z || z.gone) break;
+      z.gone = true;
+      line2.splice(line2.indexOf(z), 1);
+      if (z.x < W + 60) {
+        topple(z, e.kind === 'car' || e.kind === 'geoffrey');
+        loot(z.x, z.y - 40, 'money', z.b ? 14 : 1 + (z.id % 2));
+      }
+      if (z.b) {
+        shake = 12;
+        burst(z.x, z.y - 80, 170);
+        boom();
+        banner('SHIFT SAVED', V.stage === 3 ? 'THE NEW STARTER IS DOWN' : 'BOSS DOWN', '#ffe570', 1.8);
+        cheer = clock + 3.5;
+      }
+      break;
+    }
+    case 'cast':
+      casts[e.id]?.(e);
+      break;
+    case 'doubleAct': {
+      const r = byId(C.recruits, e.source);
+      actArt[e.id]?.(e);
+      if (S.seen.includes(e.id) && !e.first) banner(byId(C.acts, e.id).name.toUpperCase(), r.name.toUpperCase(), tones[r.rarity], 1.3);
+      break;
+    }
+    case 'firstDoubleAct': {
+      const r = byId(C.recruits, e.source);
+      slow = 2.2;
+      banner(byId(C.acts, e.id).name.toUpperCase(), 'FIRST DOUBLE ACT • ' + r.name.toUpperCase(), tones[r.rarity], 2.1, r.id);
+      tune([392, 523, 659, 784, 1047], 0.09);
+      break;
+    }
+    case 'chill': {
+      iceRing(inLineFront());
+      break;
+    }
+    case 'drop':
+      gearDrop(e.item, Math.min(W - 130, inLineFront() + 40), 385);
+      finds.unshift(e.item.id);
+      break;
+    case 'patrol':
+      loot(Math.min(W - 160, inLineFront() + 80), 330, 'scrap', 3);
+      break;
+    case 'stage':
+      if (e.cleared) {
+        banner('STAGE ' + e.cleared + ' CLEARED', 'KEEP PUSHING', '#a8f060', 1.4);
+        tune([523, 659, 784], 0.07);
+      } else say('Strong enough. Back to pushing stage ' + e.stage);
+      break;
+    case 'levelUp':
+      float(HERO.x + 20, 180, 'LEVEL ' + e.level, 38, '#81f2da', 1.4);
+      tune([659, 880], 0.08);
+      break;
+    case 'milestone': {
+      const m = byId(C.milestones, e.id);
+      banner(m.name.toUpperCase() + ' ' + e.level, e.level === 25 ? 'NEW: ' + m.effect.toUpperCase() : 'EVEN STRONGER', '#ffe570', 2.4);
+      tune([523, 659, 784, 1047]);
+      break;
+    }
+    case 'bossStart':
+      banner(e.stage === 3 ? 'THE NEW STARTER' : 'BOSS', e.stage === 3 ? 'SOMEBODY BIG IS COMING' : 'STAGE ' + e.stage, '#ff5f7a', 2);
+      beep(90, 0.9, 0.1, 'sawtooth', 0, 0.6);
+      break;
+    case 'crewDown':
+      float(mateAt(e.id)[0] + 40, mateAt(e.id)[1] - 110, byId(C.recruits, e.id).name.toUpperCase() + ' IS DOWN!', 26, '#ff8d7a', 1.6);
+      beep(240, 0.4, 0.06, 'sawtooth', 0, 0.4);
+      break;
+    case 'clue': {
+      const r = byId(C.recruits, e.id);
+      if (e.index < 3) toast('Search update', r.clues[e.index], '#ffe570', () => openPoster(r.id));
+      break;
+    }
+    case 'yardItem': {
+      const y = byId(C.yard, e.id);
+      newYard = { id: e.id, at: clock };
+      if (y && e.id !== 'noticeboard') toast('New in the yard', y.name, '#a8f060');
+      if (e.id === 'noticeboard') toast('Missing Persons', 'A noticeboard has gone up. Somebody is out there.', '#ffe570', () => tab('board'));
+      break;
+    }
+    case 'recruit':
+      reveals.push(() => meet(e.id));
+      break;
+    case 'abilityReady':
+      if (!known.has(e.id)) reveals.push(() => learn(e.id));
+      break;
+    case 'promoted':
+      cheer = clock + 5;
+      reveals.push(() => rankCard(e.rank));
+      break;
+    case 'returned':
+      returned = e;
+      break;
+  }
+}
+let newYard = null;
+let cheer = 0;
+let returned = null;
+const finds = [];
+const known = new Set();
+const inLineFront = () => Math.min(W - 60, line2.find((z) => !z.gone)?.x ?? W * 0.6);
+function zap(a, b) {
+  const pts = [a];
+  for (let i = 1; i < 6; i++) pts.push([a[0] + ((b[0] - a[0]) * i) / 6 + (Math.random() - 0.5) * 26, a[1] + ((b[1] - a[1]) * i) / 6 + (Math.random() - 0.5) * 30]);
+  pts.push(b);
+  const d = 'M' + pts.map((p) => p.map(Math.round).join(' ')).join('L');
+  c.save();
+  c.lineJoin = 'round';
+  for (const [col, w] of [['#ffb033', 9], ['#fffbe0', 4]]) {
+    c.beginPath();
+    pts.forEach((p, i) => (i ? c.lineTo(...p) : c.moveTo(...p)));
+    c.strokeStyle = col;
+    c.lineWidth = w;
+    c.stroke();
+  }
+  c.restore();
+}
+
+// ---------- The yard behind you ----------
+const yardSpots = { alf: [298, 246, 0.6], dot: [198, 232, 0.6], kit: [30, 232, 0.55], mo: [100, 226, 0.6], nell: [338, 232, 0.62], bea: [262, 244, 0.52] };
+const buildArt = {
+  watchtower(t) {
+    for (const x of [-22, 22]) rect(x - 4, -96, 8, 98, '#8a5a32', INK, 3.4);
+    path('M-20 -10L20 -48M20 -10L-20 -48', null, INK, 8);
+    path('M-20 -10L20 -48M20 -10L-20 -48', null, '#b57a45', 3.6);
+    rect(-32, -122, 64, 30, '#b57a45', INK, 4, 2);
+    path('M-40 -148L0 -172L40 -148Z', '#d8413a', INK, 4);
+    for (const x of [-26, 26]) seg(x, -146, x, -122, INK, 5);
+  },
+  floodlight(t) {
+    seg(0, 0, 0, -120, INK, 10);
+    seg(0, 0, 0, -120, '#8491ae', 5);
+    local(0, -122, 1, 0.4, () => {
+      c.save();
+      c.globalAlpha *= 0.13;
+      path('M14 -10L420 -70V170L14 14Z', '#fff7c0', null);
+      c.restore();
+      rect(-16, -15, 32, 30, '#58677f', INK, 4, 4);
+      rect(12, -12, 8, 24, '#fff3b0', INK, 3, 2);
+    });
+  },
+  noticeboard() {
+    for (const x of [-34, 34]) rect(x - 4, -40, 8, 42, '#8a5a32', INK, 3.2);
+    rect(-46, -92, 92, 58, '#c79a5e', INK, 4.4, 3);
+    C.recruits.forEach((r, i) => {
+      const p = byId(V.posters, r.id);
+      const x = -29 + (i % 3) * 29;
+      const y = -77 + Math.floor(i / 3) * 27;
+      local(x, y, 1, [-0.08, 0.05, -0.03, 0.06, -0.05, 0.08][i], () => {
+        rect(-10, -11, 20, 22, p.found ? '#fffdf5' : '#e9dcb8', INK, 2, 1);
+        rect(-6.5, -8, 13, 11, p.found ? '#7fb2e8' : '#a89a72');
+        dot(0, -11, 2.4, p.pinned ? '#ff3b3b' : '#8f8465', INK, 1.2);
+      });
+    });
+  }
+};
+function drawYard(t) {
+  const have = new Set(V.yard);
+  const pop = (id) => (newYard?.id === id ? Math.min(1, (clock - newYard.at) * 2.4) : 1);
+  const put = (id, x, y, s, fn) => {
+    if (!have.has(id)) return;
+    const k = pop(id);
+    local(x, y, s * (k < 1 ? 0.4 + 0.75 * k : 1), 0, () => fn(t));
+  };
+  put('watchtower', 36, 236, 0.86, buildArt.watchtower);
+  put('floodlight', 330, 232, 0.92, buildArt.floodlight);
+  for (const r of [...C.recruits].sort((a, b) => yardSpots[a.id][1] - yardSpots[b.id][1])) put(r.prop, ...yardSpots[r.id], yardArt[r.id]);
+  put('noticeboard', 392, 250, 0.72, buildArt.noticeboard);
+}
+// The yard hardly moves, so it is drawn a few times a second onto its own layer
+const yardLayer = document.createElement('canvas');
+let yardAt = -1;
+let yardFor = '';
+function yardView(t) {
+  const key = W + V.yard.join() + V.posters.map((p) => [p.found, p.pinned]).join();
+  const popping = newYard && t - newYard.at < 0.5;
+  if (key !== yardFor || popping || t - yardAt > 0.3 || t < yardAt) {
+    const fresh = key !== yardFor;
+    yardFor = key;
+    yardAt = t;
+    const old = c;
+    try {
+      if (fresh) c = setup(yardLayer, 800, 270, 1.5);
+      else {
+        c = yardLayer.getContext('2d');
+        c.clearRect(0, 0, 800, 270);
+      }
+      drawYard(t);
+    } finally {
+      c = old;
+    }
+  }
+  c.drawImage(yardLayer, 0, 0, 800, 270);
+}
+function fenceFront() {
+  if (!V.yard.includes('fence')) return;
+  for (let i = 0; i < 9; i++) {
+    const x = 8 + i * 38;
+    rect(x, 398, 11, 44, '#b57a45', INK, 3.4, 2);
+    path(`M${x} 399L${x + 5.5} 389L${x + 11} 399Z`, '#d9a866', INK, 3);
+  }
+  rect(0, 412, 336, 8, '#d9a866', INK, 3);
+}
+
+// ---------- Drawing one frame of the shift ----------
+let shot = 0;
+let aim = [900, 260];
+const muzzle = () => {
+  const g = tool(V.kit[0]);
+  const a = Math.atan2(aim[1] - 278, aim[0] - HERO.x);
+  return [HERO.x + g.length * HERO.s * Math.cos(a), 281 + g.length * HERO.s * Math.sin(a)];
+};
+function sand(x, y, s) {
+  for (let i = 0; i < 3; i++)
+    local(x, y + i * 56, s, 0, () => {
+      bag(0, 6, 0.03, 1.15, i);
+      bag(0, -11, -0.04, 1.12, (i + 1) % 3);
+    });
+}
+function draw(dt) {
+  const t = clock;
+  c = ctx2;
+  c.save();
+  if (shake > 0.3 && settings.shake !== 'off') c.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake * 0.6);
+  shake *= Math.max(0, 1 - dt * 9);
+  backdrop(H, t);
+  yardView(t);
+  const gunOf = tool(V.kit[0]);
+  const lead = line2.find((z) => !z.gone);
+  if (lead) {
+    const [x, y] = chest(lead);
+    aim = [aim[0] + (Math.min(W + 40, x) - aim[0]) * Math.min(1, dt * 14), aim[1] + (y - aim[1]) * Math.min(1, dt * 14)];
+  }
+  const before = Math.floor(shot);
+  // Faster than ten shots a second reads as a flicker, not as shooting
+  shot += dt * Math.min(10, V.stats.shots);
+  const f = shot % 1;
+  if (Math.floor(shot) !== before) beep([460, 300, 125, 195, 100][V.kit[0].w], 0.06, 0.018);
+  sand(WALL, 268, 1.45);
+  const hot = V.boost > 0;
+  const glowCol = tones[V.rank];
+  const list = line2.filter((z) => z.x < W + 100).map((z) => ({ y: z.y, f: () => drawZombie(z, t) }));
+  for (const e of fx) if (!e.front) list.push({ y: 330, f: () => e.draw(Math.min(1, (t - e.at) / e.life)) });
+  V.crew.forEach((id, i) => {
+    if (!id) return;
+    const [x, y] = MATES[i];
+    const r = byId(C.recruits, id);
+    const s = crewShots[id];
+    const kick = s ? Math.max(0, 0.1 - (t - s.at)) : 0;
+    list.push({
+      y,
+      f: () => {
+        oval(x, y + 4, 42, 8, '#12203a88', tones[r.rarity], 3);
+        if (V.down.includes(id)) {
+          c.save();
+          c.translate(x + 40, y - 6);
+          c.rotate(-1.45);
+          drawRecruit(id, 0, 0, { scale: 0.92, aim: [600, 0], time: t });
+          c.restore();
+          for (let k = 0; k < 3; k++) label('★', x - 40 + Math.cos(t * 4 + k * 2.1) * 26, y - 46 + Math.sin(t * 4 + k * 2.1) * 9, 17, '#ffe570', INK, 3);
+          return;
+        }
+        const hop = cheer > t ? Math.abs(Math.sin(t * 9 + i)) * 16 : 0;
+        drawRecruit(id, x, y - hop, { scale: 0.95, aim: cheer > t ? [x + 200, y - 500] : aim, time: t + i, kick });
+      }
+    });
+    if (s && t - s.at < 0.12 && !V.down.includes(id)) add(0.05, () => tracer(x + 58, y - 52, s.x, s.y, tones[r.rarity], 0.55, 2.4));
+  });
+  const hop = cheer > t ? Math.abs(Math.sin(t * 8)) * 14 : 0;
+  list.push({
+    y: HERO.y,
+    f: () => {
+      if (V.rank) glow(HERO.x, 300, 118 + Math.sin(t * 2) * 7, glowCol + '55');
+      if (V.rank > 1)
+        for (let i = 0; i < 7; i++) {
+          const k = (t * 0.45 + i / 7) % 1;
+          c.save();
+          c.globalAlpha = 1 - k;
+          dot(HERO.x + Math.sin(i * 2.4 + t) * 74, 380 - k * 190, 3.6, glowCol);
+          c.restore();
+        }
+      oval(HERO.x, HERO.y + 6, 74, 13, '#12203a88', hot ? '#ffcd51' : V.rank ? glowCol : '#76e4da', 4);
+      NS.survivor(HERO.x, HERO.y - hop, { scale: HERO.s, time: t, gun: gunOf, aim: cheer > t ? [HERO.x + 300, -300] : aim, kick: cheer > t ? 0 : 0.09 * (1 - f), outfit });
+    }
+  });
+  list.sort((a, b) => a.y - b.y).forEach((x) => x.f());
+  if (outfit.pal && outfit.pal !== 'none') palSprite(outfit.pal, 300, 398, 1.1, t);
+  if (lead && lead.x < W + 40 && cheer <= t) {
+    const col = accents[V.kit[0].w];
+    tracer(...muzzle(), ...aim, col, 1 - 3 * f, 4);
+    if (V.kit[0].w === 2) for (const a of [-20, 20]) tracer(...muzzle(), aim[0] + 10, aim[1] + a, col, 0.8 - 3 * f);
+    if (V.kit[0].w === 3) tracer(...aim, Math.min(W, aim[0] + 220), aim[1], col, 1 - 3 * f);
+    if (V.kit[0].w === 4 && f < 0.5) {
+      c.save();
+      c.globalAlpha = 1 - f * 2;
+      dot(aim[0], aim[1], 20 + 100 * f, '#a7ff6a33', col, 6);
+      c.restore();
+    }
+  }
+  lasting(t);
+  c.drawImage(fg, 0, H - 225, W, 225);
+  fenceFront();
+  for (const e of fx) if (e.front) e.draw(Math.min(1, (t - e.at) / e.life));
+  c.restore();
+  drawBanner();
+  fx = fx.filter((e) => t - e.at < e.life);
+}
+
+// ---------- Messages over the field ----------
+let sayTimer = 0;
+function say(text) {
+  txt('log', text);
+  el('log').hidden = false;
+  clearTimeout(sayTimer);
+  sayTimer = setTimeout(() => (el('log').hidden = true), 5000);
+}
+const toasts = [];
+function toast(title, text, col, fn) {
+  toasts.push([title, text, col, fn]);
+  if (toasts.length === 1) nextToast();
+}
+function nextToast() {
+  const n = el('toast');
+  const t = toasts[0];
+  if (!t) return void (n.hidden = true);
+  n.innerHTML = '';
+  n.style.setProperty('--tone', t[2]);
+  n.append(make('small', '', t[0]), make('span', '', t[1]));
+  n.onclick = () => {
+    t[3]?.();
+  };
+  n.hidden = false;
+  beep(880, 0.12, 0.03);
+  setTimeout(() => {
+    toasts.shift();
+    nextToast();
+  }, 4600);
+}
+
+// ---------- Windows ----------
+function open(title, html, wide = false) {
+  modal.className = wide ? 'wide' : '';
+  modal.innerHTML = '<button class="close" aria-label="Close">✕</button><h2>' + title + '</h2>' + html + '<div class="row" id="actions"></div>';
+  modal.querySelector('.close').onclick = shut;
+  if (!modal.open) modal.showModal();
+  modal.focus();
+  modal.scrollTop = 0;
+  return (text, fn, cls) => button(el('actions'), text, fn, cls);
+}
+function shut() {
+  picked = null;
+  if (run) return run.lost ? switchMode(false) : modal.close();
+  modal.close();
+  lastFrame = performance.now();
+}
+modal.oncancel = (e) => {
+  e.preventDefault();
+  if (S) shut();
+};
+modal.onclick = (e) => {
+  if (e.target === modal && S && !run) shut();
+};
+// Every change goes through here, so the power gained can always be shown
+function act(name, details = {}) {
+  const was = V.stats.power / calm();
+  const r = NSCore.act(S, name, details, now());
+  refresh();
+  r.events.forEach(happen);
+  const diff = V.stats.power / calm() - was;
+  if (r.ok && ['buy', 'equip', 'best', 'promote'].includes(name) && Math.abs(diff) >= 1) {
+    gain = { by: Math.round(diff + (gain && clock - gain.at < 0.9 ? gain.by : 0)), at: clock };
+    const n = el('gain');
+    n.textContent = (gain.by > 0 ? '▲ ' : '▼ ') + fmt(Math.abs(gain.by));
+    n.className = gain.by > 0 ? 'more' : 'less';
+    clearTimeout(gain.timer);
+    clearTimeout(gainTimer);
+    gainTimer = setTimeout(() => (n.className = ''), 1600);
+    bump('power');
+  }
+  if (!r.ok) {
+    say(r.reason);
+    beep(170, 0.12, 0.05, 'square');
+  }
+  paintPanels(true);
+  return r;
+}
+let gainTimer = 0;
+function refresh() {
+  V = NSCore.view(S);
+}
+const portrait = (id, scale = 1.35, w = 170, h = 176) => drawOn(document.createElement('canvas'), w, h, () => drawRecruit(id, w * 0.42, h - 12, { scale, aim: [w * 4, h * 0.6], time: 1.2 }));
+function photo(id, w = 300, h = 200) {
+  const n = document.createElement('canvas');
+  return drawOn(n, w, h, () => {
+    c.fillStyle = '#3f5689';
+    c.fillRect(0, 0, w, h);
+    dot(w * 0.8, h * 0.22, 22, '#fff6d6');
+    c.fillStyle = '#3f7a52';
+    c.fillRect(0, h * 0.72, w, h);
+    const s = h / 168;
+    local(w * 0.84, h * 0.86, s * 0.62, 0, () => yardArt[id](1.2));
+    NS.survivor(w * 0.24, h - 12, { scale: s * 1.08, gun: tool(V.kit[0]), aim: [w * 4, h * 0.4], time: 1.2, outfit });
+    drawRecruit(id, w * 0.53, h - 10, { scale: s, aim: [w * 4, h * 0.4], time: 1.2 });
+  });
+}
+function nextReveal() {
+  if (reveals.length && !modal.open && !run && !document.hidden && banners.length === 0) reveals.shift()();
+}
+function meet(id) {
+  const r = byId(C.recruits, id);
+  const a = byId(C.acts, r.act);
+  const go = open('You found ' + r.name + '!', '<div class="polaroid" id="shot"><span class="stamp">FOUND</span></div><p class="quote">“' + r.line + '”</p><p class="centre"><b style="color:' + tones[r.rarity] + '">' + C.rarities[r.rarity] + '</b> · ' + r.job + ' · ' + r.gun + '</p><div class="info pair"><span id="pic"></span><div><small>Double Act with ' + byId(C.abilities, r.ability).name + '</small><b>' + a.name + '</b><br>' + a.description + '</div></div>');
+  el('shot').prepend(photo(id));
+  el('shot').append(make('em', '', 'Me and ' + r.name));
+  el('pic').append(abilityIcon(r.ability));
+  tune([523, 659, 784, 1047, 1319], 0.1);
+  go('Welcome aboard', shut, 'green');
+}
+function learn(id) {
+  known.add(id);
+  const a = byId(C.abilities, id);
+  const go = open('New ability', '<div class="big" id="pic"></div><h2 class="centre" style="color:' + tones[a.rarity] + '">' + a.name + '</h2><p class="centre">' + C.rarities[a.rarity] + ' · every ' + a.cooldown / 1000 + 's</p><p class="centre">' + a.description + '</p><p class="centre">' + (!V.slots.includes(id) ? 'You need a free slot to use it. ' + (V.slotCount < 2 ? 'The next one opens after 5 minutes on shift.' : 'Swap it in from Abilities.') : V.auto ? 'Auto is on, so it fires by itself as soon as it is ready.' : 'Auto is off. Tap it under the fight when it lights up.') + '</p>');
+  el('pic').append(abilityIcon(id));
+  tune([659, 784, 1047]);
+  go('Nice', shut, 'green');
+}
+function rankCard(rank) {
+  const go = open(C.ranks[rank].name + ' survivor', '<div class="big hero" id="pic"></div><p class="centre">You are now <b style="color:' + tones[rank] + '">' + C.ranks[rank].name + '</b> for good. All your damage goes up by 16%' + (rank === 1 ? ', and your third ability slot is open.' : '.') + '</p>');
+  const n = drawOn(document.createElement('canvas'), 260, 230, () => {
+    glow(120, 120, 120, tones[rank] + '99');
+    NS.survivor(108, 214, { scale: 1.6, gun: tool(V.kit[0]), aim: [900, 90], time: 1.2, outfit });
+  });
+  el('pic').append(n);
+  tune([392, 523, 659, 784, 1047, 1319], 0.1);
+  go('Back to work', shut, 'gold');
+}
+function report(e, before) {
+  const posters = V.posters.flatMap((p) => {
+    const r = byId(C.recruits, p.id);
+    const from = byId(before.posters, p.id).clues;
+    return r.clues.slice(from, p.clues).map((q) => '<li>' + q + '</li>');
+  });
+  const pinned = byId(C.recruits, V.pin);
+  const go = open('Shift report', '<small>While you were away · ' + span(e.elapsed / 1000) + '</small><div class="tallies"><div><b>' + fmt(e.kills) + '</b>zombies</div><div><b>$' + fmt(e.cents / 100) + '</b>earned</div><div><b>' + e.drops + '</b>found</div><div><b>' + e.stages + '</b>' + (e.stages === 1 ? 'stage' : 'stages') + '</div></div>' + (posters.length ? '<div class="info"><small>Search update</small><ul>' + posters.join('') + '</ul>' + (pinned && !e.recruits.length ? '<p>Still looking for ' + pinned.name + '.</p>' : '') + '</div>' : pinned ? '<p>Your patrols are still looking for ' + pinned.name + '.</p>' : '') + '<p>Everything has been added already.</p>');
+  go('Continue', shut, 'green');
+  for (const id of e.recruits) reveals.push(() => meet(id));
+}
+
+// ---------- The panels under the fight ----------
+let current = 'you';
+const wideScreen = () => matchMedia('(min-width: 951px)').matches;
+function tab(id) {
+  current = id;
+  document.querySelectorAll('nav button').forEach((b) => b.classList.toggle('on', b.dataset.tab === id));
+  document.querySelectorAll('.panel').forEach((p) => p.classList.toggle('on', p.id === id));
+  if (modal.open) shut();
+  paintPanels(true);
+}
+let lastPaint = '';
+function paintPanels(force) {
+  const key = JSON.stringify([current, V.coins, V.scrap, V.kit, V.bag.length, V.crew, V.slots, V.training, V.rank, V.cleared, V.level, V.posters.map((p) => [p.clues, p.found, p.pinned, Math.floor(p.progress * 200)]), V.abilities.map((a) => a.level)]);
+  if (!force && key === lastPaint) return;
+  if (!force && holding) return;
+  lastPaint = key;
+  paintYou();
+  const open2 = wideScreen() && current === 'you' ? 'board' : current;
+  document.querySelectorAll('.panel').forEach((p) => p.classList.toggle('side', p.id === open2));
+  document.querySelectorAll('nav button').forEach((b) => b.classList.toggle('side', b.dataset.tab === open2));
+  ({ abilities: paintAbilities, crew: paintCrew, board: paintBoard, gear: paintGear })[open2]?.();
+}
+// Upgrades. Hold a button to keep buying.
+let holding = 0;
+const rows = {};
+function buildYou() {
+  for (const m of C.milestones) {
+    const row = make('div', 'up', '<span class="dot" style="--tone:' + { damage: '#ff8a5c', rate: '#ffe570', crit: '#c895ff' }[m.id] + '"></span><div class="what"><strong>' + m.name + '</strong><span class="lvl"></span><span class="track"><i></i></span><span class="goal"></span></div><b class="val"></b>');
+    const b = button(row, '', null, 'green buy');
+    const buy = () => {
+      const { ok } = act('buy', { id: m.id });
+      if (ok) beep(700, 0.06, 0.04, 'triangle', 0, 1.4);
+      return ok;
+    };
+    let timer = 0;
+    const stop = () => {
+      clearTimeout(timer);
+      holding = 0;
+    };
+    b.onpointerdown = (e) => {
+      if (e.button) return;
+      holding = 1;
+      buy();
+      let gap = 420;
+      const again = () => {
+        gap = Math.max(60, gap * 0.8);
+        if (b.disabled || !buy()) return stop();
+        timer = setTimeout(again, gap);
+      };
+      timer = setTimeout(again, gap);
+    };
+    b.onpointerup = b.onpointerleave = b.onpointercancel = stop;
+    b.oncontextmenu = (e) => e.preventDefault();
+    b.onkeydown = (e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), buy());
+    el('upgrades').append(row);
+    rows[m.id] = row;
+  }
+}
+function paintYou() {
+  const vals = { damage: small(V.stats.hit) + ' a shot', rate: V.stats.shots.toFixed(1) + ' / sec', crit: (V.stats.crit * 100).toFixed(1) + '%' };
+  for (const t of V.training) {
+    const row = rows[t.id];
+    const m = byId(C.milestones, t.id);
+    row.querySelector('.lvl').textContent = 'Lv ' + t.level;
+    row.querySelector('i').style.width = ((t.level % 25) / 25) * 100 + '%';
+    row.querySelector('.goal').textContent = 'Lv ' + t.next + ': ' + (t.next === 25 ? m.effect : 'stronger ' + { damage: 'shoves', rate: 'bursts', crit: 'criticals' }[t.id]);
+    row.querySelector('.val').textContent = vals[t.id];
+    const b = row.querySelector('.buy');
+    b.textContent = '$' + fmt(t.cost);
+    b.disabled = V.coins < t.cost;
+  }
+  const next = C.ranks[V.rank + 1];
+  const r = el('rankbox');
+  r.style.setProperty('--tone', tones[V.rank]);
+  txt('rankname', C.ranks[V.rank].name + ' survivor');
+  txt('ranknext', !next ? 'Top rank reached' : !next.available ? next.name + ' is coming in a later update' : V.promotion ? 'You have earned ' + next.name + '!' : 'Beat the boss of stage ' + next.stage + ' to become ' + next.name);
+  el('promote').hidden = !V.promotion;
+  if (V.promotion) txt('promote', 'Become ' + next.name);
+}
+el('promote').onclick = () => act('promote');
+const cardButton = (cls, tone) => {
+  const b = make('button', 'card ' + cls);
+  b.style.setProperty('--tone', tone);
+  return b;
+};
+function paintAbilities() {
+  const box = el('abilitylist');
+  box.innerHTML = '';
+  for (const a of C.abilities) {
+    const v = byId(V.abilities, a.id);
+    const on = V.slots.includes(a.id);
+    const r = C.recruits.find((x) => x.ability === a.id);
+    const found = byId(V.posters, r.id).found;
+    const b = cardButton((on ? 'equipped ' : '') + (v.level ? '' : 'missing'), tones[a.rarity]);
+    b.append(abilityIcon(a.id, !v.level));
+    b.append(make('div', '', '<strong>' + (v.level ? a.name : '???') + '</strong><small>' + C.rarities[a.rarity] + (v.level ? ' · Lv ' + v.level : '') + '</small><span>' + (v.level ? a.description : 'Not found yet. Ability cards come from patrols and bosses.') + '</span>' + (v.level ? '<span class="act">' + (v.act ? '★ ' + byId(C.acts, v.act).name + ' with ' + r.name : found ? 'Put ' + r.name + ' in your crew for a Double Act' : 'Somebody out there would love this') + '</span>' : '')));
+    if (on) b.append(make('em', 'tag', 'In use'));
+    b.disabled = !v.level;
+    b.onclick = () => chooseSlot(a);
+    box.append(b);
+  }
+}
+function chooseSlot(a) {
+  const v = byId(V.abilities, a.id);
+  const go = open(a.name, '<div class="big" id="pic"></div><p class="centre">' + C.rarities[a.rarity] + ' · Lv ' + v.level + ' · every ' + a.cooldown / 1000 + 's</p><p class="centre">' + a.description + '</p><p class="centre">Finding this card again raises its level.</p>');
+  el('pic').append(abilityIcon(a.id));
+  const at = V.slots.indexOf(a.id);
+  for (let i = 0; i < V.slotCount; i++) {
+    if (i === at) continue;
+    const other = V.slots[i] && byId(C.abilities, V.slots[i]).name;
+    go(other ? 'Swap with ' + other : 'Use in slot ' + (i + 1), () => (act('slot', { index: i, id: a.id }), shut()), other ? '' : 'green');
+  }
+  if (at >= 0) go('Take off', () => (act('slot', { index: at, id: null }), shut()));
+}
+function paintCrew() {
+  const box = el('crewlist');
+  box.innerHTML = '';
+  const total = Object.values(V.damage).reduce((a, b) => a + b, 0) || 1;
+  const list = C.recruits.filter((r) => byId(V.posters, r.id).found);
+  if (!list.length) box.append(make('p', 'centre', 'Nobody yet. Your patrols are looking for ' + (byId(C.recruits, V.pin)?.name || 'someone') + '.'));
+  for (const r of list) {
+    const p = byId(V.posters, r.id);
+    const on = V.crew.includes(r.id);
+    const ready = V.slots.includes(r.ability);
+    const b = cardButton('tall ' + (on ? 'equipped' : ''), tones[r.rarity]);
+    b.append(portrait(r.id));
+    b.append(make('div', '', '<strong>' + r.name + '</strong><small>' + C.rarities[r.rarity] + ' · Lv ' + p.level + '</small><span>' + r.job + ', ' + r.gun.toLowerCase() + '</span><span class="act">' + (on && ready ? '★ ' : '') + byId(C.acts, r.act).name + ' · needs ' + byId(C.abilities, r.ability).name + '</span>' + (V.damage[r.id] ? '<span>' + ((V.damage[r.id] / total) * 100).toFixed(0) + '% of all damage</span>' : '')));
+    if (on) b.append(make('em', 'tag', 'On shift'));
+    b.onclick = () => chooseMate(r);
+    box.append(b);
+  }
+}
+function chooseMate(r) {
+  const a = byId(C.acts, r.act);
+  const go = open(r.name, '<div class="big" id="pic"></div><p class="quote">“' + r.line + '”</p><div class="info"><small>Double Act with ' + byId(C.abilities, r.ability).name + '</small><b>' + a.name + '</b><br>' + a.description + '</div>');
+  el('pic').append(portrait(r.id, 1.5, 210, 200));
+  const at = V.crew.indexOf(r.id);
+  for (let i = 0; i < 2; i++) {
+    if (i === at) continue;
+    const other = V.crew[i] && byId(C.recruits, V.crew[i]).name;
+    if (at >= 0 && other) continue;
+    go(other ? 'Swap with ' + other : at >= 0 ? 'Move to spot ' + (i + 1) : 'Bring on shift', () => (act('crew', { index: i, id: r.id }), shut()), other ? '' : 'green');
+  }
+  if (at >= 0) go('Send home', () => (act('crew', { index: at, id: null }), shut()));
+}
+function paintBoard() {
+  const box = el('posters');
+  box.innerHTML = '';
+  V.posters.forEach((p, i) => {
+    const r = byId(C.recruits, p.id);
+    const b = make('button', 'poster' + (p.found ? ' found' : '') + (p.pinned ? ' pinned' : ''));
+    b.style.setProperty('--turn', [-1.4, 1, -0.6, 1.3, -1, 0.7][i] + 'deg');
+    if (p.found) {
+      b.append(photo(p.id, 210, 150), make('em', '', 'Me and ' + r.name));
+      b.append(make('span', 'stamp', 'FOUND'));
+    } else {
+      const pic = silhouette(p.id, 150, 150, 0.95, '#2a2733').cloneNode();
+      pic.getContext('2d').drawImage(silhouette(p.id, 150, 150, 0.95, '#2a2733'), 0, 0);
+      b.append(make('strong', '', 'Missing'), pic, make('span', 'track', '<i style="width:' + p.progress * 100 + '%"></i>'), make('span', '', p.pinned ? 'Searching · ' + span((r.search * (1 - p.progress)) / 1000) : p.clues ? plural(p.clues, 'clue') + ' found' : 'No clues yet'));
+    }
+    b.onclick = () => openPoster(p.id);
+    box.append(b);
+  });
+}
+function openPoster(id) {
+  const r = byId(C.recruits, id);
+  const p = byId(V.posters, id);
+  if (p.found) return chooseMate(r);
+  const clues = r.clues.map((q, i) => '<li class="' + (i < p.clues ? '' : 'off') + '">' + (i < p.clues ? q : 'Still looking…') + '</li>').join('');
+  const go = open('Missing person', '<div class="big" id="pic"></div><p class="centre" style="color:' + tones[r.rarity] + '">' + C.rarities[r.rarity] + '</p><div class="info"><small>Clues</small><ul>' + clues + '</ul></div><p>' + (p.pinned ? 'Your patrols are searching now, about ' + span((r.search * (1 - p.progress)) / 1000) + ' to go. They keep looking while you are away.' : 'Pin this poster and your patrols will search while they fight, even while you are away. You never lose a clue.') + '</p>');
+  const pic = silhouette(id, 190, 180, 1.2, '#0b1020').cloneNode();
+  pic.getContext('2d').drawImage(silhouette(id, 190, 180, 1.2, '#0b1020'), 0, 0);
+  el('pic').append(pic);
+  if (!p.pinned) {
+    const alf = byId(V.posters, 'alf').found || id === 'alf';
+    go(alf ? 'Search for them' : 'Find the first one first', () => (act('pin', { id }), shut()), 'green').disabled = !alf;
+  }
+  go('Done', shut);
+}
+
+// ---------- Gear ----------
+function gearCard(parent, o, bag) {
+  const b = make('button', 'item');
+  b.style.setProperty('--tone', tones[o.r]);
+  const old = V.kit[o.s];
+  b.append(gearIcon(o), make('span', '', o.name), make('small', '', (o.lock ? 'Safe · ' : '') + 'Lv ' + o.level + (bag && o.value > old.value ? ' ▲' : '')));
+  b.onclick = () => detail(o.id);
+  parent.append(b);
+  return b;
+}
+const better = () => V.bag.some((o) => {
+  if (o.lock || V.kit[o.s].lock) return false;
+  if (o.s) return o.value > V.kit[o.s].value;
+  const m = V.farm && !V.hold ? V.frontier.match : V.match;
+  const score = (g) => g.value * (g.w === m ? (g.r === 4 ? 1.85 : 1.5) : 1) * (g.r === 4 ? 1.25 : 1);
+  return score(o) > score(V.kit[0]);
+});
+function paintGear() {
+  const kit = el('kit');
+  kit.innerHTML = '';
+  V.kit.forEach((o) => gearCard(kit, o));
+  const list = el('finds');
+  list.innerHTML = '';
+  V.bag.slice(0, 4).forEach((o) => gearCard(list, o, true));
+  for (let i = V.bag.length; i < 4; i++) list.append(make('div', 'empty', '?'));
+  txt('all', 'Inventory (' + V.bag.length + ')');
+  el('best').disabled = !better();
+}
+el('best').onclick = () => act('best');
+el('all').onclick = () => inventory();
+const attr = ['damage', '% protection', '% protection', '% faster firing'];
+function detail(id) {
+  const eq = V.kit.find((o) => o.id === id);
+  const o = eq || V.bag.find((x) => x.id === id);
+  if (!o) return shut();
+  const old = V.kit[o.s];
+  const w = o.w;
+  const go = open(o.name, '<div class="heroitem" id="pic"></div><p class="centre"><b style="color:' + tones[o.r] + '">' + C.rarities[o.r] + '</b> · ' + C.slots[o.s] + ' · Lv ' + o.level + '</p><div class="info"><b>' + (o.s ? '+' + o.value + attr[o.s] : fmt(o.value) + ' damage a second') + '</b>' + (eq ? '' : '<br>You have on: ' + (old.s ? '+' + old.value + attr[old.s] : fmt(old.value))) + '<br>Upgrades ' + o.u + ' / 10 · Quality +' + o.b + '%' + (o.s ? '' : '<br>' + (o.r === 4 ? 85 : 50) + '% more damage to ' + ['runners', 'zombies in single file', 'crowds', 'bosses', 'groups'][w]) + '</div>' + (eq && o.cost ? '<p>Upgrade costs $' + fmt(o.cost.coins) + ' and ' + o.cost.scrap + ' scrap.</p>' : ''));
+  el('pic').append(gearIcon(o));
+  if (eq) {
+    if (o.cost) go('Upgrade to Lv ' + (o.level + 1), () => (act('buy', { id }), detail(id)), 'green').disabled = V.coins < o.cost.coins || V.scrap < o.cost.scrap;
+    else go('Fully upgraded', () => {}).disabled = true;
+  } else {
+    go('Put on', () => (act('equip', { id }), shut()), 'green');
+    go('Scrap for ' + o.salvage, () => (act('scrap', { ids: [id] }), inventory())).disabled = !!o.lock;
+  }
+  go(o.lock ? 'Stop keeping safe' : 'Keep safe', () => (act('keep', { id }), detail(id)));
+}
+let filter = -1;
+let picked = null;
+function inventory() {
+  const list = V.bag.filter((o) => filter < 0 || o.s === filter);
+  const go = open(picked ? 'Scrap several' : 'Inventory', '<div class="row top"><select id="filter"><option value="-1">All gear</option>' + C.slots.map((s, i) => '<option value="' + i + '">' + s + '</option>').join('') + '</select><span>' + V.bag.length + ' / 80</span></div><p>' + (picked ? 'Tap everything you want to scrap. Items kept safe can’t be picked.' : 'Newest first. When it is full, the weakest item turns into scrap.') + '</p><div id="bag" class="cards"></div>', true);
+  el('filter').value = filter;
+  el('filter').onchange = (e) => {
+    filter = +e.target.value;
+    inventory();
+  };
+  if (!list.length) el('bag').textContent = 'Nothing here yet.';
+  if (!picked) {
+    list.forEach((o) => gearCard(el('bag'), o, true));
+    go('Select multiple', () => ((picked = new Set()), inventory())).disabled = !list.some((o) => !o.lock);
+    go('Auto-scrap Common: ' + (V.autoScrap ? 'on' : 'off'), () => (act('autoScrap', { on: !V.autoScrap }), inventory()));
+    go('Done', shut, 'green');
+    return;
+  }
+  const free = list.filter((o) => !o.lock);
+  const tiles = new Map();
+  go('Cancel', () => ((picked = null), inventory()));
+  const all = go('', () => {
+    const on = !free.every((o) => picked.has(o.id));
+    for (const o of free) on ? picked.add(o.id) : picked.delete(o.id);
+    paintPicks();
+  });
+  const yes = go('', confirmScrap, 'gold');
+  for (const o of list) {
+    const b = gearCard(el('bag'), o, true);
+    b.disabled = !!o.lock;
+    b.onclick = () => {
+      picked.has(o.id) ? picked.delete(o.id) : picked.add(o.id);
+      paintPicks();
+    };
+    tiles.set(o.id, b);
+  }
+  const paintPicks = () => {
+    for (const [id, b] of tiles) {
+      b.classList.toggle('picked', picked.has(id));
+      b.ariaPressed = picked.has(id);
+    }
+    all.textContent = free.length && free.every((o) => picked.has(o.id)) ? 'Clear all' : 'Select all';
+    all.disabled = !free.length;
+    yes.textContent = picked.size ? 'Scrap ' + picked.size + ' • Get ' + worth() : 'Scrap';
+    yes.disabled = !picked.size;
+  };
+  paintPicks();
+}
+const chosen = () => V.bag.filter((o) => picked.has(o.id) && !o.lock);
+const worth = () => chosen().reduce((n, o) => n + o.salvage, 0);
+function confirmScrap() {
+  const list = chosen();
+  const good = list.filter((o) => o.r >= 3).length;
+  const strong = list.filter((o) => o.value > V.kit[o.s].value).length;
+  const warn = [good ? plural(good, 'Epic or Legendary item') : '', strong ? plural(strong, 'item') + ' stronger than what you have on' : ''].filter(Boolean).join(' and ');
+  const get = worth();
+  const keep = picked;
+  const go = open('Scrap ' + plural(list.length, 'item') + '?', '<p>You get <b>' + get + ' scrap</b>. ' + (list.length === 1 ? 'It' : 'They') + ' will be gone for good.</p>' + (warn ? '<div class="info">This includes <b>' + warn + '</b>.</div>' : ''));
+  go('Go back', () => ((picked = keep), inventory()));
+  go('Scrap ' + list.length, () => {
+    act('scrap', { ids: list.map((o) => o.id) });
+    picked = null;
+    inventory();
+  }, 'gold');
+}
+
+// ---------- Stages, help ----------
+el('route').onclick = () => {
+  const n = V.frontier.stage;
+  const ok = V.frontier.power >= V.frontier.goal;
+  const opts = Array.from({ length: V.cleared }, (_, i) => V.cleared - i).map((x) => '<option value="' + x + '"' + (x === V.farm ? ' selected' : '') + '>Stage ' + x + '</option>').join('');
+  const go = open('Stages', '<div class="info"><b>Stage ' + n + ' • ' + C.types[V.frontier.match] + '</b><br>A ' + C.weapons[V.frontier.match] + ' does 50% more damage here.<br>Power needed ' + fmt(V.frontier.goal) + ' · You have ' + fmt(V.frontier.power) + '</div><p>You push on by yourself. If a stage is too hard, you farm the last one you cleared until you are strong enough.</p>' + (V.cleared ? '<p>Or stay on a cleared stage: <select id="farm">' + opts + '</select></p>' : ''));
+  if (V.cleared) go('Farm', () => (act('farm', { stage: +el('farm').value }), shut()));
+  if (V.farm && V.cleared < 100) go(V.hold ? (ok ? 'Push • ' + n : 'Push when ready') : 'Pushes when ready', () => (act('push'), shut()), 'green').disabled = !V.hold;
+  else go('Done', shut, 'green');
+};
+el('help').onclick = () => {
+  const go = open('How Night Shift works', '<ul class="guide"><li><b>Your survivor fights by himself,</b> also while you are away, for up to 12 hours.</li><li><b>Spend cash under the fight.</b> Hold a button to keep buying. Every 25 levels something visibly changes.</li><li><b>Pin a missing person</b> on the noticeboard. Your patrols find clues, bring things home and then find them.</li><li><b>Double Acts:</b> each recruit changes how one of your abilities works. Have both in use and it happens by itself.</li><li><b>Bosses at stage 10 and 25</b> let your survivor rank up for good.</li><li><b>Better gear</b> puts on the best things you have found for this stage.</li></ul>');
+  go('Got it', shut, 'green');
+};
+el('levelbar').onclick = () => {
+  const l = V.level;
+  open('Level ' + l, '<p>Every level makes all your weapons hit 1.8% harder. Kills give XP, and higher stages give more.</p><div class="info">Your bonus now <b>+' + (1.8 * Math.min(100, l - 1)).toFixed(1) + '% damage</b><br>' + fmt(l * l * 60 - V.xp) + ' XP to level ' + (l + 1) + '</div>')('Done', shut, 'green');
+};
+function soundIcon() {
+  el('sound').innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2"><path d="M2 9H6L12 4V20L6 15H2Z ' + (V.sound ? 'M15 8Q20 12 15 16M18 4Q27 12 18 20' : 'M15 9L22 16M22 9L15 16') + '"/></svg>';
+  el('sound').ariaLabel = V.sound ? 'Turn sound off' : 'Turn sound on';
+}
+el('sound').onclick = () => {
+  act('sound', { on: !V.sound });
+  wakeSound();
+  soundIcon();
+  beep();
+};
+
+// ---------- The ability row ----------
+const slotEls = [0, 1, 2].map((i) => {
+  const b = make('button', 'slot');
+  b.innerHTML = '<span class="pic"></span><span class="cool"></span><span class="name"></span>';
+  b.onclick = () => {
+    const id = V.slots[i];
+    if (i >= V.slotCount) return say(i === 1 ? 'Opens after 5 minutes on shift' : 'Opens when you reach Uncommon');
+    if (!id) return tab('abilities');
+    if (byId(V.abilities, id).remaining > 0) return say(byId(C.abilities, id).name + ' is recharging');
+    act('cast', { id });
+  };
+  el('slots').append(b);
+  return b;
+});
+function paintSlots() {
+  slotEls.forEach((b, i) => {
+    const id = V.slots[i] || (i >= V.slotCount ? 'locked' : 'empty');
+    const key = id + (V.abilities.find((a) => a.id === id)?.act || '');
+    if (b.dataset.key !== key) {
+      b.dataset.key = key;
+      const a = byId(C.abilities, id);
+      const pic = b.querySelector('.pic');
+      pic.innerHTML = '';
+      b.className = 'slot ' + (a ? '' : id) + (byId(V.abilities, id)?.act ? ' duo' : '');
+      if (a) pic.append(abilityIcon(id));
+      else pic.textContent = id === 'locked' ? '🔒' : '+';
+      b.style.setProperty('--tone', a ? tones[a.rarity] : '#46527a');
+      b.querySelector('.name').textContent = a ? a.name : id === 'locked' ? (i === 1 ? '5 min' : 'Uncommon') : 'Empty';
+      b.ariaLabel = a ? a.name : id === 'locked' ? 'Locked slot' : 'Empty slot';
+    }
+    const v = byId(V.abilities, id);
+    const left = v ? v.remaining / byId(C.abilities, id).cooldown : 0;
+    b.style.setProperty('--left', left * 360 + 'deg');
+    b.classList.toggle('ready', !!v && left <= 0);
+  });
+  const auto = el('auto');
+  auto.classList.toggle('on', V.auto);
+  auto.ariaPressed = V.auto;
+  txt('autostate', V.auto ? 'On' : 'Off');
+  const b = el('boost');
+  b.disabled = V.ready > 0;
+  txt('boost', V.boost > 0 ? 'Overdrive ' + Math.ceil(V.boost / 1000) + 's' : V.ready > 0 ? 'Ready in ' + Math.ceil(V.ready / 1000) + 's' : 'Overdrive');
+}
+el('auto').onclick = () => {
+  act('auto', { on: !V.auto });
+  say(V.auto ? 'Auto on. Abilities fire as soon as they are ready.' : 'Auto off. Tap an ability when it lights up. Auto still works while you are away.');
+};
+el('boost').onclick = () => {
+  if (act('overdrive').ok) {
+    say('Overdrive: 60% more damage for 15 seconds');
+    tune([330, 440, 660], 0.05);
+  }
+};
+function paintTop() {
+  txt('money', fmt(V.coins));
+  txt('scrap', fmt(V.scrap));
+  txt('place', 'Stage ' + V.stage);
+  txt('status', (V.farm ? 'Farming · ' : '') + C.types[V.match] + ' · Patrol ' + (V.step + 1) + '/' + V.patrols);
+  el('progress').style.width = V.progress * 100 + '%';
+  txt('power', fmt(V.stats.power / calm()));
+  txt('lvl', 'Lv ' + V.level);
+  const base = (V.level - 1) ** 2 * 60;
+  el('xpbar').style.width = Math.min(100, ((V.xp - base) / (V.level ** 2 * 60 - base)) * 100) + '%';
+  txt('tally', fmt(V.total) + ' kills');
+  const w = V.kit[0];
+  txt('match', w.w === V.match ? C.types[V.match] + ': your ' + w.name + ' does ' + (w.r === 4 ? 85 : 50) + '% more damage' : C.types[V.match] + ': a ' + C.weapons[V.match] + ' does 50% more damage');
+  document.querySelector('[data-tab=gear]').classList.toggle('news', better());
+  document.querySelector('[data-tab=you]').classList.toggle('news', !!V.promotion);
+}
+
+// ---------- Testing Grounds ----------
+let run = null;
+const keys = new Set();
+let held = false;
+let moveY = 0;
+let moving = null;
+let shooting = null;
+const trialKind = (n) => 11 + ((Math.floor(n / 10) - 1 + 4) % 4);
+class Trial extends Run {
+  constructor() {
+    super();
+    this.size(1280, 720);
+    this.enemies = [];
+    this.outfit = outfit;
+    this.item = V.kit[0];
+    this.gun = tool(this.item);
+    this.s = V.trial.stats;
+    this.mag = mags[this.item.w];
+    Object.defineProperty(this, 'wallMax', { value: 320 + this.s.shield * 4 });
+    this.wall.fill(this.wallMax);
+    Object.assign(this, { round: 1, delay: 0.3, sent: 0, left: this.mag, ult: 0, traces: [], mode: 'fight', lost: false, kills: 0 });
+    // A faster gun empties sooner, so it reloads sooner too
+    this.reloadTime = Math.min(1.3, (1.3 * [4, 12, 1.65, 0.98, 1.6][this.item.w] * (1 + this.s.rate / 100)) / this.s.shots);
+    this.player.x = 228;
+  }
+  get number() {
+    return Math.min(48, 8 + this.round * 2);
+  }
+  step(dt) {
+    this.time += dt;
+    this.cool -= dt;
+    this.kick = Math.max(0, this.kick - dt);
+    if (this.reload > 0) {
+      this.reload = Math.max(0, this.reload - dt);
+      if (!this.reload) this.left = this.mag;
+    }
+    const p = this.player;
+    let dy = +(keys.has('s') || keys.has('arrowdown')) - +(keys.has('w') || keys.has('arrowup'));
+    if (moveY) dy = clamp((moveY - p.y) / 10, -1, 1);
+    p.y = clamp(p.y + dy * dt * 385, this.foot(0), this.foot(6));
+    p.walk = Math.abs(dy);
+    p.step += dt * 10 * p.walk;
+    if ((this.delay -= dt) <= 0 && this.sent < this.number) {
+      const last = ++this.sent === this.number && this.round % 5 === 0;
+      const k = last ? trialKind(this.round * 2) : [0, 0, 1, 2, 3, 4, 5][Math.floor(Math.random() * Math.min(7, 2 + this.round / 2))];
+      const z = this.makeZombie(Math.floor(Math.random() * 7), k, 1310);
+      z.hp = z.hpMax = (last ? 700 : [85, 65, 125, 220, 170, 340][k]) * 1.135 ** (this.round - 1);
+      z.pace = (last ? 37 : k === 1 ? 121 : k === 3 || k === 5 ? 45 : 72) * Math.min(1.8, 1 + this.round * 0.025);
+      z.stop = 0;
+      this.enemies.push(z);
+      this.delay = Math.max(0.22, 0.95 - this.round * 0.045);
+    }
+    if (held && !this.reload && this.cool <= 0) this.shoot();
+    this.enemies = this.enemies.filter((z) => z.hp > 0);
+    for (const z of this.enemies) {
+      z.flash = Math.max(0, z.flash - dt);
+      if (z.stop > this.time) continue;
+      z.phase += dt * 6;
+      if (z.x > this.line + 35 || !this.wall[z.lane]) z.x -= z.pace * dt;
+      else this.wall[z.lane] = Math.max(0, this.wall[z.lane] - dt * (z.k.boss ? 110 : 35 + this.round * 3));
+      if (z.x < 24) this.lost = true;
+    }
+    if (!this.enemies.length && this.sent >= this.number) {
+      if (this.round === 5 && !V.cert.includes(this.item.w)) this.stamped = this.time;
+      NSCore.act(S, 'trial', { w: this.item.w, wave: this.round }, now());
+      refresh();
+      this.round++;
+      this.sent = 0;
+      this.delay = 1.1;
+      this.wall = this.wall.map((x) => Math.min(this.wallMax, x + 45));
+      save();
+    }
+    this.traces = this.traces.filter((l) => l.end > this.time);
+  }
+  hit(z, dmg) {
+    if (z.hp <= 0) return;
+    z.hp -= dmg;
+    z.flash = 0.08;
+    if (z.hp <= 0) this.kills++;
+  }
+  trace(x, y, X, Y, a) {
+    this.traces.push({ x, y, X, Y, a, end: this.time + 0.105 });
+  }
+  shoot() {
+    const i = this.item.w;
+    const l = this.item.r === 4;
+    const power = this.time < this.ult ? 1.65 : 1;
+    this.shots++;
+    this.kick = 0.115;
+    this.cool = 1 / this.s.shots;
+    if (!--this.left) this.reload = this.reloadTime;
+    beep([460, 300, 125, 195, 100][i], 0.1, 0.04);
+    const { x, y } = this.pivot();
+    const a = this.angle();
+    const num = i === 2 ? (l ? 10 : 5) : 1;
+    for (let j = 0; j < num; j++) {
+      const ang = a + (j - (num - 1) / 2) * 0.036;
+      const dx = Math.cos(ang);
+      const dy = Math.sin(ang);
+      let end = 1540;
+      let pierce = i === 3 ? (l ? 100 : 2) : 1;
+      const cand = [];
+      for (const z of this.enemies) {
+        const s = z.k.size * this.scale;
+        const rx = z.x - x;
+        const ry = this.foot(z.lane) - y - 50 * s;
+        const t = rx * dx + ry * dy;
+        if (z.hp > 0 && t > 0 && ((t * dx - rx) / (33 * s)) ** 2 + ((t * dy - ry) / (57 * s)) ** 2 < 1) cand.push({ z, t, head: t * dy - ry < -12 * s });
+      }
+      for (const { z, t, head } of cand.sort((p, q) => p.t - q.t)) {
+        const dmg = (this.s.hit * power) / (i === 2 ? 5 : 1) / (l ? 1.45 : 1);
+        if (i === 0 && this.shots % 4 === 0) z.stop = this.time + 1.5;
+        this.hit(z, dmg * (head ? (i === 3 && l ? 4 : 2) : 1) * (i === 0 && l && z.stop > this.time ? 3 : 1));
+        if (i === 1 && this.shots % (l ? 3 : 6) === 0)
+          for (const v of this.enemies.filter((v) => v !== z && v.hp > 0).sort((p, q) => Math.abs(p.x - z.x) - Math.abs(q.x - z.x)).slice(0, l ? 2 : 1)) {
+            this.hit(v, dmg * 2);
+            this.trace(z.x, this.foot(z.lane) - 50, v.x, this.foot(v.lane) - 50, '#79fbfb');
+          }
+        if (i === 4)
+          for (const v of this.enemies)
+            if (v !== z && Math.hypot(v.x - z.x, (v.lane - z.lane) * this.row) < (l ? 260 : 130)) {
+              this.hit(v, dmg * (l ? 1 : 0.6));
+              this.trace(z.x, this.foot(z.lane) - 50, v.x, this.foot(v.lane) - 50, accents[i]);
+            }
+        if (!--pierce) {
+          end = t;
+          break;
+        }
+      }
+      const from = Math.min(this.gun.length, end);
+      this.trace(x + dx * from, y + dy * from, x + dx * end, y + dy * end, accents[i]);
+    }
+  }
+  draw() {
+    backdrop(720, this.time);
+    for (let i = 0; i < 7; i++) barricade(this, i);
+    for (const z of this.enemies) {
+      const y = this.foot(z.lane);
+      NS.zombie(z.type, z.x, y, { phase: z.phase, hp: z.hp / z.hpMax, flash: z.flash, time: this.time, scale: this.scale, biting: z.x <= this.line + 35 && this.wall[z.lane] ? 1 : 0 });
+    }
+    const p = this.player;
+    NS.survivor(p.x, p.y, { ...p, gun: this.gun, time: this.time, aim: [this.aim.x, this.aim.y], scale: this.scale, reload: this.reload, kick: this.kick, outfit });
+    for (const l of this.traces) tracer(l.x, l.y, l.X, l.Y, l.a, (l.end - this.time) * 10);
+    c.drawImage(fg, 0, 515, 1280, 205);
+    const { x, y } = this.aim;
+    dot(x, y, 13, null, INK, 5);
+    dot(x, y, 13, null, 'white', 2);
+    dot(x, y, 3, '#ffbf35', INK);
+    txt('wave', this.stamped && this.time - this.stamped < 4 ? 'GDS • Certified!' : 'Test ' + this.round + ' • ' + this.kills + ' kills');
+    txt('ammo', this.reload ? 'Reloading…' : this.item.name + '  ' + this.left + ' / ' + this.mag);
+    txt('ult', this.ult > this.time ? 'Boosted' : this.ult && this.ult + 14 > this.time ? 'Ready in ' + Math.ceil(this.ult + 14 - this.time) + 's' : 'Overdrive');
+  }
+}
+function letGo() {
+  held = false;
+  moveY = 0;
+  moving = shooting = null;
+  keys.clear();
+}
+function switchMode(on) {
+  letGo();
+  run = on ? new Trial() : null;
+  el('stage').classList.toggle('active', on);
+  el('manual').hidden = !on;
+  el('idle').hidden = on;
+  modal.close();
+  scene();
+  lastFrame = performance.now();
+  if (!on) paintPanels(true);
+}
+function pauseTest() {
+  letGo();
+  const go = open(run.lost ? 'Line overrun' : 'Test paused', '<p>' + run.item.name + ' · ' + plural(run.kills, 'kill') + ' · ' + plural(run.round - 1, 'wave') + ' cleared</p><p>Your best is ' + plural(V.best, 'wave') + '. Your shift is still running.</p>');
+  if (run.lost) go('Try again', () => switchMode(true), 'green');
+  else go('Resume', () => modal.close(), 'green');
+  go('Back to shift', () => switchMode(false));
+}
+el('test').onclick = () => {
+  const touchy = matchMedia('(pointer: coarse)').matches;
+  const go = open('Testing Grounds', '<small>' + V.kit[0].name + ' • best wave ' + V.best + '</small><p>Take over and shoot for yourself. Stop zombies reaching the left edge. Clear wave 5 to earn this weapon’s certificate.</p><p>' + (touchy ? 'Best with your phone on its side. Drag behind the wall to move. Hold on a target to fire.' : 'W and S to move. Aim and hold to shoot. R reloads. Space is Overdrive.') + '</p><p>There are no rewards here, and your shift carries on.</p>');
+  go('Start', () => switchMode(true), 'green');
+  go('Not now', shut);
+};
+el('pause').onclick = pauseTest;
+el('ult').onclick = () => {
+  if (run && (!run.ult || run.time >= run.ult + 14)) {
+    run.ult = run.time + 5;
+    beep(940);
+  }
+};
+addEventListener('keydown', (e) => {
+  if (!run || modal.open) return;
+  const k = e.key.toLowerCase();
+  keys.add(k);
+  if (k.startsWith('arrow') || k === ' ') e.preventDefault();
+  if (k === 'escape') {
+    e.preventDefault();
+    pauseTest();
+  }
+  if (k === 'r' && !run.reload && run.left < run.mag) run.reload = run.reloadTime;
+  if (k === ' ') el('ult').click();
+});
+addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
+addEventListener('blur', letGo);
+function pos(e) {
+  const r = field.getBoundingClientRect();
+  return { x: ((e.clientX - r.left) * W) / r.width, y: ((e.clientY - r.top) * (run ? 720 : H)) / r.height };
+}
+field.onpointerdown = (e) => {
+  const { x, y } = pos(e);
+  if (!run) {
+    // The noticeboard in the yard opens the posters
+    if (V.yard.includes('noticeboard') && x > 352 && x < 432 && y > 178 && y < 255) tab('board');
+    return;
+  }
+  field.setPointerCapture(e.pointerId);
+  if (e.pointerType !== 'mouse' && x < run.line && !run.enemies.some((z) => Math.abs(x - z.x) < 50 && Math.abs(y - run.foot(z.lane) + 50) < 65)) {
+    moving = e.pointerId;
+    moveY = y;
+    return;
+  }
+  shooting = e.pointerId;
+  held = true;
+  run.aim = { x, y };
+};
+field.onpointermove = (e) => {
+  if (!run) return;
+  if (e.pointerId === moving) moveY = pos(e).y;
+  else if (e.pointerType === 'mouse' || e.pointerId === shooting) run.aim = pos(e);
+};
+field.onpointerup = field.onpointercancel = (e) => {
+  if (e.pointerId === moving) {
+    moving = null;
+    moveY = 0;
+  }
+  if (e.pointerId === shooting) held = false;
+};
+
+// ---------- The clock ----------
+let lastFrame = 0;
+let lastTop = 0;
+function forward() {
+  const before = V;
+  const events = NSCore.advance(S, now());
+  refresh();
+  if (events[0]?.type === 'returned') {
+    line2 = [];
+    fx = [];
+    later = [];
+    if (events[0].elapsed > 120000 && !run) reveals.unshift(() => report(events[0], before));
+    else for (const id of events[0].recruits) reveals.push(() => meet(id));
+    for (const a of V.abilities) if (a.level) known.add(a.id);
+    return;
+  }
+  if (events.some((e) => e.type === 'firstDoubleAct')) for (const e of events) if (e.type === 'doubleAct') e.first = true;
+  if (!run) events.forEach(happen);
+  else for (const e of events) if (e.type === 'recruit' || e.type === 'abilityReady') show(e);
+}
+function frame(t) {
+  requestAnimationFrame(frame);
+  if (document.hidden) return;
+  const dt = Math.min(0.08, (t - lastFrame) / 1000);
+  lastFrame = t;
+  forward();
+  if (run) {
+    if (modal.open) return;
+    for (let left = dt; left > 0 && !run.lost; left -= 0.016) run.step(Math.min(0.016, left));
+    if (run.lost) pauseTest();
+    run.draw();
+    return;
+  }
+  if (t - lastTop > 100) {
+    lastTop = t;
+    paintTop();
+    paintSlots();
+    paintPanels(false);
+    nextReveal();
+  }
+  if (modal.open) return;
+  const speed = slow > 0 ? 0.35 : 1;
+  slow = Math.max(0, slow - dt);
+  clock += dt * speed;
+  for (const l of later.filter((l) => l.at <= clock)) {
+    later.splice(later.indexOf(l), 1);
+    l.fn();
+  }
+  lineUp(dt * speed);
+  draw(dt * speed);
+}
+function checkpoint() {
+  if (!S) return;
+  forward();
+  save();
+}
+document.addEventListener('visibilitychange', () => {
+  if (!S) return;
+  if (document.hidden) {
+    checkpoint();
+    if (run && !modal.open) pauseTest();
+  } else {
+    lastFrame = performance.now();
+    forward();
+  }
+});
+addEventListener('pagehide', () => !document.hidden && checkpoint());
+let resizeTimer = 0;
+addEventListener('resize', () => {
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(() => {
+    if (!S || run) return;
+    scene();
+    paintPanels(true);
+  }, 150);
+});
+document.querySelectorAll('nav button').forEach((b) => (b.onclick = () => tab(b.dataset.tab)));
+function start() {
+  if (!S.started) NSCore.act(S, 'start', {}, now());
+  refresh();
+  for (const a of V.abilities) if (a.level) known.add(a.id);
+  buildYou();
+  scene();
+  soundIcon();
+  forward();
+  tab('you');
+  paintTop();
+  save();
+  if (moved)
+    reveals.unshift(() => open('Welcome to the new Night Shift', '<p>Everything you had is still here: your gear, cash, level and stages.</p><ul class="guide"><li><b>New:</b> cash upgrades right under the fight.</li><li><b>New:</b> missing people to find. Your patrols are already looking for the first one.</li><li><b>New:</b> abilities that fire by themselves, and Double Acts with your crew.</li><li><b>New:</b> your survivor can rank up.</li></ul>')('Let’s go', shut, 'green'));
+  setInterval(() => !document.hidden && checkpoint(), 4000);
+  document.fonts?.load('italic 700 30px Barlow');
+  lastFrame = performance.now();
+  requestAnimationFrame(frame);
+}
+if (begin()) start();
+})();
