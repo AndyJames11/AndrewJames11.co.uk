@@ -117,12 +117,12 @@ main.active #beta,main.active header,main.active #skills,main.active #strip,main
  .up{gap:9px;padding:7px}.dot{width:26px;height:26px;border-width:4px}.what strong{font-size:18px}.val{font-size:15px}.buy{min-width:88px;font-size:20px;padding:12px 8px 15px}.goal{font-size:11px}
  .item{font-size:13px}.item small{font-size:12px}#posters{gap:14px 9px}.poster strong{font-size:19px}.poster{font-size:11px;padding:8px 5px}.poster em{font-size:15px}.stamp{font-size:16px;border-width:3px}.gearhead button{font-size:16px;padding:8px 9px}footer{margin:10px}
 }
-</style></head>
+#sample svg{width:42px;display:block}#rankbox.ready{border-color:var(--next);background:linear-gradient(100deg,#243d48,#101833)}#rankbox.ready svg,.sample svg{filter:drop-shadow(0 0 9px var(--next))}.sample{margin:14px auto;width:112px;animation:bobVial 2s ease-in-out infinite}.sample svg{width:100%}@keyframes bobVial{50%{transform:translateY(-5px) rotate(-6deg)}}@media(max-width:520px){#rankbox{padding:9px;gap:5px}#rankname{font-size:19px}#sample svg{width:30px}#rankbox button{font-size:16px;padding:9px}}@media(prefers-reduced-motion:reduce){.sample{animation:none}}</style></head>
 <body>
 <div id="panel" hidden></div>
 <main id="stage">
 <div id="beta"><b>BETA</b><span>Night Shift may not be permanent. Progress is saved on this device only.</span><a href="./">&lsaquo; Survival</a></div>
-<header><div id="logo"><small>CORPSE CONTROL</small>NIGHT <em>SHIFT</em></div><div class="spacer"></div><span id="pay" title="You earn double while the game is open"><i>On shift</i> <b id="wage">×2 pay</b></span><span class="cash" id="money"></span><span class="cash" id="scrap"></span><button id="sound"></button><button id="help" aria-label="How Night Shift works">?</button></header>
+<header><div id="logo"><small>CORPSE CONTROL</small>NIGHT <em>SHIFT</em></div><div class="spacer"></div><span id="pay" title="Double cash drops during active play"><i>On shift</i> <b id="wage">×2 cash</b></span><span class="cash" id="money"></span><span class="cash" id="scrap"></span><button id="sound"></button><button id="help" aria-label="How Night Shift works">?</button></header>
 <div id="arena"><canvas id="field"></canvas>
 <div id="idle"><div id="location"><small id="status"></small><strong id="place"></strong><span class="track"><i id="progress"></i></span></div><button id="route">Stages</button><button id="toast" hidden></button><div id="log" role="status" hidden></div></div>
 <div id="manual" hidden><div id="wave"></div><button id="pause">Pause</button><div id="ammo"></div><button id="ult" class="gold">Overdrive</button></div></div>
@@ -131,16 +131,16 @@ main.active #beta,main.active header,main.active #skills,main.active #strip,main
 <div id="below"><div id="match"></div>
 <nav><button data-tab="you">You</button><button data-tab="abilities">Abilities</button><button data-tab="crew">Crew</button><button data-tab="board">Missing</button><button data-tab="gear">Gear</button></nav>
 <div id="desk">
-<section class="panel" id="you"><div id="rankbox"><div><strong id="rankname"></strong><span id="ranknext"></span></div><button id="promote" class="gold" hidden></button></div><div id="many" role="group" aria-label="How many to buy"><span>Buy</span><button data-n="1" class="on">×1</button><button data-n="10">×10</button><button data-n="max">Max</button></div><div id="upgrades"></div><div id="wall" hidden><div class="gearhead"><strong>Photo wall</strong><small>Fight them again and see how far you have come</small></div><div id="photos"></div></div></section>
+<section class="panel" id="you"><div id="rankbox"><span id="sample"></span><div><strong id="rankname"></strong><span id="ranknext"></span></div><button id="promote" class="gold" hidden></button></div><div id="many" role="group" aria-label="How many to buy"><span>Buy</span><button data-n="1" class="on">×1</button><button data-n="10">×10</button><button data-n="max">Max</button></div><div id="upgrades"></div><div id="wall" hidden><div class="gearhead"><strong>Photo wall</strong><small>Fight them again and see how far you have come</small></div><div id="photos"></div></div></section>
 <section class="panel" id="abilities"><p>Ability cards come from clearing stages. Finding one again makes it stronger.</p><div id="abilitylist" class="list"></div></section>
 <section class="panel" id="crew"><p>Two people can join you on shift. Each one changes how one of your abilities works.</p><div id="crewlist" class="list"></div></section>
 <section class="panel" id="board"><p>Somebody out there needs finding. Pin a poster and the search goes on while you fight, and while you are away.</p><div id="posters"></div></section>
 <section class="panel" id="gear"><div class="gearhead"><strong>Loadout</strong><button id="best" class="green">Better gear</button></div><div id="kit" class="cards"></div><div class="gearhead"><strong>Latest finds</strong><button id="all">Inventory</button></div><div id="finds" class="cards"></div><button id="test" style="width:100%">Testing Grounds: shoot for yourself</button></section>
 </div>
-<footer><span id="save"></span><span>GDS • 0.05</span></footer></div>
+<footer><span id="save"></span><span>GDS • 0.06 playtest</span></footer></div>
 </main>
 <dialog id="modal" tabindex="-1"></dialog>
 <script data-cfasync="false" src="art-kit.js"></script>
-<script data-cfasync="false" src="nightshift-050-core.js"></script>
+<script data-cfasync="false" src="nightshift-050-core.js?v=060"></script>
 <script data-cfasync="false" src="nightshift-050-art.js"></script>
-<script data-cfasync="false" src="nightshift-050-view.js"></script></body></html>
+<script data-cfasync="false" src="nightshift-050-view.js?v=060"></script></body></html>

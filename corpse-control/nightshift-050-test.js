@@ -24,8 +24,8 @@ test('Andrew-shaped v1, including upgrades, pennies, certificate, no income on r
  assert.equal(v.level,7);assert.equal(v.stage,15);assert.equal(v.kit[0].level,17);
  for(const key of ['coins','cents','xp','parts','kit','scrap','cert','at','bag','total'])assert.deepEqual(s[key],x[key]);
  assert.equal(v.promotion,1);ok(s,'promote');assert.equal(view(s).promotion,null);
- const events=advance(s,180000);assert.ok(events[0].recruits.includes('alf'));
- assert.ok(advance(s,189000).some(e=>e.type==='firstDoubleAct'));
+ advance(s,1200000,false);assert.ok(s.team.alf);
+ ok(s,'slot',{index:0,id:'grenade'});assert.ok(advance(s,1216000).some(e=>e.type==='firstDoubleAct'));
  assert.deepEqual(load(save(s),200000),s);
 });
 test('corrupt data is never treated as a fresh start',()=>{
@@ -92,14 +92,14 @@ test('protected items, multi-scrap and trial isolation',()=>{
  assert.deepEqual({...s,best:0,cert:[]},JSON.parse(before));
 });
 test('real choices survive offline, combat presentation deferred once',()=>{
- const s=fresh();ok(s,'auto',{on:false});advance(s,155000);
+ const s=fresh();ok(s,'auto',{on:false});advance(s,600000,false);
  assert.equal(s.casting,false);assert.equal(s.team.alf>0,true);assert.deepEqual(s.seen,[]);
- ok(s,'pin',{id:'kit'});advance(s,169000);const partial=s.search.kit;
- ok(s,'pin',{id:'dot'});advance(s,179000);assert.equal(s.search.kit,partial);
+ ok(s,'pin',{id:'kit'});advance(s,614000);const partial=s.search.kit;
+ ok(s,'pin',{id:'dot'});advance(s,629000);assert.equal(s.search.kit,partial);
  const events=ok(s,'cast',{id:'grenade'});
  assert.ok(events.some(e=>e.type==='firstDoubleAct'));
  assert.equal(act(s,'cast',{id:'grenade'}).ok,false);
- assert.ok(!ok(s,'cast',{id:'grenade'},187000).some(e=>e.type==='firstDoubleAct'));
+ assert.ok(!ok(s,'cast',{id:'grenade'},637000).some(e=>e.type==='firstDoubleAct'));
 });
 test('every pairing and cooldown survives save/load, crew stay subordinate',()=>{
  for(const [i,r] of content.recruits.entries()){
@@ -150,8 +150,8 @@ test('24 hours banked once, no backlog, searches and first reveals retained',()=
  const s=fresh(),day=86400000;
  const [report]=advance(s,day*2,false);
  assert.equal(report.elapsed,day);assert.equal(s.play,day);
- assert.deepEqual(report.recruits,['alf','dot','kit','mo']);
- assert.equal(s.seen.length,0);assert.ok(s.firstAct>=150000&&s.firstAct<170000);
+ assert.deepEqual(report.recruits,Object.keys(s.team));assert.ok(s.team.alf&&s.team.dot);
+ assert.equal(s.seen.length,0);assert.ok(s.firstAct>=s.foundAt.alf&&s.firstAct<day);
  const b=load(save(s),day*2);assert.deepEqual(advance(b,day*2),[]);
  assert.ok(advance(b,day*2+16000).some(e=>e.type==='firstDoubleAct'));
  assert.equal(b.play,day+16000);
@@ -270,7 +270,7 @@ test('late saves with tuning, frozen damage and cards settle the same in one pas
  assert.ok(v.damage.hero>v.damage.alf+v.damage.dot);
 });
 const cash=s=>100*s.coins+s.cents;
-test('income and drops ignore farm speed, interrupted frontier crowds pay no first-clear bonus',()=>{
+test('a trivial farm pays less, interrupted frontier crowds pay no first-clear bonus',()=>{
  const x=legacy();x.cleared=35;
  const make=()=>load(JSON.stringify(x),0,42);
  const a=make(),b=make(),c=make();
@@ -282,11 +282,8 @@ test('income and drops ignore farm speed, interrupted frontier crowds pay no fir
   if(t%3000===0){ok(c,'farm',{stage:1});ok(c,'push')}
  }
  assert.ok(a.total>b.total);assert.equal(c.cleared,35);
- for(const k of ['coins','cents','xp','parts','drops','scrap','bag','cards']){
-  assert.deepEqual(a[k],b[k],k);assert.deepEqual(b[k],c[k],k);
- }
+ assert.ok(cash(a)<cash(b));
  assert.ok(!events.some(e=>e.type==='coins'&&e.first));
- assert.equal(cash(a)-cash(x),Math.round(900*1.06**34)*20);
 });
 test('one payment per new clear, coins are a receipt and never extra money',()=>{
  const s=fresh();s.training.damage=300;
@@ -294,7 +291,7 @@ test('one payment per new clear, coins are a receipt and never extra money',()=>
  const receipts=events.filter(e=>e.type==='coins');
  assert.equal(receipts.filter(e=>e.first).length,1);
  assert.equal(receipts.reduce((a,x)=>a+x.cents,0),cash(s)-before);
- assert.equal(cash(s)-before,2000);
+ assert.equal(receipts.find(e=>e.first).cents,1800);
  ok(s,'farm',{stage:1});assert.ok(!advance(s,10000,true).some(e=>e.type==='coins'&&e.first));
 });
 test('five minutes of open credit followed by base pay, no 130s cliff',()=>{
@@ -303,7 +300,7 @@ test('five minutes of open credit followed by base pay, no 130s cliff',()=>{
   const before=cash(s);advance(s,t,live);return cash(s)-before;
  };
  for(const t of [18000,144000,288000])assert.equal(run(t,true),2*run(t,false));
- assert.equal(run(360000,true),Math.floor(Math.round(900*1.06**13)*660/18));
+ assert.equal(run(360000,true),run(300000,false)+run(360000,false));
 });
 test('Critical stays valuable through and after the chance cap',()=>{
  const s=fresh();let dps=0;
@@ -328,16 +325,16 @@ test('pre-camera v2 honours both held and unclaimed old ranks',()=>{
  ok(s,'promote');ok(s,'promote');assert.equal(s.rank,5);
  assert.equal(load(save(s),100).rank,5);assert.equal(s.records.length,0);
 });
-test('offline promotion photographs are retained and acknowledged individually',()=>{
+test('stage photographs survive independently of promotions',()=>{
  const s=fresh();s.training.damage=2500;
  for(let t=0;t<160;t++){if(s.step===3)s.tries=2;advance(s,s.at+500,true)}
  advance(s,1000000,false);
- assert.equal(s.promotions.length,5);
+ assert.equal(s.promotions.length,0);
  assert.equal(s.records.length,20);
  for(const r of content.ranks.slice(1)){
   assert.ok(s.records.some(x=>x.stage===r.stage&&x.promotion===r.id));
   assert.equal(act(s,'ackPromotion',{id:r.id}).ok,false);
-  ok(s,'promote');ok(s,'ackPromotion',{id:r.id});
+  if(view(s).promotion){ok(s,'promote');ok(s,'ackPromotion',{id:r.id})}
  }
  assert.equal(load(save(s),s.at).promotions.length,0);
 });
@@ -385,11 +382,14 @@ test('simulation without presentation matches frame by frame progress',()=>{
  for(let t=500;t<=120000;t+=500)advance(a,t,true);
  advance(b,120000,true,true);b.seen=a.seen;assert.deepEqual(a,b);
 });
-test('promotion film retains falls across an offline finish and reload',()=>{
+test('legacy promotion film retains falls across an offline finish and reload',()=>{
  const x=legacy();x.cleared=9;
  const s=load(JSON.stringify(x),0);
  s.team={alf:1,dot:1};s.crew=['alf','dot'];s.training.damage=200;
  advance(s,40000,false);
+ // Exercise a genuine pre-catalyst queue, even if a new rank has not dropped.
+ delete s.luck;
+ s.promotions=[{id:1,stage:10,record:10,falls:[{id:'alf',time:500},{id:'dot',time:1500}]}];
  const b=load(save(s),40000),p=view(b).promotions[0];
  assert.equal(p.id,1);assert.equal(p.record,10);
  assert.deepEqual(p.falls.map(f=>f.id),['alf','dot']);
@@ -412,4 +412,32 @@ test('a retry keeps the best photograph even after a reload and a slower replay'
  ok(s,'bestTime',{id,time:2500});ok(s,'bestTime',{id,time:6000});
  const p=load(save(s),0).records.find(r=>r.id===id);
  assert.equal(p.time,8500);assert.equal(p.best,2500);
+});
+
+test('kill one can drop a Legendary firearm, even at stage one',()=>{
+ const s=load(null,0,8820);advance(s,1000,true);
+ assert.equal(s.total,1);assert.equal(s.bag[0].r,4);assert.equal(s.bag[0].s,0);
+ const power=view(s).stats.power;ok(s,'equip',{id:s.bag[0].id});
+ assert.ok(view(s).stats.power>power*2);
+});
+test('first kill can also leave nothing, no clock pay or luck accrues before it',()=>{
+ const s=fresh(),before=save(s);
+ advance(s,500,true);assert.equal(s.total,0);assert.deepEqual(s.luck,JSON.parse(before).luck);
+ assert.equal(cash(s),10000);advance(s,1000,true);assert.equal(s.bag.length,0);
+});
+test('later stages alone grant no new ranks, earned legacy ones stay on reload',()=>{
+ const s=fresh();s.cleared=110;assert.equal(view(s).promotion,null);
+ delete s.luck;let a=load(JSON.stringify(s),0);
+ for(let i=1;i<=3;i++){assert.equal(view(a).promotion,i);ok(a,'promote');ok(a,'ackPromotion',{id:i});a=load(save(a),0)}
+ a.cleared=290;assert.equal(view(load(save(a),0)).promotion,null);
+});
+test('seals can be banked, each breaks just once, no offline reroll',()=>{
+ const s=fresh();advance(s,3600000,false);assert.ok(s.luck.found>0);
+ const b=load(save(s),s.at);assert.deepEqual(b.luck,s.luck);
+ for(let i=1;i<=s.luck.found;i++){ok(b,'promote');assert.equal(b.rank,i)}
+ assert.equal(act(b,'promote').ok,false);
+ assert.equal(b.promotions.length,s.luck.found);
+});
+test('a malformed luck ledger cannot silently reset',()=>{
+ const s=fresh();s.luck.vial=-1;assert.throws(()=>load(JSON.stringify(s),0));
 });
