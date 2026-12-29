@@ -159,3 +159,91 @@ test('all 100 legacy stages can finish their last patrol',()=>{
   advance(s,3000);assert.equal(s.cleared,n,'old stage '+n);save(s);
  }
 });
+test('late v2 keeps its exact checkpoint, paid kills and the next boss offset',()=>{
+ const s=fresh();
+ Object.assign(s,{cleared:80,step:63,progress:41/150,coins:82735,scrap:42647,cards:{grenade:145}});
+ delete s.tuning;delete s.cardFloor;delete s.freezeCredit;
+ const restored=load(JSON.stringify(s),0),v=view(restored);
+ assert.equal(v.patrols,20);assert.equal(restored.step,63);
+ assert.equal(restored.progress,s.progress);assert.equal(v.scrap,42647);
+ assert.equal(v.coins,82735);assert.equal(v.abilities[0].totalCopies,145);
+ assert.equal(v.abilities[0].level,16);assert.equal(v.abilities[0].copies,9);
+ assert.equal(v.abilities[0].needed,17);
+ assert.deepEqual(load(save(restored),0),restored);
+ restored.cleared=79;restored.step=341;restored.progress=72/150;
+ const last=view(restored);
+ assert.equal(last.step,19);
+ assert.equal(last.size-Math.round(last.progress*last.size),78);
+});
+test('grouping does not skip loot checkpoints or duplicate patrol events',()=>{
+ const s=fresh();s.cleared=80;s.step=0;s.progress=149/150;
+ s.targets=[{id:1,hp:.01,max:1}];s.casting=false;
+ const events=advance(s,500);
+ assert.equal(events.filter(e=>e.type==='checkpoint').length,1);
+ assert.equal(events.filter(e=>e.type==='patrol').length,0);
+ assert.equal(s.scrap,5);assert.equal(view(s).step,0);
+ s.step=17;s.progress=149/150;s.targets=[{id:2,hp:.01,max:1}];
+ assert.equal(advance(s,1000).filter(e=>e.type==='patrol').length,1);
+ assert.equal(s.scrap,6);assert.equal(view(s).step,1);
+});
+test('copy thresholds, no old power loss, no re-credit on reload',()=>{
+ function shot(n,old=false){
+  const s=fresh();s.cards.sentry=n;s.slots[0]='sentry';
+  if(old)delete s.cardFloor;
+  const a=load(JSON.stringify(s),0);ok(a,'cast',{id:'sentry'});return a.effects.turret;
+ }
+ assert.equal(shot(1),shot(2));assert.ok(shot(3)>shot(2));
+ assert.equal(shot(5),shot(3));assert.ok(shot(6)>shot(5));
+ assert.ok(shot(145,true)>shot(145));assert.ok(shot(145,true)<shot(153));
+});
+test('scrap only spent deliberately after stage 25, follow-up applies only to matches',()=>{
+ const s=fresh();s.scrap=400;s.cleared=24;
+ assert.equal(act(s,'calibrate',{w:1}).ok,false);assert.equal(s.scrap,400);
+ s.cleared=25;s.farm=2;s.hold=true;
+ ok(s,'calibrate',{w:1});assert.equal(s.scrap,300);
+ assert.equal(view(s).stats.follow,0);s.kit[0].w=1;
+ assert.equal(view(s).stats.follow,.03);
+ assert.ok(advance(s,500).some(e=>e.kind==='follow'));
+ ok(s,'calibrate',{w:1});assert.equal(s.scrap,100);
+ assert.equal(act(s,'calibrate',{w:1}).ok,false);
+ assert.equal(load(save(s),500).tuning[1],2);
+});
+test('Dot gets only effective extra damage, no double count or overkill',()=>{
+ for(const hp of [1,100000]){
+  const s=fresh();s.casting=false;s.cards.freeze=1;s.slots[0]='freeze';
+  s.team.dot=1;s.crew[0]='dot';s.down=['dot'];
+  s.targets[0].hp=s.targets[0].max=hp;
+  ok(s,'cast',{id:'freeze'});
+  const events=advance(s,500),v=view(s);
+  const damage=events.find(e=>e.type==='damage');
+  if(hp===1)assert.equal(damage.supported,0);
+  else assert.ok(damage.supported>0);
+  assert.equal(v.damage.dot||0,damage.supported);
+  assert.ok(Math.abs(Object.values(v.damage).reduce((a,b)=>a+b)-damage.amount)<1e-8);
+  assert.ok(v.damage.hero>(v.damage.dot||0));
+ }
+});
+test('fast weapons keep gaining cadence above 24 and damage still adds up',()=>{
+ const s=fresh();s.kit[0].w=1;s.training.rate=100;
+ const a=view(s).stats;s.training.rate++;const b=view(s).stats;
+ assert.ok(a.shots>24&&b.shots>a.shots);assert.equal(b.hit*b.shots,b.dps);
+ assert.ok(b.dps>a.dps);
+});
+test('calibration is rate limited, even across a save and weapon changes',()=>{
+ let s=fresh();s.tuning[0]=1;
+ assert.equal(advance(s,500).filter(e=>e.kind==='follow'&&e.type==='damage').length,1);
+ s=load(save(s),500);
+ assert.equal(advance(s,1000).filter(e=>e.kind==='follow').length,0);
+ assert.equal(advance(s,1500).filter(e=>e.kind==='follow'&&e.type==='damage').length,1);
+});
+test('late saves with tuning, frozen damage and cards settle the same in one pass',()=>{
+ const s=fresh();s.cleared=80;s.step=63;s.tuning.fill(6);
+ s.cards={freeze:170,grenade:149};s.team={dot:5,alf:5};
+ s.crew=['dot','alf'];s.slots=['freeze','grenade',null];s.play=600000;
+ s.pin='kit';s.training.rate=120;
+ const b=load(save(s),0);advance(s,3600000);
+ for(let i=1;i<=120;i++)advance(b,i*30000);
+ b.seen=s.seen;assert.deepEqual(s,b);assert.deepEqual(load(save(s),s.at),s);
+ const v=view(s);assert.ok(v.patrols<=20);
+ assert.ok(v.damage.hero>v.damage.alf+v.damage.dot);
+});
