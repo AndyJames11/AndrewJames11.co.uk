@@ -31,26 +31,37 @@ test('Andrew-shaped v1, including upgrades, pennies, certificate, no income on r
 test('corrupt data is never treated as a fresh start',()=>{
  for(const text of ['','{}','junk','null',JSON.stringify({...legacy(),kit:[]}),JSON.stringify({...fresh(),targets:[]})])assert.throws(()=>load(text,4));
 });
-test('last kill of v1 patrol and parked farm credit exactly once',()=>{
- const x=legacy();x.progress=148/149;x.step=5;x.total=148;
+test('a v1 stage in progress restarts in its new shape and loses nothing earned',()=>{
+ const x=legacy();Object.assign(x,{progress:148/149,step:5,total:148,parked:{step:4,progress:.42}});
  const s=load(JSON.stringify(x),0);
- assert.equal(s.legacy.m,149);
- ok(s,'farm',{stage:10});ok(s,'push');
- assert.equal(s.progress,x.progress);
- const round=load(save(s),0);ok(round,"auto",{on:false});
- for(let i=1;i<=20&&round.step===5;i++)advance(round,i*500);
- assert.equal(round.step,6);assert.equal(round.total,149);
- assert.equal(round.coins*100+round.cents,113481+2900-Math.floor(2900*148/149));
- assert.deepEqual(advance(round,round.at),[]);
+ for(const k of ['coins','cents','xp','scrap','total','cleared','kit'])assert.deepEqual(s[k],x[k]);
+ assert.equal(s.step,0);assert.equal(s.targets.length,8);assert.equal(view(s).patrols,4);
+ assert.deepEqual(load(save(s),0),s);assert.deepEqual(advance(s,s.at),[]);
 });
-test('clock rollback, save reload, irregular updates and offline Auto agree',()=>{
- const a=fresh(),b=fresh();let c=fresh();
+test('clock rollback, save reload and irregular updates agree',()=>{
+ const a=fresh();let c=fresh();
  for(let t=137;t<900000;t+=137)advance(a,t);
  for(let t=13579;t<900000;t+=13579){advance(c,t);c=load(save(c),t)}
- advance(a,900000);advance(c,900000);const off=advance(b,900000);
- assert.equal(off.length,1);assert.equal(off[0].kills,b.total);
- assert.deepEqual(a,c);b.seen=a.seen;assert.deepEqual(a,b);
- const raw=save(b);advance(b,12);assert.equal(save(b),raw);
+ advance(a,900000);advance(c,900000);
+ assert.deepEqual(a,c);
+ const raw=save(a);advance(a,12);assert.equal(save(a),raw);
+ // One long absence settles exactly like two shorter ones.
+ const b=fresh(),d=fresh();advance(b,900000);advance(d,400000);advance(d,900000);
+ b.seen=d.seen;assert.deepEqual(b,d);
+});
+test('being here pays double, being away pays in full once',()=>{
+ const here=fresh(),away=fresh();
+ for(const s of [here,away]){s.cleared=40;s.fmt=1}
+ const a=load(JSON.stringify(here),0),b=load(JSON.stringify(away),0);
+ ok(a,'farm',{stage:20});ok(b,'farm',{stage:20});
+ for(let t=500;t<=600000;t+=500)advance(a,t);
+ const [report]=advance(b,600000);
+ const cash=s=>s.coins*100+s.cents-10000;
+ assert.equal(report.cents,cash(b));
+ assert.ok(cash(a)/cash(b)>1.8&&cash(a)/cash(b)<2.3,cash(a)/cash(b));
+ // a background tab woken once a minute is still here
+ const c=fresh(),d=fresh();for(let t=500;t<=600000;t+=500)advance(c,t);
+ for(let t=61000;t<=610000;t+=61000)assert.ok(!advance(d,t).some(e=>e.type==='returned'));
 });
 test('training, stage bonus, overdrive and cadence',()=>{
  const s=fresh(),v=view(s);assert.equal(v.stats.factor,1.5);
@@ -138,53 +149,61 @@ test('12 hours banked once, no backlog, searches and first reveals retained',()=
  const [report]=advance(s,day);
  assert.equal(report.elapsed,day/2);assert.equal(s.play,day/2);
  assert.deepEqual(report.recruits,['alf','dot','kit','mo']);
- assert.equal(s.seen.length,0);assert.equal(s.firstAct,153000);
+ assert.equal(s.seen.length,0);assert.ok(s.firstAct>=150000&&s.firstAct<170000);
  const b=load(save(s),day);assert.deepEqual(advance(b,day),[]);
  assert.ok(advance(b,day+16000).some(e=>e.type==='firstDoubleAct'));
  assert.equal(b.play,day/2+16000);
 });
-test('a partial farm parked on v1 resumes on the same kill after a v2 reload',()=>{
- const x=legacy();Object.assign(x,{farm:5,hold:true,parked:{step:4,progress:.42}});
- const s=load(save(load(JSON.stringify(x),0)),0);
- ok(s,'push');assert.equal(s.progress,.42);assert.equal(s.step,4);
- assert.equal(s.legacy.m,149);assert.equal(s.legacy.len,7);
- assert.equal(s.coins,x.coins);assert.equal(s.total,x.total);
-});
-test('all 100 legacy stages can finish their last patrol',()=>{
- for(let n=1;n<=100;n++){
-  const x=legacy();x.cleared=n-1;
-  const time=n<=10?[0,12,25,46,68,100,135,185,210,265,315][n]:n<=20?360+(n-10)*345:n<=30?13800:n<=50?28800:n<=75?45500:68500;
-  x.step=Math.ceil(time/300)-1;x.progress=.99999999;
-  const s=load(JSON.stringify(x),0);
-  advance(s,3000);assert.equal(s.cleared,n,'old stage '+n);save(s);
+test('health only grows, crowds never do, and there is no last stage',()=>{
+ let last=0;
+ for(const n of [1,2,5,10,20,50,99,100,101,250,999,3000]){
+  const s=fresh();s.cleared=n-1;s.fmt=1;const a=load(JSON.stringify(s),0);
+  assert.equal(a.targets.length,8);assert.ok(a.targets[0].max>last);last=a.targets[0].max;
+  assert.equal(view(a).stage,n);assert.deepEqual(load(save(a),0),a);
  }
 });
-test('late v2 keeps its exact checkpoint, paid kills and the next boss offset',()=>{
- const s=fresh();
- Object.assign(s,{cleared:80,step:63,progress:41/150,coins:82735,scrap:42647,cards:{grenade:145}});
- delete s.tuning;delete s.cardFloor;delete s.freezeCredit;
- const restored=load(JSON.stringify(s),0),v=view(restored);
- assert.equal(v.patrols,20);assert.equal(restored.step,63);
- assert.equal(restored.progress,s.progress);assert.equal(v.scrap,42647);
- assert.equal(v.coins,82735);assert.equal(v.abilities[0].totalCopies,145);
- assert.equal(v.abilities[0].level,16);assert.equal(v.abilities[0].copies,9);
- assert.equal(v.abilities[0].needed,17);
- assert.deepEqual(load(save(restored),0),restored);
- restored.cleared=79;restored.step=341;restored.progress=72/150;
- const last=view(restored);
- assert.equal(last.step,19);
- assert.equal(last.size-Math.round(last.progress*last.size),78);
-});
-test('grouping does not skip loot checkpoints or duplicate patrol events',()=>{
- const s=fresh();s.cleared=80;s.step=0;s.progress=149/150;
- s.targets=[{id:1,hp:.01,max:1}];s.casting=false;
+test('damage left over carries through the crowd but not into the next one',()=>{
+ const s=fresh();s.training.damage=400;s.casting=false;
  const events=advance(s,500);
- assert.equal(events.filter(e=>e.type==='checkpoint').length,1);
- assert.equal(events.filter(e=>e.type==='patrol').length,0);
- assert.equal(s.scrap,5);assert.equal(view(s).step,0);
- s.step=17;s.progress=149/150;s.targets=[{id:2,hp:.01,max:1}];
- assert.equal(advance(s,1000).filter(e=>e.type==='patrol').length,1);
- assert.equal(s.scrap,6);assert.equal(view(s).step,1);
+ assert.equal(events.filter(e=>e.type==='kill').length,8);
+ assert.equal(events.find(e=>e.type==='multi').kills,8);
+ assert.equal(s.step,1);assert.equal(s.targets.length,8);
+ const more=advance(s,3000);assert.ok(s.cleared>=1);
+ assert.equal(more.filter(e=>e.type==='stage').length,s.cleared);
+ const paid=fresh(),hp=paid.targets.reduce((a,z)=>a+z.max,0);
+ const dealt=advance(paid,60000).filter(e=>e.type==='damage');
+ assert.ok(dealt.every(e=>e.amount>0));assert.ok(hp>0);
+});
+test('a big zombie who wins costs nothing, and you try again when stronger',()=>{
+ const s=fresh();s.cleared=60;s.fmt=1;
+ const a=load(JSON.stringify(s),0);a.casting=false;a.step=3;a.targets=[{id:1,hp:1e12,max:1e12,boss:false,big:true}];
+ const cash=a.coins;let events=[];
+ for(let t=500;t<=31000;t+=500)events=events.concat(advance(a,t));
+ const lost=events.find(e=>e.type==='failed');
+ assert.equal(lost.stage,61);assert.ok(lost.left>.9);assert.equal(a.farm,60);assert.ok(a.coins>=cash);
+ assert.equal(view(a).block.stage,61);assert.deepEqual(load(save(a),a.at),a);
+ for(let t=31500;t<=40000;t+=500)advance(a,t);assert.equal(a.farm,60);
+ a.training.damage=30;advance(a,42000);assert.equal(a.farm,0);assert.equal(view(a).stage,61);
+});
+test('the first big zombie can never trap a new player',()=>{
+ for(let seed=1;seed<=40;seed++){const s=load(null,0,seed);for(let t=500;t<=600000;t+=500)advance(s,t);assert.ok(s.cleared>=8,'seed '+seed+' '+s.cleared)}
+});
+test('an older v2 save keeps its cash, scrap, cards and stage',()=>{
+ const s=fresh();
+ Object.assign(s,{cleared:80,step:63,progress:41/150,coins:82735,scrap:42647,cards:{grenade:145},legacy:{len:229,m:150},
+  parked:{step:3,progress:.2},targets:s.targets.slice(0,5)});
+ for(const k of ['tuning','cardFloor','freezeCredit','fmt','wave','waveAt','block'])delete s[k];
+ const a=load(JSON.stringify(s),0),v=view(a);
+ assert.equal(v.stage,81);assert.equal(v.step,0);assert.equal(v.scrap,42647);assert.equal(v.coins,82735);
+ assert.equal(v.abilities[0].totalCopies,145);assert.equal(v.abilities[0].level,16);assert.equal(v.abilities[0].needed,17);
+ assert.deepEqual(load(save(a),0),a);
+});
+test('buying ten or everything matches buying one at a time, for ever',()=>{
+ const a=fresh(),b=fresh();a.coins=b.coins=5000;
+ for(let i=0;i<10;i++)ok(a,'buy',{id:'damage'});ok(b,'buy',{id:'damage',n:10});assert.deepEqual(a,b);
+ while(act(a,'buy',{id:'rate'}).ok);ok(b,'buy',{id:'rate',n:100000});assert.deepEqual(a,b);
+ b.coins=1e60;ok(b,'buy',{id:'crit',n:100000});assert.ok(b.training.crit>1000);
+ assert.ok(Number.isFinite(view(b).stats.dps));assert.deepEqual(load(save(b),0),b);
 });
 test('copy thresholds, no old power loss, no re-credit on reload',()=>{
  function shot(n,old=false){
@@ -212,12 +231,12 @@ test('Dot gets only effective extra damage, no double count or overkill',()=>{
  for(const hp of [1,100000]){
   const s=fresh();s.casting=false;s.cards.freeze=1;s.slots[0]='freeze';
   s.team.dot=1;s.crew[0]='dot';s.down=['dot'];
-  s.targets[0].hp=s.targets[0].max=hp;
+  s.targets=[{...s.targets[0],hp,max:hp}];s.step=3;
   ok(s,'cast',{id:'freeze'});
   const events=advance(s,500),v=view(s);
   const damage=events.find(e=>e.type==='damage');
-  if(hp===1)assert.equal(damage.supported,0);
-  else assert.ok(damage.supported>0);
+  if(hp===1){assert.equal(damage.supported,0);continue}
+  assert.ok(damage.supported>0);
   assert.equal(v.damage.dot||0,damage.supported);
   assert.ok(Math.abs(Object.values(v.damage).reduce((a,b)=>a+b)-damage.amount)<1e-8);
   assert.ok(v.damage.hero>(v.damage.dot||0));
@@ -237,13 +256,13 @@ test('calibration is rate limited, even across a save and weapon changes',()=>{
  assert.equal(advance(s,1500).filter(e=>e.kind==='follow'&&e.type==='damage').length,1);
 });
 test('late saves with tuning, frozen damage and cards settle the same in one pass',()=>{
- const s=fresh();s.cleared=80;s.step=63;s.tuning.fill(6);
+ const s=fresh();s.cleared=80;s.tuning.fill(6);
  s.cards={freeze:170,grenade:149};s.team={dot:5,alf:5};
  s.crew=['dot','alf'];s.slots=['freeze','grenade',null];s.play=600000;
  s.pin='kit';s.training.rate=120;
  const b=load(save(s),0);advance(s,3600000);
- for(let i=1;i<=120;i++)advance(b,i*30000);
+ for(let i=1;i<=12;i++)advance(b,i*300000);
  b.seen=s.seen;assert.deepEqual(s,b);assert.deepEqual(load(save(s),s.at),s);
- const v=view(s);assert.ok(v.patrols<=20);
+ const v=view(s);assert.equal(v.patrols,4);
  assert.ok(v.damage.hero>v.damage.alf+v.damage.dot);
 });

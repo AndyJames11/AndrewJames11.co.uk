@@ -37,7 +37,7 @@ function simulate(style,seed){
     if(s.rank)times.promotion??=s.at;
    }
   }
-  stages.push(Math.min(100,s.cleared+1));
+  stages.push(s.cleared+1);
  }
  Object.assign(times,s.foundAt,{act:s.firstAct});
  return {style,seed,minutes:['alf','act','dot','promotion'].map(k=>times[k]?+(times[k]/60000).toFixed(2):null),stages,farm:s.farm,cash:s.coins,levels:s.training,scrap:s.scrap,tuning:s.tuning,cards:C.view(s).abilities.map(a=>a.level),damage:C.view(s).damage};
