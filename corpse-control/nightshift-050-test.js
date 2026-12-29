@@ -34,7 +34,9 @@ test('corrupt data is never treated as a fresh start',()=>{
 test('a v1 stage in progress restarts in its new shape and loses nothing earned',()=>{
  const x=legacy();Object.assign(x,{progress:148/149,step:5,total:148,parked:{step:4,progress:.42}});
  const s=load(JSON.stringify(x),0);
- for(const k of ['coins','cents','xp','scrap','total','cleared','kit'])assert.deepEqual(s[k],x[k]);
+ for(const k of ['xp','scrap','total','cleared','kit'])assert.deepEqual(s[k],x[k]);
+ assert.equal(s.transitionCents,Math.round(900*1.06**14*(5+148/149)/7));
+ assert.equal(s.coins*100+s.cents,x.coins*100+x.cents+s.transitionCents);
  assert.equal(s.step,0);assert.equal(s.targets.length,8);assert.equal(view(s).patrols,4);
  assert.deepEqual(load(save(s),0),s);assert.deepEqual(advance(s,s.at),[]);
 });
@@ -116,7 +118,7 @@ test('automatic farm returns to push, manual farming stays chosen',()=>{
  ok(s,'push');assert.equal(s.farm,0);
 });
 test('invalid actions still settle time and old saves can take both promotions',()=>{
- const x=legacy();x.cleared=30;
+ const x=legacy();x.cleared=40;
  const s=load(JSON.stringify(x),0);
  const r=act(s,'cast',{id:'bad'},12345);
  assert.equal(r.ok,false);assert.equal(s.at,12345);
@@ -144,15 +146,15 @@ test('full bag and auto-scrap do not eat locked equipment',()=>{
  for(const o of x.bag.slice(0,60))assert.ok(s.bag.some(g=>g.id===o.id&&g.lock));
  assert.equal(s.auto,true);assert.ok(s.drops>0);assert.deepEqual(load(save(s),s.at),s);
 });
-test('12 hours banked once, no backlog, searches and first reveals retained',()=>{
+test('24 hours banked once, no backlog, searches and first reveals retained',()=>{
  const s=fresh(),day=86400000;
- const [report]=advance(s,day);
- assert.equal(report.elapsed,day/2);assert.equal(s.play,day/2);
+ const [report]=advance(s,day*2,false);
+ assert.equal(report.elapsed,day);assert.equal(s.play,day);
  assert.deepEqual(report.recruits,['alf','dot','kit','mo']);
  assert.equal(s.seen.length,0);assert.ok(s.firstAct>=150000&&s.firstAct<170000);
- const b=load(save(s),day);assert.deepEqual(advance(b,day),[]);
- assert.ok(advance(b,day+16000).some(e=>e.type==='firstDoubleAct'));
- assert.equal(b.play,day/2+16000);
+ const b=load(save(s),day*2);assert.deepEqual(advance(b,day*2),[]);
+ assert.ok(advance(b,day*2+16000).some(e=>e.type==='firstDoubleAct'));
+ assert.equal(b.play,day+16000);
 });
 test('health only grows, crowds never do, and there is no last stage',()=>{
  let last=0;
@@ -180,9 +182,9 @@ test('a big zombie who wins costs nothing, and you try again when stronger',()=>
  const cash=a.coins;let events=[];
  for(let t=500;t<=31000;t+=500)events=events.concat(advance(a,t));
  const lost=events.find(e=>e.type==='failed');
- assert.equal(lost.stage,61);assert.ok(lost.left>.9);assert.equal(a.farm,60);assert.ok(a.coins>=cash);
+ assert.equal(lost.stage,61);assert.ok(lost.left>.9);const quick=a.farm;assert.ok(quick>0&&quick<60);assert.ok(a.coins>=cash);
  assert.equal(view(a).block.stage,61);assert.deepEqual(load(save(a),a.at),a);
- for(let t=31500;t<=40000;t+=500)advance(a,t);assert.equal(a.farm,60);
+ for(let t=31500;t<=40000;t+=500)advance(a,t);assert.equal(a.farm,quick);
  a.training.damage=30;advance(a,42000);assert.equal(a.farm,0);assert.equal(view(a).stage,61);
 });
 test('the first big zombie can never trap a new player',()=>{
@@ -194,7 +196,8 @@ test('an older v2 save keeps its cash, scrap, cards and stage',()=>{
   parked:{step:3,progress:.2},targets:s.targets.slice(0,5)});
  for(const k of ['tuning','cardFloor','freezeCredit','fmt','wave','waveAt','block'])delete s[k];
  const a=load(JSON.stringify(s),0),v=view(a);
- assert.equal(v.stage,81);assert.equal(v.step,0);assert.equal(v.scrap,42647);assert.equal(v.coins,82735);
+ assert.equal(v.stage,81);assert.equal(v.step,0);assert.equal(v.scrap,42647);assert.equal(v.transitionCents,Math.round(900*1.06**80*(63+41/150)/229));
+ assert.equal(v.coins*100+v.cents,8273500+v.transitionCents);
  assert.equal(v.abilities[0].totalCopies,145);assert.equal(v.abilities[0].level,16);assert.equal(v.abilities[0].needed,17);
  assert.deepEqual(load(save(a),0),a);
 });
@@ -265,4 +268,148 @@ test('late saves with tuning, frozen damage and cards settle the same in one pas
  b.seen=s.seen;assert.deepEqual(s,b);assert.deepEqual(load(save(s),s.at),s);
  const v=view(s);assert.equal(v.patrols,4);
  assert.ok(v.damage.hero>v.damage.alf+v.damage.dot);
+});
+const cash=s=>100*s.coins+s.cents;
+test('income and drops ignore farm speed, interrupted frontier crowds pay no first-clear bonus',()=>{
+ const x=legacy();x.cleared=35;
+ const make=()=>load(JSON.stringify(x),0,42);
+ const a=make(),b=make(),c=make();
+ ok(a,'farm',{stage:1});ok(b,'farm',{stage:35});
+ const events=[];
+ for(let t=500;t<=180000;t+=500){
+  advance(a,t,true);advance(b,t,true);
+  events.push(...advance(c,t,true));
+  if(t%3000===0){ok(c,'farm',{stage:1});ok(c,'push')}
+ }
+ assert.ok(a.total>b.total);assert.equal(c.cleared,35);
+ for(const k of ['coins','cents','xp','parts','drops','scrap','bag','cards']){
+  assert.deepEqual(a[k],b[k],k);assert.deepEqual(b[k],c[k],k);
+ }
+ assert.ok(!events.some(e=>e.type==='coins'&&e.first));
+ assert.equal(cash(a)-cash(x),Math.round(900*1.06**34)*20);
+});
+test('one payment per new clear, coins are a receipt and never extra money',()=>{
+ const s=fresh();s.training.damage=300;
+ const before=cash(s),events=advance(s,2000,true);
+ const receipts=events.filter(e=>e.type==='coins');
+ assert.equal(receipts.filter(e=>e.first).length,1);
+ assert.equal(receipts.reduce((a,x)=>a+x.cents,0),cash(s)-before);
+ assert.equal(cash(s)-before,2000);
+ ok(s,'farm',{stage:1});assert.ok(!advance(s,10000,true).some(e=>e.type==='coins'&&e.first));
+});
+test('five minutes of open credit followed by base pay, no 130s cliff',()=>{
+ const run=(t,live)=>{
+  const s=load(JSON.stringify(legacy()),0);ok(s,'farm',{stage:1});
+  const before=cash(s);advance(s,t,live);return cash(s)-before;
+ };
+ for(const t of [18000,144000,288000])assert.equal(run(t,true),2*run(t,false));
+ assert.equal(run(360000,true),Math.floor(Math.round(900*1.06**13)*660/18));
+});
+test('Critical stays valuable through and after the chance cap',()=>{
+ const s=fresh();let dps=0;
+ for(let n=210;n<=320;n++){
+  s.training.crit=n;const st=view(s).stats;
+  assert.ok(st.dps>dps);assert.ok(st.crit<=.65);
+  assert.equal(st.hit*st.shots,st.dps);dps=st.dps;
+ }
+});
+test('legacy parked progress paid once, no compensation for deliberate repeat farming',()=>{
+ const x=legacy();x.farm=1;x.hold=true;x.progress=.8;
+ assert.equal(load(JSON.stringify(x),0).transitionCents,0);
+ x.parked={step:2,progress:.25};
+ const s=load(JSON.stringify(x),0);
+ assert.equal(s.transitionCents,Math.round(900*1.06**14*2.25/7));
+ assert.equal(cash(load(save(s),99)),cash(s));assert.equal(s.farm,1);
+});
+test('pre-camera v2 honours both held and unclaimed old ranks',()=>{
+ const x=fresh();x.rank=3;x.cleared=100;delete x.records;
+ const s=load(JSON.stringify(x),0);
+ assert.equal(s.rank,3);assert.deepEqual(s.promotions.map(p=>p.id),[4,5]);
+ ok(s,'promote');ok(s,'promote');assert.equal(s.rank,5);
+ assert.equal(load(save(s),100).rank,5);assert.equal(s.records.length,0);
+});
+test('offline promotion photographs are retained and acknowledged individually',()=>{
+ const s=fresh();s.training.damage=2500;
+ for(let t=0;t<160;t++){if(s.step===3)s.tries=2;advance(s,s.at+500,true)}
+ advance(s,1000000,false);
+ assert.equal(s.promotions.length,5);
+ assert.equal(s.records.length,20);
+ for(const r of content.ranks.slice(1)){
+  assert.ok(s.records.some(x=>x.stage===r.stage&&x.promotion===r.id));
+  assert.equal(act(s,'ackPromotion',{id:r.id}).ok,false);
+  ok(s,'promote');ok(s,'ackPromotion',{id:r.id});
+ }
+ assert.equal(load(save(s),s.at).promotions.length,0);
+});
+function portrait(){
+ const s=fresh();s.training.damage=150;
+ advance(s,30000,true);
+ assert.ok(s.records.some(x=>x.stage===3));
+ return s;
+}
+test('portrait input is bounded and copied, malformed stored looks require recovery',()=>{
+ const s=portrait(),id=3;
+ for(const look of [{x:'z'.repeat(3000)},Array(3),{name:Infinity},{a:'🌍'.repeat(120),b:Array(8).fill('🌍'.repeat(100))},JSON.parse('{"__proto__":1}')])
+  assert.equal(act(s,'look',{id,look}).ok,false);
+ const look={hat:3,dye:'#efbb33',outfit:[1,2,3]};
+ ok(s,'look',{id,look});look.hat=8;
+ assert.equal(view(s).records.find(r=>r.id===id).look.hat,3);
+ assert.equal(act(s,'look',{id,look}).ok,false);
+ const x=JSON.parse(save(s));x.records[0].look={a:'b'.repeat(4000)};
+ assert.throws(()=>load(JSON.stringify(x),s.at));
+});
+test('rematches use original opponent, current equipment, no progress, exactly one result',()=>{
+ const s=portrait();s.training.damage=500;
+ const raw=save(s),r=C.rematch(s,3);
+ assert.equal(r.training.damage,500);assert.equal(view(r).stage,3);
+ assert.equal(r.targets[0].max,s.records.find(x=>x.id===3).hp/(1+view(r).stats.shield/100));
+ assert.equal(act(r,'buy',{id:'damage'}).ok,false);assert.throws(()=>save(r));
+ const events=advance(r,r.at+60000,true);
+ assert.equal(events.filter(e=>e.type==='rematchOver').length,1);
+ assert.ok(!events.some(e=>['coins','drop','record','stage','recruit'].includes(e.type)));
+ const result=events.find(e=>e.type==='rematchOver');
+ assert.equal(result.time,500);assert.equal(result.won,true);
+ assert.deepEqual(advance(r,r.at+90000),[]);
+ assert.equal(save(s),raw);ok(s,'bestTime',result);
+ assert.equal(view(s).records.find(p=>p.id===3).best,500);
+ assert.throws(()=>C.rematch(s,999));
+});
+test('slow rematch times out with no farm fallback or bank activity',()=>{
+ const s=portrait(),r=C.rematch(s,3);r.targets[0].hp=r.targets[0].max=1e30;
+ const e=advance(r,r.at+86400000).find(x=>x.type==='rematchOver');
+ assert.equal(e.won,false);assert.equal(e.time,30000);assert.equal(cash(r),cash(s));
+ assert.equal(r.farm,3);assert.equal(r.total,s.total);
+});
+test('simulation without presentation matches frame by frame progress',()=>{
+ const a=fresh(),b=fresh();
+ for(let t=500;t<=120000;t+=500)advance(a,t,true);
+ advance(b,120000,true,true);b.seen=a.seen;assert.deepEqual(a,b);
+});
+test('promotion film retains falls across an offline finish and reload',()=>{
+ const x=legacy();x.cleared=9;
+ const s=load(JSON.stringify(x),0);
+ s.team={alf:1,dot:1};s.crew=['alf','dot'];s.training.damage=200;
+ advance(s,40000,false);
+ const b=load(save(s),40000),p=view(b).promotions[0];
+ assert.equal(p.id,1);assert.equal(p.record,10);
+ assert.deepEqual(p.falls.map(f=>f.id),['alf','dot']);
+ assert.ok(p.falls[0].time<p.falls[1].time);
+ assert.ok(p.falls[1].time<b.records.find(x=>x.id===10).time);
+ ok(b,'promote');ok(b,'ackPromotion',{id:1});
+ assert.ok(!load(save(b),b.at).promotions.some(p=>p.id===1));
+});
+test('old stage 19, level 9, Epic remains intact on the first and second load',()=>{
+ const old=legacy();Object.assign(old,{cleared:18,xp:3840,step:4,progress:.55});
+ const s=load(JSON.stringify(old),0),v=view(s);
+ assert.equal(v.stage,19);assert.equal(v.level,9);assert.equal(v.kit[0].r,3);
+ assert.deepEqual(s.kit,old.kit);assert.equal(s.scrap,old.scrap);
+ assert.equal(s.promotions[0].record,null);
+ const b=load(save(s),0);assert.equal(cash(b),cash(s));
+ assert.equal(cash(b)-cash(old),s.transitionCents);
+});
+test('a retry keeps the best photograph even after a reload and a slower replay',()=>{
+ const s=portrait(),id=3,x=s.records.find(p=>p.id===id);x.time=x.best=8500;
+ ok(s,'bestTime',{id,time:2500});ok(s,'bestTime',{id,time:6000});
+ const p=load(save(s),0).records.find(r=>r.id===id);
+ assert.equal(p.time,8500);assert.equal(p.best,2500);
 });
