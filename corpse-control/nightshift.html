@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en-GB"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; font-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'"><title>The Night Shift Beta • Corpse Control</title><style>@font-face{font-family:B;src:url(fonts/BarlowCondensed_700Bold_Italic.ttf)}
+@font-face{font-family:N;src:url(fonts/Nunito_700Bold.ttf)}
+*{box-sizing:border-box} [hidden]{display:none!important}
+body{margin:0;background:radial-gradient(ellipse at top,#202249,#0b1023 73%);color:#f8f6ff;font:15px N,sans-serif;min-height:100vh;color-scheme:dark}
+main{width:min(1200px,96%,152vh);margin:auto;padding:8px 0}
+header,.toolbar,footer,h3,.row,.chip,.cash,button{display:flex;align-items:center;gap:10px}
+header{height:74px}button,h2,h3,strong,#wave,#ammo,.cash{font:22px B,sans-serif;text-transform:uppercase;line-height:1.05}
+button{border:2px solid #0a1020;background:linear-gradient(#394768,#253250);color:white;box-shadow:inset 0 2px #ffffff24,0 3px #070e20;border-radius:10px;padding:9px 15px;justify-content:center;cursor:pointer;touch-action:manipulation}
+button:hover:not(:disabled){filter:brightness(1.17);transform:translateY(-1px)}
+button:active:not(:disabled){transform:translateY(2px)}
+button:disabled{opacity:.55;cursor:default}
+.plain{padding:0;border:none;background:none;box-shadow:none}
+#logo{font:clamp(26px,3vw,38px)/.95 B;text-shadow:2px 3px #090e20;gap:6px;letter-spacing:-1px}
+#logo svg{width:53px;transform:rotate(-10deg)}
+small{display:block;font:15px B;letter-spacing:1.8px;color:#bba7ff;text-transform:uppercase}
+#logo small{color:#ebe9ff;letter-spacing:3px;font-size:14px;text-align:left;margin-left:3px}
+em{font-style:normal;color:#bc96ff}.spacer{flex:1}
+#who{max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block}
+#lv{background:#8b62df;border:2px solid #bc9efa;border-radius:9px;font:20px B;padding:7px}
+.track{height:9px;border-radius:8px;background:#080e1e;overflow:hidden;border:1px solid #080f1c;min-width:92px;margin-top:4px}
+i{height:100%;display:block;background:#b890ff;border-radius:5px}
+.cash{border-radius:9px;background:#10182f;border:1px solid #354161;padding:9px 13px;gap:7px}
+#money{color:#ffdb63}#scrap{color:#81eddc}
+.cash:before{content:'$';font:18px B;border-radius:50%;background:#ffcd44;color:#8e4b14;border:2px solid #fff394;width:19px;text-align:center}
+#scrap:before{content:'';border:0;border-radius:0;background:#73dfcc;height:22px;width:22px;clip-path:polygon(25% 0,75% 0,100% 50%,75% 100%,25% 100%,0 50%,25% 0,40% 30%,30% 50%,40% 70%,60% 70%,70% 50%,60% 30%,40% 30%)}
+#arena{position:relative;border:3px solid #070b1b;border-radius:19px;overflow:hidden;box-shadow:0 0 0 1px #495578,0 7px 18px #0609217a;isolation:isolate}
+#field{display:block;width:100%;touch-action:none}#idle>*,#manual>*{position:absolute}
+#location,#wave,#ammo,#log{padding:10px 16px;background:#10162be8;border:2px solid #080f20;border-radius:12px;box-shadow:inset 0 1px #ffffff26}
+#location,#wave{top:4%;left:1.5%}#location{width:23%;min-width:205px}
+#progress{background:#94ed89}#kills{font-size:13px;color:#d6e0f6}#place{display:block;font-size:26px}
+#route,#pause{top:4%;right:1.5%}
+#log,#ammo{bottom:4%;left:1.5%;font-size:16px;color:#e8eaff}
+#boost,#power{bottom:4%;right:1.5%}
+.gold,.green,.violet{color:#241b36;background:linear-gradient(#ffe985,#ffb329);box-shadow:inset 0 -4px #e48932,inset 0 2px #fff8,0 3px #070e20;padding-bottom:12px}
+.green{background:linear-gradient(#c5fa75,#7bdf55);box-shadow:inset 0 -5px #46ac53,inset 0 2px #fff8,0 3px #070e20;color:#153226}
+.violet{background:linear-gradient(#bb99fd,#9760f1);box-shadow:inset 0 -4px #6937bd,0 3px #070e20;color:white}
+.toolbar{padding:15px 5px;gap:28px}
+h2,h3,p{margin:0}h2{font-size:27px}h3{justify-content:space-between;font-size:24px;height:37px;margin-bottom:9px}
+#stats{display:flex;gap:23px;color:#bdc9e3;font-size:13px}
+#stats b{display:block;font:23px B;color:#fff}
+#test{font-size:24px;padding:13px 26px 16px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+article,dialog{background:linear-gradient(135deg,#233055,#18213d);border:2px solid #39496f;border-radius:16px;padding:12px 16px 16px;box-shadow:0 4px 0 #060b18}
+#rating{color:#99defe;font-size:18px}#all{font-size:17px;padding:6px 11px}
+.cards{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.item{position:relative;flex-direction:column;gap:2px;min-width:0;padding:8px 3px;font-size:16px;border:2px solid var(--tone);background:linear-gradient(155deg,color-mix(in srgb,var(--tone) 23%,#111932),#121b32 79%);overflow:hidden}
+.item canvas{width:100%;height:54px;object-fit:contain}
+.item small{font-size:13px;letter-spacing:.7px;color:var(--tone)}
+.empty{border:2px dashed #384769;border-radius:10px;display:grid;place-items:center;color:#7988ac;font:28px B;min-height:106px}
+footer{margin:14px 3px;color:#9eaecd;font-size:12px;justify-content:space-between}footer button{font-size:16px;color:#c7d4f3}
+dialog{width:min(510px,94vw);color:white;padding:24px;max-height:90dvh}dialog::backdrop{background:#060a1acb;backdrop-filter:blur(4px)}
+dialog h2{font-size:32px;margin:0 35px 16px 0}p{margin:12px 0;line-height:1.45;color:#d7dff8}
+.close{position:absolute;right:12px;top:12px;padding:5px 11px}
+.row{flex-wrap:wrap;margin-top:12px}.row button{flex:auto;font-size:19px}
+.wide{width:min(760px,95vw)}.wide .cards{grid-template-columns:repeat(auto-fill,minmax(116px,1fr));margin:16px 0}
+.info{background:#0e1831;padding:12px;border-radius:10px;border:1px solid #415277;margin:10px 0}
+.info b{color:#ffdf82}.hero{display:flex;align-items:center;justify-content:center;gap:16px}.hero canvas{width:36%;max-width:145px}
+select,input{font:16px N;background:#101b38;color:white;border:1px solid #7082b7;border-radius:7px;padding:6px;max-width:100%}
+#tips{text-align:center;padding:12px;color:#bdc9e3}
+main.active{width:min(98%,155vh);padding:4px 0}main.active header{display:none}
+.active canvas{cursor:crosshair}
+@media(max-width:950px){main{width:97%}.grid{grid-template-columns:1fr}#stats{gap:10px}.toolbar{gap:14px}#test{padding:10px;font-size:19px}header{gap:5px}.chip>div{display:none}#location{transform-origin:top left;transform:scale(.8)}#log{font-size:12px;padding:5px}#boost,#route{font-size:16px}}
+@media(max-width:650px){header{height:55px}#logo svg,.chip,#stats{display:none}.cash{font-size:16px;padding:4px}header button{padding:6px}#logo{font-size:20px}#logo small{font-size:9px;letter-spacing:1px}#location{min-width:155px;padding:5px;transform:scale(.68)}#place{font-size:20px}#log{max-width:60%;font-size:10px}#route,#boost,#manual>*{font-size:14px;padding:5px}#test{font-size:16px}h2{font-size:21px}article{padding:9px}.cards{gap:4px}.item{font-size:14px}.item small{font-size:11px}dialog{padding:16px}.toolbar{gap:6px}footer{font-size:10px}}
+@media(max-width:650px){
+main:not(.active) #arena{padding:74px 0 54px;background:#19243c}
+#idle #location{top:5px;transform:none;min-width:0;width:65%;height:65px;padding:4px 8px}
+#location #status{font-size:10px}#location #place{font-size:16px}#location #kills{font-size:10px}
+#idle #route{top:16px;padding:9px}#idle #log{bottom:4px;height:44px;display:flex;align-items:center}#idle #boost{bottom:9px;padding:8px}
+}
+.strategy{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 2px 12px;color:#cfc6ff;font-size:14px}
+#best{font-size:17px;padding:8px 12px 11px}
+nav{display:none}
+@media(max-width:650px){
+ main:not(.active){padding-bottom:calc(82px + env(safe-area-inset-bottom))}
+ main:not(.active) nav{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;position:fixed;bottom:0;left:0;right:0;padding:7px 6px calc(10px + env(safe-area-inset-bottom));background:#101830;z-index:6}
+ nav button{padding:12px 3px;font-size:16px}#mtest{background:#91e852;color:#112816}
+ .strategy{font-size:12px}#best{font-size:15px;flex-shrink:0;max-width:42%}
+ .toolbar #test{display:none}#stats{display:flex;margin-left:auto;font-size:10px}#stats b{font-size:15px}
+ #weapon{font-size:18px}#log{max-width:58%}
+ dialog{font-size:13px}.row{position:sticky;bottom:-16px;background:#18213d;padding:8px 0}.row button{font-size:16px;padding:9px}
+ footer{flex-wrap:wrap}#save{width:100%}#logo{white-space:nowrap}
+ .chip{display:none}header{gap:3px}.cash{gap:3px;font-size:14px}
+}
+@media(min-width:951px) and (max-height:850px){main:not(.active){width:min(1200px,96%,143vh)}header{height:62px}.toolbar{padding:9px 4px}.strategy{padding:2px 2px 9px;min-height:42px}article{padding:7px 12px 11px}.item canvas{height:48px}h3{margin-bottom:4px}footer{margin:9px 2px}}
+
+#beta{display:flex;align-items:center;gap:10px;font:14px N,sans-serif;color:#f1ecff;padding:7px 12px;border-radius:10px;background:#302550;border:1px solid #8167af}
+#beta b{background:#ffdc76;color:#251a38;font:18px B,sans-serif;padding:2px 9px;border-radius:5px}
+#beta a{margin-left:auto;color:white;white-space:nowrap;font:18px B,sans-serif;text-decoration:none;padding:3px 0}
+#beta a:hover{text-decoration:underline}main.active #beta{display:none}
+@media(max-width:620px){#beta{font-size:12px;gap:7px;padding:6px 8px}#beta a,#beta b{font-size:15px}}
+</style></head>
+<body>
+<div id="panel" hidden></div>
+<main id="stage">
+<div id="beta"><b>BETA</b><span>Night Shift may not be permanent. Progress is saved on this device only.</span><a href="./">← Survival</a></div>
+<header><button id="logo" aria-label="Night Shift" class="plain"><svg viewBox="0 0 60 60"><path d="M43 4A26 26 0 1 0 56 43Q18 50 43 4" fill="#ffda62"/><path d="M46 8l3 9 9 3-9 3-3 10-3-10-9-3 9-3" fill="white"/></svg><div><small>CORPSE CONTROL</small>NIGHT <em>SHIFT</em></div></button>
+<div class="spacer"></div><div class="chip"><b id="lv"></b><div><span id="who"></span><div class="track"><i id="xp"></i></div></div></div><span class="cash" id="money"></span><span class="cash" id="scrap"></span><button id="sound" aria-label="Toggle sound"></button><button id="help" aria-label="Field guide">?</button>
+</header>
+<div id="arena">
+<canvas id="field"></canvas>
+<div id="idle">
+<div id="location"><small id="status"></small><strong id="place"></strong><div class="track"><i id="progress"></i></div><span id="kills"></span></div>
+<button id="route">Stages</button>
+<div id="log" role="status"></div><button id="boost" class="gold"></button>
+</div>
+<div id="manual" hidden><div id="wave"></div><button id="pause">Pause</button><div id="ammo"></div><button id="power" class="gold">Overdrive</button></div>
+</div>
+<section id="desk">
+<div class="toolbar"><div><small>ON DUTY</small><h2 id="weapon"></h2></div><div id="stats"></div><div class="spacer"></div><button class="green" id="test">Testing Grounds</button></div>
+<div class="strategy"><span id="match"></span><button id="best" class="green" hidden></button></div><div class="grid">
+<article><h3>Loadout <span id="rating"></span></h3><div id="kit" class="cards"></div></article>
+<article><h3>Latest finds <button id="all">Inventory ↗</button></h3><div id="finds" class="cards"></div></article>
+</div>
+<footer><span id="save"></span><button id="cert" class="plain">Certificates</button><button class="plain" id="report">Shift report</button><span>GDS • 0.02</span></footer>
+</section>
+<div id="tips" hidden>W / S or arrows to move　 ·　 Hold to shoot　 ·　 R reload　 ·　 Space overdrive　 ·　 Esc pause</div>
+<nav><button id="mroute">Stages</button><button id="mkit">Gear</button><button id="mall">Inventory</button><button id="mtest">Test</button></nav></main>
+<dialog id="modal"></dialog>
+<script data-cfasync="false" src="nightshift-002.js"></script></body></html>
