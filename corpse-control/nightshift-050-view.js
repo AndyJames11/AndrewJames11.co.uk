@@ -356,7 +356,7 @@ const walkIn = [
   { gap: 150, y: (m) => 338 + Math.sin(m * 4) * 34, k: () => 1, pace: 9 },
   { gap: 84, y: () => 342, k: (m) => (Math.floor(m / 8) % 2 ? 4 : 2), pace: 5, inStep: true },
   { gap: 56, y: (m) => 338 + (((m * 37) % 11) - 5) * 9, k: () => 0, pace: 5 },
-  { gap: 110, y: (m) => 338 + Math.sin(m * 4) * 41, k: (m) => [2, 3, 4, 2, 5][m % 5], pace: 5 },
+  { gap: 110, y: (m) => 338 + Math.sin(m * 4) * 41, k: (m) => [2, 3, 4, 2, 0][m % 5], pace: 5 },
   { gap: 96, at: (m) => [1.5, 0.75, 0.75][m % 3], y: (m) => 338 + [-40, 34, -4][m % 3], k: (m) => [0, 3, 2, 4][Math.floor(m / 3) % 4], pace: 5 }
 ];
 const bossKind = (n) => (n === 3 ? 5 : 11 + ((Math.floor(n / 10) - 1) % 4));
