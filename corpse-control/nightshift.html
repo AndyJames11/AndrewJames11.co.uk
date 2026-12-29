@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en-GB"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; font-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'"><title>The Night Shift Beta • Corpse Control</title><style>@font-face{font-family:B;src:url(fonts/BarlowCondensed_700Bold_Italic.ttf)}
+<html lang="en-GB"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; font-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'"><link rel="icon" href="icon.svg"><title>The Night Shift Beta • Corpse Control</title><style>@font-face{font-family:B;src:url(fonts/BarlowCondensed_700Bold_Italic.ttf)}
 @font-face{font-family:N;src:url(fonts/Nunito_700Bold.ttf)}
 *{box-sizing:border-box} [hidden]{display:none!important}
 body{margin:0;background:radial-gradient(ellipse at top,#202249,#0b1023 73%);color:#f8f6ff;font:15px N,sans-serif;min-height:100vh;color-scheme:dark}
@@ -89,11 +89,16 @@ nav{display:none}
 #beta a{margin-left:auto;color:white;white-space:nowrap;font:18px B,sans-serif;text-decoration:none;padding:3px 0}
 #beta a:hover{text-decoration:underline}main.active #beta{display:none}
 @media(max-width:620px){#beta{font-size:12px;gap:7px;padding:6px 8px}#beta a,#beta b{font-size:15px}}
+#earn{width:100%;border-radius:10px;margin:9px 0 0;padding:6px 14px;background:#1b2a49;box-shadow:none;color:#e0ebff;font:15px N,sans-serif;text-transform:none;gap:16px;border:1px solid #405477}
+#earn strong,#next,#earn .why{color:#81f2da}#earn .track{flex:1;margin:0;max-width:420px;height:10px}#bar{background:#66efd0}#tally{margin-left:auto;color:#ffdb63}
+@media(max-width:700px){#earn{font-size:12px;gap:7px;padding:6px}#earn strong{font-size:16px}#earn .why{display:none}#money{font-size:14px}}
+@media(max-width:650px){.toolbar{gap:10px}#weapon{font-size:16px}#stats{gap:6px}#stats div{min-width:0}#earn .track{min-width:16px}#earn{white-space:nowrap}#tally{font-size:11px}}
+@media(max-width:360px){#tally{display:none}#money,#scrap{font-size:12px}#logo{font-size:16px}}
 </style></head>
 <body>
 <div id="panel" hidden></div>
 <main id="stage">
-<div id="beta"><b>BETA</b><span>Night Shift may not be permanent. Progress is saved on this device only.</span><a href="./">← Survival</a></div>
+<div id="beta"><b>BETA</b><span>Night Shift may not be permanent. Progress is saved on this device only.</span><a href="./">&lsaquo; Survival</a></div>
 <header><button id="logo" aria-label="Night Shift" class="plain"><svg viewBox="0 0 60 60"><path d="M43 4A26 26 0 1 0 56 43Q18 50 43 4" fill="#ffda62"/><path d="M46 8l3 9 9 3-9 3-3 10-3-10-9-3 9-3" fill="white"/></svg><div><small>CORPSE CONTROL</small>NIGHT <em>SHIFT</em></div></button>
 <div class="spacer"></div><div class="chip"><b id="lv"></b><div><span id="who"></span><div class="track"><i id="xp"></i></div></div></div><span class="cash" id="money"></span><span class="cash" id="scrap"></span><button id="sound" aria-label="Toggle sound"></button><button id="help" aria-label="Field guide">?</button>
 </header>
@@ -107,14 +112,15 @@ nav{display:none}
 <div id="manual" hidden><div id="wave"></div><button id="pause">Pause</button><div id="ammo"></div><button id="power" class="gold">Overdrive</button></div>
 </div>
 <section id="desk">
+<button id="earn" aria-label="How kills, levels and gear work"><strong id="rank"></strong><span class="track"><i id="bar"></i></span><span id="next"></span><span id="tally"></span><span class="why">How to level up</span></button>
 <div class="toolbar"><div><small>ON DUTY</small><h2 id="weapon"></h2></div><div id="stats"></div><div class="spacer"></div><button class="green" id="test">Testing Grounds</button></div>
 <div class="strategy"><span id="match"></span><button id="best" class="green" hidden></button></div><div class="grid">
 <article><h3>Loadout <span id="rating"></span></h3><div id="kit" class="cards"></div></article>
 <article><h3>Latest finds <button id="all">Inventory ↗</button></h3><div id="finds" class="cards"></div></article>
 </div>
-<footer><span id="save"></span><button id="cert" class="plain">Certificates</button><button class="plain" id="report">Shift report</button><span>GDS • 0.02</span></footer>
+<footer><span id="save"></span><button id="cert" class="plain">Certificates</button><button class="plain" id="report">Shift report</button><span>GDS • 0.03</span></footer>
 </section>
 <div id="tips" hidden>W / S or arrows to move　 ·　 Hold to shoot　 ·　 R reload　 ·　 Space overdrive　 ·　 Esc pause</div>
 <nav><button id="mroute">Stages</button><button id="mkit">Gear</button><button id="mall">Inventory</button><button id="mtest">Test</button></nav></main>
 <dialog id="modal"></dialog>
-<script data-cfasync="false" src="nightshift-002.js"></script></body></html>
+<script data-cfasync="false" src="nightshift-003.js"></script></body></html>
