@@ -10,6 +10,20 @@
 // Events have type, at, source, target (numeric enemy id or null), plus payload.
 // Use view().targets for interpolation. Never derive walk speed from DPS.
 // NSCore.examples() returns three independent view snapshots for layout.
+// Advance once per frame, redraw HUD on events. Combat resolves every 500ms.
+// play and effects use elapsed ms. at uses wall-clock ms. boost, ready and
+// remaining in view() are durations. progress counts paid kills in this patrol.
+// Render hits from damage.amount (already capped to HP), not a second roll.
+// Targets have id, hp, max, boss. IDs can leave and return when parking a stage.
+// Offline gaps over 60s return one summary. 12h bank, same as 0.04.1.
+// Search completes automatically. Use pin to change tracks after Alf.
+// Only display clues up to poster.clues and trigger the cinematic on
+// firstDoubleAct, never on a returned summary. Photos follow poster.found.
+// The page runs Trial using a copy of view.trial. Report completed waves only.
+// view.stats.hit is expected damage including crit and burst probabilities.
+// Gear IDs are numbers. s,w,l,r,u,b are legacy slot, weapon, base level,
+// rarity, upgrades and bonus. Show gear.level only. Slots are zero-based.
+// Do not call load(null) to recover malformed text. Keep it for recovery.
 (function(root){
 'use strict';
 const key='corpsecontrol.nightshift.v2';
@@ -84,17 +98,18 @@ function stats(s,n=stage(s),kit=s.kit){
  return {shots,hit,dps,crit,rate,shield,factor,power:Math.round(dps*(1+shield/100))};
 }
 const cost=(id,n)=>Math.ceil(({damage:15,crit:9,rate:12})[id]*1.065**n);
-const goal=n=>Math.round(39*1.078**(n-1)*(n%10?1:1.2));
-const duration=n=>n<=10?[0,16,30,58,80,105,130,170,210,255,300][n]:n<=20?300+(n-10)**2*42:n<=30?9000:n<=50?18000:n<=75?27000:42000;
+const goal=n=>Math.round(39*1.078**(n-1)*1.032**Math.max(0,n-25)*(n%10?1:1.2));
+const duration=n=>n<=10?[0,16,30,58,80,105,130,170,210,255,300][n]:n<=20?300+(n-10)**2*42:n<=30?4500+1050*(n-20):15000+1750*(n-30);
 const packs=n=>Math.ceil(duration(n)/300);
 const count=n=>Math.max(n%10?8+n%5:12,Math.ceil(duration(n)/packs(n)/2));
 const openSlots=s=>1+(s.play>=300000)+(s.rank>0);
 function view(s){
  const n=stage(s),next=ranks[s.rank+1],st=stats(s);
+ const frontier=Math.min(100,s.cleared+1);
  const posters=recruits.map(r=>({id:r.id,progress:s.search[r.id]/r.search,clues:Math.floor(4*s.search[r.id]/r.search),found:!!s.team[r.id],level:s.team[r.id]||0,pinned:s.pin===r.id,ready:s.search[r.id]>=r.search&&!s.team[r.id]}));
  const cards=abilities.map((a,i)=>({id:a.id,level:s.cards[a.id]||0,remaining:Math.max(0,(s.cool[a.id]||0)-s.at),act:s.crew.includes(recruits[i].id)?acts[i].id:null}));
  return copy({at:s.at,started:s.started,play:s.play,stage:n,cleared:s.cleared,farm:s.farm,hold:s.hold,step:s.step,patrols:len(s),progress:s.progress,
- type:types[formation(n)],match:formation(n),goal:goal(n),stats:st,targets:s.targets,walkSpeed:1,boss:s.boss,down:s.down,
+ type:types[formation(n)],match:formation(n),goal:goal(n),frontier:{stage:frontier,power:stats(s,frontier).power,goal:goal(frontier),match:formation(frontier)},stats:st,targets:s.targets,walkSpeed:1,boss:s.boss,down:s.down,
  level:level(s),xp:s.xp,rank:s.rank,promotion:next?.available&&s.cleared>=next.stage?next.id:null,
  coins:s.coins,cents:s.cents,scrap:s.scrap,total:s.total,drops:s.drops,kit:s.kit.map(gear),bag:s.bag.map(gear),
  autoScrap:s.auto,sound:s.sound,cert:s.cert,best:s.best,eggs:s.eggs,boost:Math.max(0,s.boost-s.at),ready:Math.max(0,s.ready-s.at),
@@ -107,10 +122,10 @@ function fresh(now,seed=1){
  const kit=[0,1,2,3].map(s=>({id:s+1,s,w:0,r:0,l:1,u:0,b:0}));
  return {v:2,at:now,started:true,seed,step:0,progress:0,cert:[],seq:4,coins:100,cents:0,parts:0,scrap:4,cleared:0,farm:0,hold:false,xp:0,total:0,best:0,rare:false,auto:false,bag:[],kit,boost:0,ready:0,sound:false,eggs:[],drops:0,
  play:0,rank:0,training:{damage:0,rate:0,crit:0},casting:true,crew:[null,null],slots:[null,null,null],cards:{},team:{},cool:{},pin:'alf',search:Object.fromEntries(recruits.map(r=>[r.id,0])),
- targets:[],boss:false,down:[],effects:{},damage:{hero:0},seen:[],serial:0};
+ targets:[],boss:false,down:[],effects:{},damage:{hero:0},foundAt:{},firstAct:null,seen:[],serial:0};
 }
 const integer=(v,max=1e14)=>Number.isSafeInteger(v)&&v>=0&&v<=max;
-const progressOK=p=>p&&Number.isFinite(p.progress)&&p.progress>=0&&p.progress<1&&integer(p.step??0,300);
+const progressOK=p=>p&&Number.isFinite(p.progress)&&p.progress>=0&&p.progress<1&&integer(p.step??0,500);
 function check(s){
  const fail=()=>{throw new Error('Night Shift needs recovery. Preserve the original save.')};
  const item=o=>o&&integer(o.id)&&integer(o.s,3)&&integer(o.w,4)&&integer(o.r,4)&&integer(o.u,10)&&integer(o.b,12)&&integer(o.l,100)&&o.l>0;
@@ -122,8 +137,12 @@ function check(s){
  const ids=s.kit.concat(s.bag).map(o=>o.id);
  if(new Set(ids).size!==ids.length||Math.max(...ids)>s.seq)fail();
  if(s.v===1)return;
+ const laneOK=p=>!p.legacy||(integer(p.legacy.len,500)&&p.legacy.len>p.step&&integer(p.legacy.m,250)&&p.legacy.m>0);
+ const validTargets=ts=>Array.isArray(ts)&&ts.length<=5&&ts.every(t=>t&&integer(t.id)&&t.hp>0&&t.hp<=t.max&&Number.isFinite(t.max));
+ if(!laneOK(s)||!validTargets(s.targets)||s.parked&&(!laneOK(s.parked)||(s.parked.targets&&!validTargets(s.parked.targets))))fail();
+ if(!Number.isFinite(s.damage?.hero)||!Number.isFinite(s.assist??0)||!Number.isFinite(s.rounds??0))fail();
  if(!integer(s.play)||!integer(s.serial)||!integer(s.rank,2)||!integer(s.rem,499)||
- !Array.isArray(s.targets)||!s.targets.length||!s.targets.every(t=>integer(t.id)&&t.hp>0&&t.hp<=t.max&&Number.isFinite(t.max))||
+ !s.targets.length||
  ![s.seen,s.down,s.cert,s.crew,s.slots].every(Array.isArray)||!s.effects||!s.damage||
  s.crew.length!==2||s.slots.length!==3||!s.cards||!s.team||!s.cool||
  !milestones.every(m=>integer(s.training?.[m.id],1000))||
@@ -172,7 +191,7 @@ function load(text,now,seed=now>>>0){
  if(text==null)s={...fresh(now,seed),rem:0};
  else{
   const old=JSON.parse(text);check(old);
-  if(old.v===2)return old;
+  if(old.v===2){old.foundAt??={};return old;}
   s=migrate(old);
  }
  spawn(s,null);check(s);return s;
@@ -206,6 +225,7 @@ function fill(s){
  }
 }
 function claim(s,r,out){
+ s.foundAt[r.id]=s.play;
  s.team[r.id]=Math.max(1,Math.ceil(level(s)*.8));
  const i=s.crew.indexOf(null);
  if(i>=0)s.crew[i]=r.id;
@@ -235,7 +255,7 @@ const size=s=>s.legacy?.m||count(stage(s));
 function spawn(s,out){
  const n=stage(s),m=size(s),k=Math.min(m-1,Math.floor(s.progress*m+1e-8));
  s.boss=(n===3||n%10===0)&&s.step+1===len(s);
- const hp=goal(n)*duration(n)/len(s)/m/(1+stats(s).shield/100);
+ const hp=goal(n)*duration(n)/len(s)/m/(1+(value(s.kit[1])+value(s.kit[2]))/100);
  if(!s.targets.length){
   s.down=[];
   if(s.boss)emit(out,s,'bossStart',{stage:n});
@@ -341,6 +361,7 @@ function cast(s,id,st,out){
  const base=st.dps*(1+Math.log2(s.cards[id])*.16),target=toughest(s);
  emit(out,s,'cast',{id,target:target.id,targets:t.map(x=>x.id)});
  if(pair){
+  s.firstAct??=s.play;
   const first=!s.seen.includes(r.act);
   emit(out,s,'doubleAct',{id:r.act,source:r.id,target:target.id});
   if(first&&out){s.seen.push(r.act);emit(out,s,'firstDoubleAct',{id:r.act,source:r.id,target:target.id})}
@@ -363,6 +384,7 @@ function cast(s,id,st,out){
  }
  return true;
 }
+const crewIndex=Object.fromEntries(recruits.map((r,i)=>[r.id,i]));
 function tick(s,out,away){
  s.play+=500;search(s,out);
  if(s.play%1000===0)route(s,out);
@@ -382,7 +404,7 @@ function tick(s,out,away){
   hit(s,before,amount,'hero',out,critical?'critical':burst?'burst':s.training.damage>=25?'shove':'shot');
  }
  for(const id of s.crew)if(id&&!s.down.includes(id)){
-  const i=recruits.findIndex(r=>r.id===id);
+  const i=crewIndex[id];
   hit(s,s.targets[0],d*(.105+.01*i)*Math.min(1,s.team[id]/level(s)),id,out);
  }
  if(f.sentry>s.play){
@@ -466,14 +488,17 @@ function act(s,name,details={},now=s.at){
   if(pos<0)return result('Item missing');
   const o=s.bag[pos];s.bag[pos]=s.kit[o.s];s.kit[o.s]=o;break;
  }
- case 'best':
+ case 'best':{
+  // Pick for the blocked stage when farming automatically.
+  const wanted=s.farm&&!s.hold?Math.min(100,s.cleared+1):stage(s);
   for(let i=0;i<s.bag.length;i++){
    const o=s.bag[i],old=s.kit[o.s];
    if(o.lock||old.lock)continue;
    const k=s.kit.slice();k[o.s]=o;
-   if(stats(s,stage(s),k).power>stats(s).power){s.kit=k;s.bag[i]=old}
+   if(stats(s,wanted,k).power>stats(s,wanted).power){s.kit=k;s.bag[i]=old}
   }
   break;
+ }
  case 'scrap':{
   if(!Array.isArray(ids)||!ids.length)return result('Select gear');
   const set=new Set(ids),items=s.bag.filter(o=>set.has(o.id)&&!o.lock);
