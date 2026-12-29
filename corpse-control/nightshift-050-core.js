@@ -75,7 +75,7 @@ function gear(o){
 }
 function stats(s,n=stage(s),kit=s.kit){
  const [w,h,c,g]=kit,u=s.training,rate=value(g),shield=Math.round((value(h)+value(c))*10)/10;
- const factor=w.w===formation(n)?(w.r===4?1.85:1.5):1;
+ const factor=n>0&&w.w===formation(n)?(w.r===4?1.85:1.5):1;
  const shots=Math.min(24,[4,12,1.65,.98,1.6][w.w]*(1+.04*w.u+.06*w.r+.004*(w.l-1))*(1+rate/100)*(1+u.rate*.012));
  const crit=Math.min(.65,.003*u.crit),burst=Math.floor(u.rate/25);
  const base=value(w)*(1+rate/100)*(1+.018*Math.min(100,level(s)-1))*(w.r===4?1.25:1)*(1+.025*u.damage)*(1+.16*s.rank);
@@ -85,7 +85,7 @@ function stats(s,n=stage(s),kit=s.kit){
 }
 const cost=(id,n)=>Math.ceil(({damage:15,crit:9,rate:12})[id]*1.065**n);
 const goal=n=>Math.round(39*1.078**(n-1)*(n%10?1:1.2));
-const duration=n=>n<=10?[0,14,24,40,55,72,88,110,145,175,220][n]:n<=20?220+(n-10)**2*35:n<=30?9000:n<=50?18000:n<=75?27000:42000;
+const duration=n=>n<=10?[0,16,30,58,80,105,130,170,210,255,300][n]:n<=20?300+(n-10)**2*42:n<=30?9000:n<=50?18000:n<=75?27000:42000;
 const packs=n=>Math.ceil(duration(n)/300);
 const count=n=>Math.max(n%10?8+n%5:12,Math.ceil(duration(n)/packs(n)/2));
 const openSlots=s=>1+(s.play>=300000)+(s.rank>0);
@@ -93,7 +93,7 @@ function view(s){
  const n=stage(s),next=ranks[s.rank+1],st=stats(s);
  const posters=recruits.map(r=>({id:r.id,progress:s.search[r.id]/r.search,clues:Math.floor(4*s.search[r.id]/r.search),found:!!s.team[r.id],level:s.team[r.id]||0,pinned:s.pin===r.id,ready:s.search[r.id]>=r.search&&!s.team[r.id]}));
  const cards=abilities.map((a,i)=>({id:a.id,level:s.cards[a.id]||0,remaining:Math.max(0,(s.cool[a.id]||0)-s.at),act:s.crew.includes(recruits[i].id)?acts[i].id:null}));
- return copy({at:s.at,started:s.started,play:s.play,stage:n,cleared:s.cleared,farm:s.farm,hold:s.hold,step:s.step,patrols:packs(n),progress:s.progress,
+ return copy({at:s.at,started:s.started,play:s.play,stage:n,cleared:s.cleared,farm:s.farm,hold:s.hold,step:s.step,patrols:len(s),progress:s.progress,
  type:types[formation(n)],match:formation(n),goal:goal(n),stats:st,targets:s.targets,walkSpeed:1,boss:s.boss,down:s.down,
  level:level(s),xp:s.xp,rank:s.rank,promotion:next?.available&&s.cleared>=next.stage?next.id:null,
  coins:s.coins,cents:s.cents,scrap:s.scrap,total:s.total,drops:s.drops,kit:s.kit.map(gear),bag:s.bag.map(gear),
@@ -101,7 +101,7 @@ function view(s){
  auto:s.casting,abilities:cards,slots:s.slots,slotCount:openSlots(s),crew:s.crew,posters,pin:s.pin,
  yard:yard.filter(y=>y.crew?posters.some(p=>p.id===y.crew&&p.clues>=3):s.cleared>=y.stage).map(y=>y.id),
  training:milestones.map(m=>({id:m.id,level:s.training[m.id],cost:cost(m.id,s.training[m.id]),next:25*(1+Math.floor(s.training[m.id]/25))})),
- trial:{item:s.kit[0],stats:stats(s,0,[...s.kit])},effects:s.effects,damage:s.damage});
+ trial:{item:s.kit[0],stats:stats({...s,boost:0},-1)},effects:s.effects,damage:s.damage});
 }
 function fresh(now,seed=1){
  const kit=[0,1,2,3].map(s=>({id:s+1,s,w:0,r:0,l:1,u:0,b:0}));
@@ -109,16 +109,412 @@ function fresh(now,seed=1){
  play:0,rank:0,training:{damage:0,rate:0,crit:0},casting:true,crew:[null,null],slots:[null,null,null],cards:{},team:{},cool:{},pin:'alf',search:Object.fromEntries(recruits.map(r=>[r.id,0])),
  targets:[],boss:false,down:[],effects:{},damage:{hero:0},seen:[],serial:0};
 }
-function examples(){
- const s=fresh(0),brandNew=view(s);
- Object.assign(s,{at:600000,play:600000,cleared:9,coins:260,scrap:12,xp:145,total:430,crew:['alf',null],team:{alf:2},pin:'dot',cards:{grenade:2,freeze:1},slots:['grenade','freeze',null]});
- s.search.alf=150000;s.search.dot=450000;
- const tenMinutes=view(s),old=fresh(0);
- Object.assign(old,{cleared:14,xp:2160,coins:1324,scrap:46});
- Object.assign(old.kit[0],{l:12,u:4,w:2,r:3});
- return {brandNew,tenMinutes,converted:view(old)};
+const integer=(v,max=1e14)=>Number.isSafeInteger(v)&&v>=0&&v<=max;
+const progressOK=p=>p&&Number.isFinite(p.progress)&&p.progress>=0&&p.progress<1&&integer(p.step??0,300);
+function check(s){
+ const fail=()=>{throw new Error('Night Shift needs recovery. Preserve the original save.')};
+ const item=o=>o&&integer(o.id)&&integer(o.s,3)&&integer(o.w,4)&&integer(o.r,4)&&integer(o.u,10)&&integer(o.b,12)&&integer(o.l,100)&&o.l>0;
+ if(!s||![1,2].includes(s.v)||!progressOK(s)||!integer(s.cleared,100)||!integer(s.farm,s.cleared)||
+ !['at','seq','coins','scrap','xp','total','best','seed','boost','ready','drops'].every(k=>integer(s[k]))||
+ !integer(s.cents??0,99)||!integer(s.parts??0,99)||!Array.isArray(s.eggs)||
+ !Array.isArray(s.kit)||s.kit.length!==4||!s.kit.every((o,i)=>item(o)&&o.s===i)||
+ !Array.isArray(s.bag)||s.bag.length>80||!s.bag.every(item)||s.parked&&!progressOK(s.parked))fail();
+ const ids=s.kit.concat(s.bag).map(o=>o.id);
+ if(new Set(ids).size!==ids.length||Math.max(...ids)>s.seq)fail();
+ if(s.v===1)return;
+ if(!integer(s.play)||!integer(s.serial)||!integer(s.rank,2)||!integer(s.rem,499)||
+ !Array.isArray(s.targets)||!s.targets.length||!s.targets.every(t=>integer(t.id)&&t.hp>0&&t.hp<=t.max&&Number.isFinite(t.max))||
+ ![s.seen,s.down,s.cert,s.crew,s.slots].every(Array.isArray)||!s.effects||!s.damage||
+ s.crew.length!==2||s.slots.length!==3||!s.cards||!s.team||!s.cool||
+ !milestones.every(m=>integer(s.training?.[m.id],1000))||
+ !recruits.every(r=>integer(s.search?.[r.id],r.search)&&integer(s.team[r.id]??0))||
+ !abilities.every(a=>integer(s.cards[a.id]??0)&&integer(s.cool[a.id]??0))||
+ !s.slots.every(id=>id===null||abilities.some(a=>a.id===id&&s.cards[id]))||
+ !s.crew.every(id=>id===null||recruits.some(r=>r.id===id&&s.team[id]))||
+ s.pin!==null&&!recruits.some(r=>r.id===s.pin))fail();
 }
-const api={content,view,examples};
+function rand(s){s.seed=(Math.imul(s.seed,1664525)+1013904223)>>>0;return s.seed/4294967296}
+function emit(out,s,type,data={}){
+ if(out)out.push({type,at:s.at,source:'hero',target:null,...data});
+}
+function credit(s,n,first,from,to,m,out){
+ const share=x=>Math.floor(x*100*to/m)-Math.floor(x*100*from/m);
+ const cash=share(Math.round((8+1.4*n)*(first?2:1))),xp=share(10+n),was=level(s);
+ s.total+=to-from;
+ s.cents+=cash;s.coins+=Math.floor(s.cents/100);s.cents%=100;
+ s.parts+=xp;s.xp+=Math.floor(s.parts/100);s.parts%=100;
+ emit(out,s,'coins',{cents:cash,xpHundredths:xp});
+ if(was!==level(s))emit(out,s,'levelUp',{level:level(s)});
+}
+function migrate(old){
+ // Convert paid fractions, never re-award kills. Parked and active patrols
+ // finish on their original denominators even where stage lengths changed.
+ const s={...fresh(old.at),rem:0};
+ for(const k of ['at','seed','seq','step','coins','cents','parts','scrap','xp','cert','drops','kit','bag','total','rare','sound','auto','eggs','boost','ready','best','cleared','farm','progress'])if(Object.hasOwn(old,k))s[k]=old[k];
+ if(old.parked)s.parked={step:old.parked.step||0,progress:old.parked.progress};
+ s.started=old.started!==false;
+ s.hold=typeof old.hold==='boolean'?old.hold:s.farm>0&&s.farm<s.cleared;
+ s.cert=Array.isArray(old.cert)?old.cert.filter(w=>integer(w,4)):[];
+ function convert(p,n){
+  const time=n<=10?[0,12,25,46,68,100,135,185,210,265,315][n]:n<=20?360+(n-10)*345:n<=30?13800:n<=50?28800:n<=75?45500:68500;
+  const len=Math.ceil(time/300),m=Math.max(n%10?8+n%5:12,Math.ceil(time/len/2));
+  if(old.cents===undefined)credit(s,n,p.step===len-1&&n>s.cleared,0,Math.floor(p.progress*m),m,null);
+  p.legacy={len,m};
+ }
+ convert(s,stage(s));
+ if(s.parked)convert(s.parked,s.cleared+1);
+ if(s.cleared>=1){s.cards.grenade=1;s.slots[0]='grenade'}
+ return s;
+}
+function load(text,now,seed=now>>>0){
+ if(!integer(now)||!integer(seed))throw Error('Invalid clock or seed');
+ let s;
+ if(text==null)s={...fresh(now,seed),rem:0};
+ else{
+  const old=JSON.parse(text);check(old);
+  if(old.v===2)return old;
+  s=migrate(old);
+ }
+ spawn(s,null);check(s);return s;
+}
+function save(s){check(s);return JSON.stringify(s)}
+function findGear(s,n,boss,out){
+ let slot=rand(s)<.42?0:1+Math.floor(rand(s)*3),p=rand(s);
+ let r=p<.009?4:p<.055?3:p<.21?2:p<.54?1:0;
+ if(!s.drops){r=1;slot=0}
+ if(boss){slot=0;r=Math.max(r,n%30?2:4)}
+ const o={id:++s.seq,s:slot,w:s.drops?Math.floor(rand(s)*5):1,l:n,r,u:0,b:1+Math.floor(rand(s)*12)};
+ s.drops++;if(r>=2)s.rare=true;
+ if(!r&&s.auto){s.scrap+=salvage(o);return}
+ s.bag.unshift(o);
+ if(s.bag.length>80){
+  const loser=s.bag.reduce((a,b)=>b.lock?a:!a||b.r<a.r||b.r===a.r&&value(b)<value(a)?b:a,null);
+  s.scrap+=salvage(loser);s.bag.splice(s.bag.indexOf(loser),1);
+  if(loser===o)return;
+ }
+ emit(out,s,'drop',{item:gear(o)});
+}
+function unlock(s,id,out){
+ const previous=s.cards[id]||0;
+ s.cards[id]=previous+1;
+ if(!previous)emit(out,s,'abilityReady',{id});
+}
+function fill(s){
+ for(const a of abilities)if(s.cards[a.id]&&!s.slots.includes(a.id)){
+  const i=s.slots.indexOf(null);
+  if(i>=0&&i<openSlots(s))s.slots[i]=a.id;
+ }
+}
+function claim(s,r,out){
+ s.team[r.id]=Math.max(1,Math.ceil(level(s)*.8));
+ const i=s.crew.indexOf(null);
+ if(i>=0)s.crew[i]=r.id;
+ if(!s.cards[r.ability])unlock(s,r.ability,out);
+ fill(s);
+ emit(out,s,'recruit',{id:r.id,line:r.line});
+ if(s.pin===r.id)s.pin=recruits.find(x=>!s.team[x.id])?.id||null;
+}
+function search(s,out){
+ if(s.play===30000&&!s.cards.grenade){unlock(s,'grenade',out);fill(s)}
+ if(s.play===300000){if(!s.cards.freeze)unlock(s,'freeze',out);fill(s)}
+ if(!s.pin)return;
+ const r=recruits.find(x=>x.id===s.pin),was=s.search[r.id];
+ const t=s.search[r.id]=Math.min(r.search,was+500);
+ const clues=Math.floor(4*t/r.search);
+ if(clues===Math.floor(4*was/r.search))return;
+ emit(out,s,'clue',{id:r.id,index:clues-1});
+ if(clues===3)emit(out,s,'yardItem',{id:r.prop});
+ if(clues===4){
+  emit(out,s,'searchComplete',{id:r.id});
+  // Auto-claim so a long absence never stalls the next search.
+  claim(s,r,out);
+ }
+}
+const len=s=>s.legacy?.len||packs(stage(s));
+const size=s=>s.legacy?.m||count(stage(s));
+function spawn(s,out){
+ const n=stage(s),m=size(s),k=Math.min(m-1,Math.floor(s.progress*m+1e-8));
+ s.boss=(n===3||n%10===0)&&s.step+1===len(s);
+ const hp=goal(n)*duration(n)/len(s)/m/(1+stats(s).shield/100);
+ if(!s.targets.length){
+  s.down=[];
+  if(s.boss)emit(out,s,'bossStart',{stage:n});
+ }
+ while(s.targets.length<Math.min(5,m-k)){
+  const first=!s.targets.length,boss=s.boss&&k+s.targets.length===m-1;
+  const max=boss?hp*(n===3?4:14):hp;
+  s.targets.push({id:++s.serial,hp:first?max*Math.max(.000001,1-(s.progress*m-k)):max,max,boss});
+ }
+}
+function resume(s){
+ const p=s.parked;
+ Object.assign(s,{farm:0,hold:false,step:0,progress:0,targets:[],legacy:null,down:[]},p);
+ delete s.parked;
+ s.boss=false;
+ if(!s.targets.length)spawn(s,null);
+ else s.boss=!!p.boss;
+}
+function route(s,out){
+ const n=s.cleared+1;
+ if(!s.cleared||n>100||s.hold)return;
+ if(s.farm&&stats(s,n).power>=goal(n)){resume(s);emit(out,s,'stage',{stage:n})}
+ if(!s.farm&&!s.progress&&!s.step&&!s.targets.some(t=>t.hp<t.max)&&stats(s,n).power<goal(n)){
+  s.farm=s.cleared;s.targets=[];delete s.legacy;spawn(s,out);
+ }
+}
+function finish(s,out){
+ const n=stage(s),done=++s.step>=len(s),first=done&&n>s.cleared;
+ s.progress=0;s.scrap++;s.down=[];
+ emit(out,s,'patrol',{stage:n,step:s.step});
+ if(first||rand(s)<(n<10?.24:.14))findGear(s,n,first&&n%10===0,out);
+ if(first&&n===1&&!s.cards.grenade)unlock(s,"grenade",out);
+ if(rand(s)<.085||first&&n%5===0){
+  const pool=abilities.filter((a,i)=>s.cards[a.id]||n>=[1,4,8,13,21,30][i]);
+  unlock(s,pool[Math.floor(rand(s)*pool.length)].id,out);
+ }
+ fill(s);
+ if(done){
+  s.step=0;delete s.legacy;
+  if(first){
+   s.cleared=n;
+   if(n===100)s.farm=100;
+   emit(out,s,'stage',{stage:stage(s),cleared:n});
+   for(const y of yard)if(y.stage===n)emit(out,s,'yardItem',{id:y.id});
+  }
+ }
+ for(const id of Object.keys(s.team)){
+  s.team[id]=Math.max(s.team[id],Math.ceil(level(s)*.8));
+  if(s.crew.includes(id)&&s.team[id]<level(s))s.team[id]++;
+ }
+ route(s,out);
+ if(!s.targets.length)spawn(s,out);
+}
+// Discrete combat ticks make short updates and overnight runs identical.
+// Each enemy accounts for one paid unit, including kills out of order.
+const toughest=s=>s.targets.reduce((a,t)=>!a||t.hp>a.hp?t:a,null);
+function hit(s,t,amount,source,out,kind='shot'){
+ if(!t||t.hp<=0||!s.targets.includes(t))return;
+ const f=s.effects,hero=source==='hero';
+ if(f.freeze>s.play)amount*=f.chill||1.5;
+ if(f.mark===t.id&&f.flare>s.play)amount*=2;
+ // Including the bonus portion of acts, crew together get at most 1/3
+ // of real damage. Excess goes unused, never displayed as overkill.
+ if(!hero)amount=Math.min(amount,Math.max(0,s.damage.hero*.5-(s.assist||0)));
+ // At each third of a promotion boss, give the crew a beat to fall back.
+ let floor=0;
+ if(t.boss){
+  if(t.wait>s.play)return;
+  for(let i=0;i<2;i++)if(s.crew[i]&&!s.down.includes(s.crew[i])){
+   floor=t.max*(2-i)/3;break;
+  }
+  if(!hero)floor=Math.max(floor,Math.min(t.hp,1));
+ }
+ const dealt=Math.min(t.hp-floor,amount);
+ if(!(dealt>0))return;
+ t.hp-=dealt;
+ s.damage[source]=(s.damage[source]||0)+dealt;
+ if(!hero)s.assist=(s.assist||0)+dealt;
+ emit(out,s,'damage',{source,target:t.id,amount:dealt,kind});
+ if(t.boss&&s.boss){
+  for(let i=0;i<2;i++){
+   const id=s.crew[i];
+   if(id&&!s.down.includes(id)&&t.hp<=t.max*(2-i)/3+1e-7){
+    s.down.push(id);t.wait=s.play+1000;emit(out,s,'crewDown',{id,target:t.id});break;
+   }
+  }
+ }
+ if(t.hp>0)return;
+ const n=stage(s),m=size(s),k=Math.min(m-1,Math.floor(s.progress*m+1e-8));
+ s.targets.splice(s.targets.indexOf(t),1);
+ emit(out,s,'kill',{source,target:t.id,kind,boss:t.boss});
+ credit(s,n,n>s.cleared&&s.step+1===len(s),k,k+1,m,out);
+ if(f.freeze>s.play&&f.scoop){f.scoop=false;f.freeze=s.play+3000;emit(out,s,'chill',{source:'dot'})}
+ if(k+1===m)finish(s,out);
+ else{s.progress=(k+1)/m;spawn(s,out)}
+ if(t.id===f.mark&&f.follow&&f.flare>s.play)f.mark=toughest(s)?.id;
+}
+function cast(s,id,st,out){
+ const i=abilities.findIndex(a=>a.id===id),a=abilities[i];
+ if(!a||!s.slots.includes(id)||!s.cards[id]||s.cool[id]>s.at)return false;
+ s.cool[id]=s.at+a.cooldown;
+ const r=recruits[i],pair=s.crew.includes(r.id),f=s.effects,t=s.targets.slice();
+ const base=st.dps*(1+Math.log2(s.cards[id])*.16),target=toughest(s);
+ emit(out,s,'cast',{id,target:target.id,targets:t.map(x=>x.id)});
+ if(pair){
+  const first=!s.seen.includes(r.act);
+  emit(out,s,'doubleAct',{id:r.act,source:r.id,target:target.id});
+  if(first&&out){s.seen.push(r.act);emit(out,s,'firstDoubleAct',{id:r.act,source:r.id,target:target.id})}
+ }
+ switch(id){
+ case 'grenade':
+  for(const z of t.slice(0,3))hit(s,z,base*.7,'hero',out,id);
+  if(pair)for(let j=0;j<3;j++)hit(s,s.targets[j%s.targets.length],base*.65,'alf',out,r.act);
+  break;
+ case 'freeze':Object.assign(f,{freeze:s.play+3000,scoop:pair,chill:1.5+.12*Math.log2(s.cards[id])});break;
+ case 'sentry':Object.assign(f,{sentry:s.play+6000,wire:pair,turret:base*.36});break;
+ case 'car':
+  for(const z of t)hit(s,z,base*1.15,'hero',out,id);
+  if(pair)Object.assign(f,{wreck:s.play+4000,wreckHit:base*.37});
+  break;
+ case 'flare':Object.assign(f,{flare:s.play+5000+500*Math.floor(Math.log2(s.cards[id])),mark:target.id,follow:pair});break;
+ case 'geoffrey':
+  for(const z of t)hit(s,z,base*1.4,'hero',out,id);
+  if(pair)Object.assign(f,{bees:s.play+4000,sting:base*.6});
+ }
+ return true;
+}
+function tick(s,out,away){
+ s.play+=500;search(s,out);
+ if(s.play%1000===0)route(s,out);
+ const st=stats(s),f=s.effects;
+ const before=s.targets[0],d=st.dps/2;
+ // Aggregate fire within a tick. The display interpolates shot timing.
+ s.rounds=(s.rounds||0)+st.shots/2;
+ const rounds=Math.floor(s.rounds);
+ s.rounds-=rounds;
+ if(rounds){
+  const critical=rand(s)<st.crit;
+  const burst=s.training.rate>=25&&((s.shotNo||0)%10+rounds>=10);
+  s.shotNo=(s.shotNo||0)+rounds;
+  const weight=(critical?2+.25*Math.floor(s.training.crit/25):1)/(1+st.crit*(1+.25*Math.floor(s.training.crit/25)));
+  const extra=Math.floor(s.training.rate/25);
+  const amount=d*2/st.shots*weight*(rounds+(burst?extra:0))/(1+extra*.1);
+  hit(s,before,amount,'hero',out,critical?'critical':burst?'burst':s.training.damage>=25?'shove':'shot');
+ }
+ for(const id of s.crew)if(id&&!s.down.includes(id)){
+  const i=recruits.findIndex(r=>r.id===id);
+  hit(s,s.targets[0],d*(.105+.01*i)*Math.min(1,s.team[id]/level(s)),id,out);
+ }
+ if(f.sentry>s.play){
+  hit(s,s.targets[0],f.turret,'hero',out,'sentry');
+  if(f.wire&&(f.sentry-s.play)%1500===0)for(const t of s.targets.slice(1,3))hit(s,t,f.turret,'kit',out,'arc');
+ }
+ if(f.wreck>s.play)hit(s,s.targets[0],f.wreckHit,'mo',out,'wreck');
+ if(f.bees>s.play)hit(s,toughest(s),f.sting,'bea',out,'bees');
+ for(const id of s.slots)if(id){
+  if(s.cool[id]>s.at-500&&s.cool[id]<=s.at)emit(out,s,'abilityReady',{id});
+  if((s.casting||away)&&!(s.cool[id]>s.at))cast(s,id,st,out);
+ }
+}
+function advance(s,now){
+ if(!integer(now))throw Error('Invalid timestamp');
+ if(now<=s.at)return [];
+ if(!s.started){s.at=now;return []}
+ const delta=now-s.at,elapsed=Math.min(delta,43200000),away=delta>60000,out=away?null:[];
+ const before=away?[100*s.coins+s.cents,s.total,s.drops,s.scrap,s.cleared,Object.keys(s.team)]:null;
+ const budget=s.rem+elapsed;
+ s.at-=s.rem;
+ for(let i=0;i<Math.floor(budget/500);i++){s.at+=500;tick(s,out,away)}
+ s.rem=budget%500;s.at=now;
+ if(!away)return out;
+ return [{type:'returned',at:now,source:'hero',target:null,elapsed,cents:s.coins*100+s.cents-before[0],kills:s.total-before[1],drops:s.drops-before[2],scrap:s.scrap-before[3],stages:s.cleared-before[4],recruits:Object.keys(s.team).filter(id=>!before[5].includes(id))}];
+}
+function act(s,name,details={},now=s.at){
+ const events=advance(s,now),{id,index,on,ids,w,wave}=details;
+ const result=reason=>({ok:!reason,reason:reason||null,events});
+ const pos=s.bag.findIndex(o=>o.id===id),equipped=s.kit.find(o=>o.id===id);
+ switch(name){
+ case 'start':s.started=true;break;
+ case 'auto':case 'sound':case 'autoScrap':
+  if(typeof on!=='boolean')return result('Choose on or off');
+  s[{auto:'casting',sound:'sound',autoScrap:'auto'}[name]]=on;break;
+ case 'cast':if(!cast(s,id,stats(s),events))return result('Ability unavailable');break;
+ case 'slot':case 'crew':{
+  const card=name==='slot',list=card?s.slots:s.crew;
+  if(!integer(index,(card?openSlots(s):2)-1))return result('Slot locked');
+  if(id!==null&&!(card?abilities:recruits).some(a=>a.id===id&&(card?s.cards:s.team)[id]))return result('Still missing');
+  const prev=list.indexOf(id);
+  if(id!==null&&prev>=0)list[prev]=list[index];
+  list[index]=id;break;
+ }
+ case 'pin':case 'claim':{
+  const r=recruits.find(x=>x.id===id);
+  if(!r||s.team[id])return result('Already found or unknown');
+  if(name==='pin'){
+   if(!s.team.alf&&id!=='alf')return result('Find Alf first');
+   s.pin=id;
+  }else{
+   if(s.search[id]<r.search)return result('Still searching');
+   claim(s,r,events);
+  }
+  break;
+ }
+ case 'promote':{
+  const r=ranks[s.rank+1];
+  if(!r?.available||s.cleared<r.stage)return result('Finish the promotion boss first');
+  s.rank++;fill(s);emit(events,s,'rankUp',{rank:s.rank});emit(events,s,'promoted',{rank:s.rank});break;
+ }
+ case 'buy':{
+  if(milestones.some(x=>x.id===id)){
+   const price=cost(id,s.training[id]);
+   if(s.coins<price)return result('More cash needed');
+   s.coins-=price;
+   if(++s.training[id]%25===0)emit(events,s,'milestone',{id,level:s.training[id]});
+  }else{
+   const price=equipped&&gear(equipped).cost;
+   if(!price||s.coins<price.coins||s.scrap<price.scrap)return result('Upgrade unavailable');
+   s.coins-=price.coins;s.scrap-=price.scrap;equipped.u++;
+  }
+  break;
+ }
+ case 'keep':{
+  const o=equipped||s.bag[pos];if(!o)return result('Item missing');
+  if(!o.lock&&s.bag.filter(x=>x.lock).length>=60)return result('Safe full');
+  o.lock=!o.lock;break;
+ }
+ case 'equip':{
+  if(pos<0)return result('Item missing');
+  const o=s.bag[pos];s.bag[pos]=s.kit[o.s];s.kit[o.s]=o;break;
+ }
+ case 'best':
+  for(let i=0;i<s.bag.length;i++){
+   const o=s.bag[i],old=s.kit[o.s];
+   if(o.lock||old.lock)continue;
+   const k=s.kit.slice();k[o.s]=o;
+   if(stats(s,stage(s),k).power>stats(s).power){s.kit=k;s.bag[i]=old}
+  }
+  break;
+ case 'scrap':{
+  if(!Array.isArray(ids)||!ids.length)return result('Select gear');
+  const set=new Set(ids),items=s.bag.filter(o=>set.has(o.id)&&!o.lock);
+  if(items.length!==set.size)return result('Missing or protected gear');
+  s.scrap+=items.reduce((a,o)=>a+salvage(o),0);
+  s.bag=s.bag.filter(o=>!set.has(o.id));break;
+ }
+ case 'push':
+  if(s.cleared>=100)return result('All stages cleared');
+  if(s.farm)resume(s);break;
+ case 'farm':
+  if(!integer(details.stage,s.cleared)||!details.stage)return result('Clear that stage first');
+  if(details.stage!==stage(s)){
+   if(!s.farm)s.parked={progress:s.progress,step:s.step,legacy:s.legacy||null,targets:s.targets,boss:s.boss,down:s.down};
+   s.farm=details.stage;s.step=0;s.progress=0;s.targets=[];delete s.legacy;spawn(s,events);
+  }
+  s.hold=true;break;
+ case 'overdrive':
+  if(s.ready>s.at)return result('Recharging');
+  s.boost=s.at+15000;s.ready=s.at+60000;break;
+ case 'trial':
+  if(!integer(w,4)||!integer(wave,100000))return result('Invalid trial');
+  s.best=Math.max(s.best,wave);
+  if(wave>=5&&!s.cert.includes(w))s.cert.push(w);
+  break;
+ default:return result('Unknown action');
+ }
+ route(s,events);
+ return result();
+}
+function examples(){
+ const s=load(null,0,42),brandNew=view(s);
+ for(let t=10000;t<=600000;t+=10000){
+  act(s,'best',{},t);
+  act(s,'buy',{id:'damage'},t);
+ }
+ const old={v:1,cleared:14,farm:0,progress:.3,step:0,at:600000,xp:2160,coins:1324,scrap:46,cents:8,parts:0,total:1500,best:6,seed:7,boost:0,ready:0,drops:19,seq:4,eggs:[],cert:[2],kit:fresh(0).kit,bag:[],started:true};
+ Object.assign(old.kit[0],{l:12,u:4,w:2,r:3});
+ return {brandNew,tenMinutes:view(s),converted:view(load(JSON.stringify(old),600000))};
+}
+const api={content,view,examples,load,save,advance,act};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 else root.NSCore=api;
 })(globalThis);
