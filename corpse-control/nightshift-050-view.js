@@ -343,7 +343,9 @@ function scene() {
   if (run) {
     W = 1280;
     ctx2 = NS.canvas(field, W, 720);
-    makeScenery(run, bg, fg, 1.25);
+    const at = run.bout ? placeOf(run.bout.q.stage) : 0;
+    if (at) makePlace(places[at][0], run, bg, fg, 1.25);
+    else makeScenery(run, bg, fg, 1.25);
     return;
   }
   const wide = (el('arena').clientWidth || innerWidth) > 760;
@@ -862,7 +864,7 @@ let gain = null;
 let lastNumber = 0;
 let lastClear = -9;
 let row = 0; // place in a run of kills from the same shot, so they fall one after another
-const news = new Set(['recruit', 'abilityReady', 'abilityLevel', 'promoted', 'drop', 'yardItem', 'clue']);
+const news = new Set(['record', 'recruit', 'abilityReady', 'abilityLevel', 'promoted', 'drop', 'yardItem', 'clue']);
 // Everything the core reports comes through here once, whoever asked for it
 function tell(events) {
   const covered = document.hidden || modal.open || !!run;
@@ -1033,6 +1035,9 @@ function show(e) {
       break;
     case 'abilityReady':
       if (!known.has(e.id)) reveals.push(() => learn(e.id));
+      break;
+    case 'record':
+      after(document.hidden || modal.open || run ? 0 : 0.5, () => snapped(e.id));
       break;
     case 'abilityLevel':
       toast(byId(C.abilities, e.id).name, 'Now level ' + e.level, tones[byId(C.abilities, e.id).rarity], () => tab('abilities'));
@@ -1209,7 +1214,7 @@ function draw(dt) {
   const hot = V.boost > 0;
   const glowCol = tones[V.rank];
   const list = line2.filter((z) => z.x < W + 100).map((z) => ({ y: z.y, f: () => drawZombie(z, t) }));
-  for (const e of fx) if (!e.front) list.push({ y: 330, f: () => e.draw(Math.min(1, (t - e.at) / e.life)) });
+  for (const e of fx) if (!e.front) list.push({ y: 330, f: () => e.draw(clamp((t - e.at) / e.life, 0, 1)) });
   V.crew.forEach((id, i) => {
     if (!id) return;
     const [x, y] = MATES[i];
@@ -1271,7 +1276,7 @@ function draw(dt) {
   lasting(t);
   c.drawImage(fg, 0, H - 225, W, 225);
   fenceFront();
-  for (const e of fx) if (e.front) e.draw(Math.min(1, (t - e.at) / e.life));
+  for (const e of fx) if (e.front) e.draw(clamp((t - e.at) / e.life, 0, 1));
   c.restore();
   drawBanner();
   fx = fx.filter((e) => t - e.at < e.life);
@@ -1375,6 +1380,19 @@ function photo(id, w = 300, h = 200) {
     drawRecruit(id, w * 0.53, h - 10, { scale: s, aim: [w * 4, h * 0.4], time: 1.2 });
   });
 }
+// The most useful thing you could do about a boss who keeps winning
+function advice() {
+  const cheap = Math.min(...V.training.map((t) => t.cost));
+  if (V.promotion) return 'You have a new rank waiting.';
+  if (better()) return 'There is better gear in your bag.';
+  if (V.coins >= cheap * 3) return 'You can afford upgrades right now.';
+  const m = V.frontier.match;
+  if (V.kit[0].w !== m && V.bag.some((o) => !o.s && o.w === m)) return 'A ' + C.weapons[m] + ' does 50% more there, and you have one.';
+  if (V.slots.slice(0, V.slotCount).some((x) => !x) && V.abilities.some((a) => a.level && !V.slots.includes(a.id))) return 'You have an empty ability slot.';
+  if (V.crew.length < 2 && V.posters.some((q) => q.found && !V.crew.includes(q.id))) return 'Somebody is waiting to join your crew.';
+  if (!V.auto) return 'Save your abilities for him.';
+  return 'You are earning towards it now.';
+}
 // Cards wait until your hands are still, so nothing jumps in front of a tap
 let touched = -9999;
 addEventListener('pointerdown', () => (touched = performance.now()), true);
@@ -1408,6 +1426,9 @@ function rankCard(rank) {
   });
   el('pic').append(n);
   tune([392, 523, 659, 784, 1047, 1319], 0.1);
+  const q = (V.records || []).find((x) => x.stage === C.ranks[rank].stage);
+  if (V.promotions) act('ackPromotion', { id: rank });
+  if (q) go('See the photograph', () => compare(q.id));
   go('Back to work', shut, 'gold');
 }
 function report(e, before) {
@@ -1420,6 +1441,219 @@ function report(e, before) {
   const go = open('Shift report', '<small>While you were away · ' + span(e.elapsed / 1000) + '</small><div class="tallies"><div><b>' + fmt(e.kills) + '</b>zombies</div><div><b>$' + fmt(e.cents / 100) + '</b>earned</div><div><b>' + e.drops + '</b>found</div><div><b>' + e.stages + '</b>' + (e.stages === 1 ? 'stage' : 'stages') + '</div></div>' + (posters.length ? '<div class="info"><small>Search update</small><ul>' + posters.join('') + '</ul>' + (pinned && !e.recruits.length ? '<p>Still looking for ' + pinned.name + '.</p>' : '') + '</div>' : pinned ? '<p>The search goes on for ' + pinned.name + '.</p>' : '') + '<p>Everything has been added already. While the game is open, even in another tab, you earn <b>double</b>.</p>');
   go('Continue', shut, 'green');
   for (const id of e.recruits) reveals.push(() => meet(id));
+}
+
+// ---------- Before and After ----------
+// Geoffrey's camera takes a picture of every boss worth remembering. Fight him again and see how far you have come.
+const seconds = (ms) => (ms < 9950 ? (ms / 1000).toFixed(1) : Math.round(ms / 1000)) + 's';
+const sets = new Map();
+function setting(stage) {
+  const i = placeOf(stage);
+  if (!sets.has(i)) {
+    const a = document.createElement('canvas');
+    const view = { W: 800, H, line: WALL, top: 225, end: 402, row: 26 };
+    if (i) makePlace(places[i][0], view, a, document.createElement('canvas'), 1);
+    else makeScenery(view, a, document.createElement('canvas'), 1);
+    sets.set(i, a);
+  }
+  return sets.get(i);
+}
+// One picture, 480 by 330. b is the big one: {hp, rise, flash, fall}
+function snapshot(o, b, t = 1.2) {
+  const who = bigOne(o.stage);
+  c.drawImage(setting(o.stage), 0, 0, 800, H, 0, -8, 480, 345);
+  for (let i = 0; i < 6; i++) oval(20 + i * 5, 314 - i * 1.5, 34, 7, '#0a102055');
+  const top = who.boss ? 0.86 : 0.78;
+  const bx = 366;
+  const by = 304;
+  o.crew.forEach((id, i) => drawRecruit(id, 40, 244 + i * 62, { scale: 0.82, aim: [bx, by - 90], time: t + i, kick: b.kick ? 0.05 : 0 }));
+  if (b.rise > 0 && b.fall < 1) {
+    c.save();
+    c.beginPath();
+    c.rect(180, -60, 300, 60 + by + 5);
+    c.clip();
+    c.globalAlpha = 1 - b.fall;
+    c.translate(bx, by + (1 - b.rise) ** 2 * 300);
+    c.rotate(b.fall * 1.2);
+    NS.zombie(who.k, 0, 0, { time: t, scale: who.scale * top, phase: 0, look: o.stage % 4, hp: 1, flash: b.flash });
+    c.restore();
+  }
+  NS.survivor(124, 306, { scale: 1.36, gun: tool({ w: o.w }), aim: b.fall > 0.4 ? [300, -300] : [bx, by - 100], time: t, kick: b.kick || 0, outfit: o.look || outfit });
+}
+function picture(node, o, b = { hp: 1, rise: 1, flash: 0, fall: 0 }) {
+  return drawOn(node, 480, 330, () => snapshot(o, b));
+}
+// What the core remembers, in the shape the pictures want
+const then = (q) => ({ stage: q.stage, w: q.weapon?.w ?? 0, r: q.weapon?.r ?? 0, crew: q.crew || [], look: q.look });
+const today = (stage) => ({ stage, w: V.kit[0].w, r: V.kit[0].r, crew: V.crew, look: outfit });
+const mini = (q, scale = 0.42) => {
+  const big = picture(document.createElement('canvas'), then(q));
+  const n = document.createElement('canvas');
+  n.width = 480 * scale * 2;
+  n.height = 330 * scale * 2;
+  n.getContext('2d').drawImage(big, 0, 0, n.width, n.height);
+  return n;
+};
+function develop() {
+  for (const q of V.records || []) if (!q.look) act('look', { id: q.id, look: outfit });
+}
+let wallKey = '';
+function paintWall() {
+  const list = V.records || [];
+  el('wall').hidden = !list.length;
+  const key = JSON.stringify(list.map((q) => [q.id, q.best, !!q.look]));
+  if (key === wallKey) return;
+  wallKey = key;
+  const box = el('photos');
+  box.innerHTML = '';
+  for (const q of [...list].reverse()) {
+    const b = make('button', 'polaroid');
+    b.append(mini(q), make('strong', '', bigOne(q.stage).name), make('small', '', 'Stage ' + q.stage + ' · ' + seconds(q.time)));
+    b.onclick = () => compare(q.id);
+    box.append(b);
+  }
+}
+function shutter() {
+  beep(1900, 0.05, 0.05, 'square');
+  beep(1200, 0.06, 0.05, 'square', 0.07);
+}
+function snapped(id) {
+  act('look', { id, look: outfit });
+  const q = (V.records || []).find((x) => x.id === id);
+  if (!q) return;
+  shutter();
+  add(0.35, (x) => {
+    c.save();
+    c.globalAlpha = 0.7 * (1 - x);
+    c.fillStyle = '#fff';
+    c.fillRect(0, 0, W, H);
+    c.restore();
+  });
+  toast('Picture taken', bigOne(q.stage).name + ' is on your photo wall', '#ffe570', () => compare(id));
+}
+const verdicts = [
+  [100, ['Right. I’ll amend the report.', 'I hadn’t finished reading out the last one.', 'I blinked. Was that it?', 'We won’t be needing the second page, then.']],
+  [15, ['He looked taller in the first picture.', 'I almost feel sorry for him. Almost.', 'That used to be a whole evening.']],
+  [3, ['Tidier. I’m putting that in your file.', 'You’ve been practising.', 'Same boss. Different you.']],
+  [1.15, ['A bit quicker. I’ll allow it.', 'Progress. Write that down.']],
+  [0, ['About the same. The haircut’s nicer.', 'Come back stronger. He’s not going anywhere.']]
+];
+let rolling = 0;
+function compare(id) {
+  const q = V.records.find((x) => x.id === id);
+  if (!q) return;
+  const who = bigOne(q.stage);
+  const facts = (lv, rank, gear, extra) => '<li>Level ' + lv + ' · <b style="color:' + tones[rank] + '">' + C.ranks[rank].name + '</b></li><li>' + gear + '</li>' + extra;
+  const old = q.weapon || {};
+  const go = open(who.name, '<p class="centre">Stage ' + q.stage + ' · ' + places[placeOf(q.stage)][1].replace('the ', '') + '</p><div class="thennow"><figure><figcaption>Then</figcaption><canvas id="was"></canvas><b class="time">' + seconds(q.time) + '</b><ul>' + facts(q.level, q.rank, C.rarities[old.r || 0] + ' ' + C.weapons[old.w || 0], '<li>' + (q.tries > 1 ? plural(q.tries, 'attempt').replace('attempts', 'attempts') : 'First attempt') + '</li>') + '</ul></figure><figure><figcaption>Now</figcaption><canvas id="is"></canvas><b class="time" id="clock">0.0s</b><ul>' + facts(V.level, V.rank, C.rarities[V.kit[0].r] + ' ' + C.weapons[V.kit[0].w], '<li id="ratio">&nbsp;</li>') + '</ul></figure></div><p class="centre quote" id="quote">&nbsp;</p>', true);
+  const a = el('was');
+  const b = el('is');
+  picture(a, then(q));
+  const me = today(q.stage);
+  const fight = NSCore.rematch(S, id);
+  const boss = fight.targets[0];
+  const full = boss.max;
+  let hp = 1;
+  let shown = 0; // time on the clock
+  let over = null;
+  let fall = 0;
+  let flash = 0;
+  let last = performance.now();
+  let intro = 0;
+  let due = 0;
+  let bullets = 0;
+  const from = fight.at;
+  const mine = ++rolling;
+  const finish = () => {
+    if (over.won && over.time < q.best) act('bestTime', { id, time: over.time });
+    el('clock').textContent = over.won ? seconds(over.time) : 'Not today';
+    el('clock').classList.add('done');
+    const times = over.won ? q.time / Math.max(1, over.time) : 0;
+    el('ratio').innerHTML = !over.won ? 'He won this one' : times >= 1.05 ? '<b>' + (times < 10 ? times.toFixed(1) : fmt(Math.round(times))) + '× faster</b>' : 'About as fast';
+    const lines = verdicts.find(([n]) => times >= n)[1];
+    el('quote').textContent = 'Geoffrey: “' + lines[q.stage % lines.length] + '”';
+    shutter();
+    el('is').classList.add('snap');
+    save4.disabled = false;
+  };
+  const roll = (n) => {
+    if (mine !== rolling || !modal.open || !document.contains(b)) return;
+    const dt = Math.min(0.1, (n - last) / 1000);
+    last = n;
+    intro += dt;
+    flash = Math.max(0, flash - dt);
+    if (intro > 1 && !over) {
+      // Slow fights are sped up on screen. The clock is always the true time.
+      shown += dt * (shown > 4 ? 4 : 1);
+      for (const e of NSCore.advance(fight, from + Math.floor(shown * 1000))) if (e.type === 'rematchOver') over = e;
+      const z = fight.targets.find((x) => x.id === boss.id);
+      hp = over?.won ? 0 : z ? z.hp / full : hp;
+      if ((due -= dt) <= 0) {
+        due = Math.max(0.07, 1 / V.stats.shots);
+        flash = 0.07;
+        bullets = 0.08;
+        beep([460, 300, 125, 195, 100][me.w], 0.06, 0.025);
+      }
+      if (over) {
+        shown = Math.min(shown, over.time / 1000);
+        if (over.won) boom();
+        setTimeout(() => mine === rolling && modal.open && finish(), over.won ? 650 : 100);
+      } else el('clock').textContent = seconds(shown * 1000);
+    }
+    if (over?.won) fall = Math.min(1, fall + dt * 2.2);
+    bullets = Math.max(0, bullets - dt);
+    drawOn(b, 480, 330, () => {
+      snapshot(me, { rise: clamp(intro / 0.6, 0, 1), fall, flash, kick: bullets }, n / 1000);
+      if (bullets) tracer(190, 236, 366 + Math.sin(n) * 20, 200 + Math.cos(n) * 26, accents[me.w], 0.9, 4);
+      if (!over) {
+        rect(276, 14, 184, 13, '#101830', INK, 4, 6);
+        if (hp > 0.02) rect(279, 17, 178 * hp, 7, '#ff8a5c', null, 0, 3);
+      }
+      if (fall > 0 && fall < 1)
+        for (let i = 0; i < 12; i++) {
+          const g = i * 0.52;
+          dot(366 + Math.cos(g) * 130 * fall, 210 + Math.sin(g) * 130 * fall, 9 * (1 - fall), ['#ffe570', '#ff8a5c', '#a8f060'][i % 3], INK, 2);
+        }
+    });
+    requestAnimationFrame(roll);
+  };
+  requestAnimationFrame(roll);
+  go('Play it myself', () => bout(q, full), 'green');
+  const save4 = go('Save photograph', () => keepsake(q, me, over));
+  save4.disabled = true;
+  go('Again', () => compare(id));
+}
+// Both pictures on one card, to keep or show somebody
+function keepsake(q, me, over) {
+  const card = drawOn(document.createElement('canvas'), 1080, 600, () => {
+    rect(0, 0, 1080, 600, '#1a2140');
+    label('NIGHT SHIFT', 540, 58, 46, '#fff7da', INK, 8);
+    label(bigOne(q.stage).name + ' · Stage ' + q.stage, 540, 94, 25, '#c9bdfb', INK, 4);
+    [[then(q), 'THEN', seconds(q.time), 'Level ' + q.level, 40, -0.012], [me, 'NOW', over.won ? seconds(over.time) : 'Not today', 'Level ' + V.level, 560, 0.012]].forEach(([o, tag, time, lv, x, turn], i) => {
+      const pic = picture(document.createElement('canvas'), o, { hp: 1, rise: 1, flash: 0, fall: 0 });
+      c.save();
+      c.translate(x + 240, 330);
+      c.rotate(turn);
+      rect(-250, -205, 500, 430, '#f7f2e4', INK, 6, 6);
+      c.drawImage(pic, -232, -188, 464, 319);
+      label(tag, -180, 172, 34, i ? '#7c46dc' : '#5b6480', '#f7f2e4', 2);
+      label(time, 150, 180, 52, i ? '#2f9e57' : '#c2543c', '#f7f2e4', 2);
+      label(lv, -170, 202, 20, '#5b6480', '#f7f2e4', 1);
+      c.restore();
+    });
+    label('andrewjames11.co.uk', 540, 584, 19, '#8d9ac2', INK, 3);
+  });
+  card.toBlob((blob) => {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'Night Shift stage ' + q.stage + '.png';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 9000);
+  });
+}
+// The same boss, but you do the shooting
+function bout(q, hp) {
+  switchMode(true, { q, hp });
 }
 
 // ---------- The panels under the fight ----------
@@ -1488,6 +1722,21 @@ document.querySelectorAll('#many button').forEach((b) => {
     paintPanels(true);
   };
 });
+// What buying these levels would do, worked out on a throwaway copy
+let promise = { key: '' };
+function promised(id, n) {
+  const key = JSON.stringify([V.training.map((t) => t.level), V.kit, V.rank, V.level, V.stage, V.crew, V.boost > 0]);
+  if (promise.key !== key) promise = { key };
+  const k = id + n;
+  if (!promise[k]) {
+    const twin = structuredClone(S);
+    twin.training[id] += n;
+    const v = NSCore.view(twin).stats;
+    promise[k] = { ...v, gain: (v.dps * (1 + v.shield / 100)) / (V.stats.dps * (1 + V.stats.shield / 100)) - 1 };
+  }
+  return promise[k];
+}
+const percent = (x) => (x < 0.0995 ? (x * 100).toFixed(1) : Math.round(x * 100).toLocaleString('en-GB')) + '%';
 function paintYou() {
   const vals = { damage: small(V.stats.hit) + ' a shot', rate: V.stats.shots.toFixed(1) + ' / sec', crit: (V.stats.crit * 100).toFixed(1) + '%' };
   for (const t of V.training) {
@@ -1496,10 +1745,10 @@ function paintYou() {
     row.querySelector('.lvl').textContent = 'Lv ' + t.level;
     row.querySelector('i').style.width = ((t.level % 25) / 25) * 100 + '%';
     row.querySelector('.goal').textContent = 'Lv ' + t.next + ': ' + (t.next === 25 ? m.effect : { damage: '40% more damage', rate: '20% more damage', crit: 'harder criticals' }[t.id]);
-    row.querySelector('.val').textContent = vals[t.id];
     const b = row.querySelector('.buy');
     const q = many === 1 ? { n: 1, cost: t.cost } : NSCore.quote(S, t.id, many);
     b.innerHTML = '$' + fmt(q.cost) + (many === 1 ? '' : '<small>+' + q.n + '</small>');
+    row.querySelector('.val').innerHTML = vals[t.id] + '<em>+' + percent(promised(t.id, q.n).gain) + ' damage</em>';
     b.disabled = V.coins < t.cost;
   }
   const next = C.ranks[V.rank + 1];
@@ -1509,6 +1758,7 @@ function paintYou() {
   txt('ranknext', !next ? 'Top rank reached' : !next.available ? next.name + ' is coming in a later update' : V.promotion ? 'You have earned ' + next.name + '!' : 'Beat the boss of stage ' + next.stage + ' to become ' + next.name);
   el('promote').hidden = !V.promotion;
   if (V.promotion) txt('promote', 'Become ' + next.name);
+  paintWall();
 }
 el('promote').onclick = () => act('promote');
 const cardButton = (cls, tone) => {
@@ -1743,7 +1993,7 @@ el('route').onclick = () => {
   else go('Done', shut, 'green');
 };
 el('help').onclick = () => {
-  const go = open('How Night Shift works', '<ul class="guide"><li><b>Your survivor fights by himself,</b> also while you are away, for up to 12 hours.</li><li><b>Spend cash under the fight.</b> Hold a button to keep buying. Every 25 levels is a big jump, and there is no last level.</li><li><b>Every stage</b> is three crowds and one big zombie. Beat him within 30 seconds. If he wins you lose nothing, and you go back for him when you are stronger.</li><li><b>Double pay</b> while the game is open, even in another tab.</li><li><b>Pin a missing person</b> on the noticeboard. You find clues, then things of theirs, then them.</li><li><b>Double Acts:</b> each recruit changes how one of your abilities works. Have both in use and it happens by itself.</li><li><b>Bosses at stages 10, 25, 50, 75 and 100</b> let your survivor rank up for good.</li><li><b>Better gear</b> puts on the best things you have found for this stage.</li></ul>');
+  const go = open('How Night Shift works', '<ul class="guide"><li><b>Your survivor fights by himself,</b> also while you are away, for up to 12 hours.</li><li><b>Spend cash under the fight.</b> Hold a button to keep buying. Every 25 levels is a big jump, and there is no last level.</li><li><b>Every stage</b> is three crowds and one big zombie. Beat him within 30 seconds. If he wins you lose nothing, and you go back for him when you are stronger.</li><li><b>Double pay</b> while the game is open, even in another tab.</li><li><b>Photo wall:</b> every big win gets a photograph. Open one to fight him again and see how far you have come.</li><li><b>Pin a missing person</b> on the noticeboard. You find clues, then things of theirs, then them.</li><li><b>Double Acts:</b> each recruit changes how one of your abilities works. Have both in use and it happens by itself.</li><li><b>Bosses at stages ' + C.ranks.slice(1).map((x) => x.stage).join(', ').replace(/, (\d+)$/, ' and $1') + '</b> let your survivor rank up for good.</li><li><b>Better gear</b> puts on the best things you have found for this stage.</li></ul>');
   go('Got it', shut, 'green');
 };
 el('levelbar').onclick = () => {
@@ -1818,6 +2068,7 @@ function paintTop() {
   txt('money', fmt(V.coins));
   txt('scrap', fmt(V.scrap));
   txt('place', 'Stage ' + V.stage);
+  if (V.hourly) txt('wage', '$' + fmt(V.hourly * V.pay) + ' an hour ×2');
   txt('status', V.farm ? (V.hold ? 'Farming' : 'Earning') + ' · Wave ' + (V.step + 1) + '/4' : 'Wave ' + (V.step + 1) + '/4');
   el('progress').style.width = V.progress * 100 + '%';
   txt('power', fmt(V.stats.power / calm()));
@@ -1827,7 +2078,8 @@ function paintTop() {
   txt('tally', fmt(V.total) + ' kills');
   const w = V.kit[0];
   const b = V.block;
-  if (b && V.farm && !V.hold) txt('match', bigOne(b.stage).name + ' beat you with ' + Math.max(1, Math.ceil(b.left * 100)) + '% health left. Get ' + Math.max(1, Math.ceil((Math.min(V.frontier.goal, b.power * 1.1) / V.frontier.power - 1) * 100)) + '% stronger and you go back for more.');
+  const tip = b && V.farm && !V.hold ? ' ' + advice() : '';
+  if (b && V.farm && !V.hold) txt('match', bigOne(b.stage).name + ' beat you with ' + Math.max(1, Math.ceil(b.left * 100)) + '% health left. Get ' + Math.max(1, Math.ceil((Math.min(V.frontier.goal, b.power * 1.1) / V.frontier.power - 1) * 100)) + '% stronger and you go back for more.' + tip);
   else txt('match', w.w === V.match ? C.types[V.match] + ': your ' + w.name + ' does ' + (w.r === 4 ? 85 : 50) + '% more damage' : C.types[V.match] + ': a ' + C.weapons[V.match] + ' does 50% more damage');
   document.querySelector('[data-tab=gear]').classList.toggle('news', better());
   document.querySelector('[data-tab=you]').classList.toggle('news', !!V.promotion);
@@ -1842,8 +2094,9 @@ let moving = null;
 let shooting = null;
 const trialKind = (n) => 11 + ((Math.floor(n / 10) - 1 + 4) % 4);
 class Trial extends Run {
-  constructor() {
+  constructor(bout) {
     super();
+    this.bout = bout;
     this.size(1280, 720);
     this.enemies = [];
     this.outfit = outfit;
@@ -1859,6 +2112,7 @@ class Trial extends Run {
     this.player.x = 228;
   }
   get number() {
+    if (this.bout) return 1;
     return Math.min(48, 8 + this.round * 2);
   }
   step(dt) {
@@ -1875,7 +2129,16 @@ class Trial extends Run {
     p.y = clamp(p.y + dy * dt * 385, this.foot(0), this.foot(6));
     p.walk = Math.abs(dy);
     p.step += dt * 10 * p.walk;
-    if ((this.delay -= dt) <= 0 && this.sent < this.number) {
+    if (this.bout && (this.delay -= dt) <= 0 && !this.sent) {
+      this.sent = 1;
+      const who = bigOne(this.bout.q.stage);
+      const z = this.makeZombie(3, who.k, 1180);
+      z.hp = z.hpMax = this.bout.hp;
+      z.pace = 40;
+      z.stop = 0;
+      this.enemies.push(z);
+      this.began = this.time;
+    } else if (!this.bout && (this.delay -= dt) <= 0 && this.sent < this.number) {
       const last = ++this.sent === this.number && this.round % 5 === 0;
       const k = last ? trialKind(this.round * 2) : [0, 0, 1, 2, 3, 4, 5][Math.floor(Math.random() * Math.min(7, 2 + this.round / 2))];
       const z = this.makeZombie(Math.floor(Math.random() * 7), k, 1310);
@@ -1895,7 +2158,18 @@ class Trial extends Run {
       else this.wall[z.lane] = Math.max(0, this.wall[z.lane] - dt * (z.k.boss ? 110 : 35 + this.round * 3));
       if (z.x < 24) this.lost = true;
     }
-    if (!this.enemies.length && this.sent >= this.number) {
+    if (this.bout && this.sent && !this.enemies.length && !this.ended) {
+      this.ended = true;
+      const { q } = this.bout;
+      const took = (this.time - this.began) * 1000;
+      boom();
+      setTimeout(() => {
+        if (!run?.ended) return;
+        const go = open(bigOne(q.stage).name + ' is down', '<div class="tallies"><div><b>' + seconds(q.time) + '</b>your shift, back then</div><div><b>' + seconds(took) + '</b>you, just now</div></div>');
+        go('Again', () => bout(q, this.bout.hp), 'green');
+        go('Back to shift', () => switchMode(false));
+      }, 700);
+    } else if (!this.bout && !this.enemies.length && this.sent >= this.number) {
       if (this.round === 5 && !V.cert.includes(this.item.w)) this.stamped = this.time;
       NSCore.act(S, 'trial', { w: this.item.w, wave: this.round }, now());
       refresh();
@@ -1981,7 +2255,7 @@ class Trial extends Run {
     dot(x, y, 13, null, INK, 5);
     dot(x, y, 13, null, 'white', 2);
     dot(x, y, 3, '#ffbf35', INK);
-    txt('wave', this.stamped && this.time - this.stamped < 4 ? 'GDS • Certified!' : 'Test ' + this.round + ' • ' + this.kills + ' kills');
+    txt('wave', this.bout ? bigOne(this.bout.q.stage).name + ' • ' + (this.sent ? ((this.ended ? this.done ?? (this.done = this.time) : this.time) - this.began).toFixed(1) : '0.0') + 's' : this.stamped && this.time - this.stamped < 4 ? 'GDS • Certified!' : 'Test ' + this.round + ' • ' + this.kills + ' kills');
     txt('ammo', this.reload ? 'Reloading…' : this.item.name + '  ' + this.left + ' / ' + this.mag);
     txt('ult', this.ult > this.time ? 'Boosted' : this.ult && this.ult + 14 > this.time ? 'Ready in ' + Math.ceil(this.ult + 14 - this.time) + 's' : 'Overdrive');
   }
@@ -1992,9 +2266,9 @@ function letGo() {
   moving = shooting = null;
   keys.clear();
 }
-function switchMode(on) {
+function switchMode(on, bout = null) {
   letGo();
-  run = on ? new Trial() : null;
+  run = on ? new Trial(bout) : null;
   el('stage').classList.toggle('active', on);
   el('manual').hidden = !on;
   el('idle').hidden = on;
@@ -2006,7 +2280,7 @@ function switchMode(on) {
 function pauseTest() {
   letGo();
   const go = open(run.lost ? 'Line overrun' : 'Test paused', '<p>' + run.item.name + ' · ' + plural(run.kills, 'kill') + ' · ' + plural(run.round - 1, 'wave') + ' cleared</p><p>Your best is ' + plural(V.best, 'wave') + '. Your shift is still running.</p>');
-  if (run.lost) go('Try again', () => switchMode(true), 'green');
+  if (run.lost) go('Try again', () => switchMode(true, run.bout), 'green');
   else go('Resume', () => modal.close(), 'green');
   go('Back to shift', () => switchMode(false));
 }
@@ -2074,10 +2348,13 @@ field.onpointerup = field.onpointercancel = (e) => {
 // ---------- The clock ----------
 let lastFrame = 0;
 let lastTop = 0;
+let here = false; // false for the first look after opening the page
 function forward() {
   const before = V;
   if (stale) return;
-  const events = NSCore.advance(S, now());
+  // Being here is a fact the page knows, so it tells the core
+  const events = NSCore.advance(S, now(), here);
+  here = true;
   refresh();
   if (events[0]?.type === 'returned') {
     line2 = [];
@@ -2169,6 +2446,7 @@ function start() {
   scene();
   soundIcon();
   forward();
+  develop();
   tab('you');
   paintTop();
   save();

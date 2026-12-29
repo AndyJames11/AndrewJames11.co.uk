@@ -27,7 +27,7 @@ header{display:flex;align-items:center;gap:8px;padding:8px 0}
 #money:before{content:'$';font:17px/21px B;border-radius:50%;background:#ffcd44;color:#8e4b14;border:2px solid #fff394;width:24px;text-align:center}
 #scrap:before{content:'';background:#73dfcc;height:21px;width:21px;clip-path:polygon(25% 0,75% 0,100% 50%,75% 100%,25% 100%,0 50%,25% 0,40% 30%,30% 50%,40% 70%,60% 70%,70% 50%,60% 30%,40% 30%)}
 header button{padding:8px 11px}
-#pay{font:16px/1 B;text-transform:uppercase;color:#cfc6ff;border:1px solid #8167af;background:#302550;border-radius:9px;padding:9px 11px;white-space:nowrap}#pay b{color:#ffdc76;font:18px/1 B}
+#pay{font:16px/1 B;text-transform:uppercase;color:#cfc6ff;border:1px solid #8167af;background:#302550;border-radius:9px;padding:9px 11px;white-space:nowrap}#pay i{font-style:inherit}#pay b{color:#ffdc76;font:18px/1 B}
 #many{display:flex;align-items:center;gap:7px;justify-content:flex-end;color:#bdc9e3;font:17px B;text-transform:uppercase}#many button{padding:7px 13px;font-size:18px}#many .on{background:linear-gradient(#a981fb,#7c46dc)}
 .buy{flex-wrap:wrap}.buy small{font-size:14px;letter-spacing:0;color:#22543a;display:inline}
 .bump{animation:bump .28s}@keyframes bump{35%{transform:scale(1.13);filter:brightness(1.4)}}
@@ -56,14 +56,18 @@ header button{padding:8px 11px}
 #match{padding:9px 4px;color:#cfc6ff;font-size:14px}
 nav{display:flex;gap:6px;margin-bottom:8px}nav button{flex:1;position:relative;font-size:20px;padding:10px 4px}nav button.on{background:linear-gradient(#a981fb,#7c46dc)}
 .news:after{content:'!';position:absolute;top:-6px;right:-3px;width:22px;height:22px;border-radius:50%;background:#ffdc4a;color:#241b36;font:18px/22px B}
-#desk{display:grid;gap:12px}
-.panel{display:none;background:linear-gradient(135deg,#233055,#18213d);border:2px solid #39496f;border-radius:16px;padding:13px;box-shadow:0 4px 0 #060b18}.panel.on{display:block}
+#desk{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+.panel{min-width:0;display:none;background:linear-gradient(135deg,#233055,#18213d);border:2px solid #39496f;border-radius:16px;padding:13px;box-shadow:0 4px 0 #060b18}.panel.on{display:block}
 .panel>p:first-child{color:#cfd9f5;margin-bottom:11px;line-height:1.4}
 #rankbox{display:flex;align-items:center;gap:10px;border-left:6px solid var(--tone);background:#0e1831;border-radius:9px;padding:9px 13px;margin-bottom:10px}#rankname{color:var(--tone);display:block;font-size:24px}#rankbox div{flex:1}#ranknext{font-size:13px;color:#cfd9f5}
 .up{display:flex;align-items:center;gap:12px;background:#1b2648;border:2px solid #39496f;border-radius:13px;padding:8px 9px 8px 12px;margin-top:8px}
 .dot{width:34px;height:34px;border-radius:50%;border:5px solid var(--tone);background:radial-gradient(var(--tone) 28%,#0e1831 32%);flex-shrink:0}
 .what{flex:1;min-width:0}.what strong{font-size:21px;margin-right:8px}.lvl{color:#bdc9e3;font:16px B}.what .track{margin:5px 0 4px;height:7px}.what .track i{background:#ffe570}.goal{font-size:12px;color:#bdc9e3;display:block}
 .val{font:19px B;color:#99defe;white-space:nowrap;text-align:right}.buy{min-width:104px;font-size:23px;touch-action:none}
+.val em{display:block;font:15px B;color:#8fe39a}
+#wall,#desk,#below{min-width:0;max-width:100%}#photos{display:flex;gap:12px;overflow-x:auto;padding:6px 3px 9px}.polaroid{flex:0 0 150px;display:flex;flex-direction:column;align-items:center;gap:3px;background:#f7f2e4;color:#26304f;padding:7px 7px 9px;border-radius:5px;text-shadow:none;transform:rotate(-1.4deg)}.polaroid:nth-child(even){transform:rotate(1.2deg)}.polaroid canvas{width:136px!important;height:94px!important;border-radius:2px}.polaroid strong{font:17px/1.05 B;text-align:center}.polaroid small{font:700 12px N;color:#5f6b8c;letter-spacing:0;text-transform:none}#wall{margin-top:16px}#wall .gearhead{flex-wrap:wrap}#wall .gearhead small{color:#bdc9e3}
+.thennow{display:grid;grid-template-columns:1fr 1fr;gap:14px}.thennow figure{margin:0;background:#f7f2e4;color:#26304f;border-radius:6px;padding:9px;position:relative}.thennow canvas{width:100%!important;height:auto!important;aspect-ratio:480/330;display:block;border-radius:3px}.thennow figcaption{position:absolute;left:15px;top:14px;z-index:1;background:#26304f;color:#fff7da;font:19px/1 B;text-transform:uppercase;padding:6px 10px;border-radius:7px}.thennow .time{display:block;font:42px/1 B;color:#c2543c;margin:9px 4px 3px}.thennow #clock.done{color:#2f9e57}.thennow ul{list-style:none;margin:0 4px;padding:0;font:700 14px/1.5 N}.thennow ul b{background:#26304f;border-radius:5px;padding:0 6px}#ratio b{background:none;color:#2f9e57;font:22px/1 B;padding:0}.quote{min-height:1.5em;font-size:17px;color:#ffe9a8!important}.snap{animation:snap .4s}@keyframes snap{0%{filter:brightness(3.4)}100%{filter:none}}
+@media(max-width:560px){.thennow{gap:8px}.thennow .time{font-size:29px}.thennow figure{padding:6px}.thennow ul{font-size:12px}.thennow figcaption{font-size:15px;left:9px;top:9px;padding:4px 7px}}
 .list{display:grid;grid-template-columns:repeat(auto-fill,minmax(262px,1fr));gap:9px}
 .card{position:relative;justify-content:flex-start;text-align:left;text-transform:none;font:13px/1.35 N;border:2px solid var(--tone);background:linear-gradient(120deg,color-mix(in srgb,var(--tone) 20%,#1b2648),#1b2648 70%);padding:9px}
 .card canvas{width:66px;height:66px;flex-shrink:0}.card.tall canvas{width:104px;height:108px}.card div{min-width:0}.card span{display:block;color:#d7dff8}.card small{color:var(--tone);font-size:14px;letter-spacing:.6px}.card .act{color:#ffe570;margin-top:3px}
@@ -118,7 +122,7 @@ main.active #beta,main.active header,main.active #skills,main.active #strip,main
 <div id="panel" hidden></div>
 <main id="stage">
 <div id="beta"><b>BETA</b><span>Night Shift may not be permanent. Progress is saved on this device only.</span><a href="./">&lsaquo; Survival</a></div>
-<header><div id="logo"><small>CORPSE CONTROL</small>NIGHT <em>SHIFT</em></div><div class="spacer"></div><span id="pay" title="You earn double while the game is open">On shift <b>×2 pay</b></span><span class="cash" id="money"></span><span class="cash" id="scrap"></span><button id="sound"></button><button id="help" aria-label="How Night Shift works">?</button></header>
+<header><div id="logo"><small>CORPSE CONTROL</small>NIGHT <em>SHIFT</em></div><div class="spacer"></div><span id="pay" title="You earn double while the game is open"><i>On shift</i> <b id="wage">×2 pay</b></span><span class="cash" id="money"></span><span class="cash" id="scrap"></span><button id="sound"></button><button id="help" aria-label="How Night Shift works">?</button></header>
 <div id="arena"><canvas id="field"></canvas>
 <div id="idle"><div id="location"><small id="status"></small><strong id="place"></strong><span class="track"><i id="progress"></i></span></div><button id="route">Stages</button><button id="toast" hidden></button><div id="log" role="status" hidden></div></div>
 <div id="manual" hidden><div id="wave"></div><button id="pause">Pause</button><div id="ammo"></div><button id="ult" class="gold">Overdrive</button></div></div>
@@ -127,7 +131,7 @@ main.active #beta,main.active header,main.active #skills,main.active #strip,main
 <div id="below"><div id="match"></div>
 <nav><button data-tab="you">You</button><button data-tab="abilities">Abilities</button><button data-tab="crew">Crew</button><button data-tab="board">Missing</button><button data-tab="gear">Gear</button></nav>
 <div id="desk">
-<section class="panel" id="you"><div id="rankbox"><div><strong id="rankname"></strong><span id="ranknext"></span></div><button id="promote" class="gold" hidden></button></div><div id="many" role="group" aria-label="How many to buy"><span>Buy</span><button data-n="1" class="on">×1</button><button data-n="10">×10</button><button data-n="max">Max</button></div><div id="upgrades"></div></section>
+<section class="panel" id="you"><div id="rankbox"><div><strong id="rankname"></strong><span id="ranknext"></span></div><button id="promote" class="gold" hidden></button></div><div id="many" role="group" aria-label="How many to buy"><span>Buy</span><button data-n="1" class="on">×1</button><button data-n="10">×10</button><button data-n="max">Max</button></div><div id="upgrades"></div><div id="wall" hidden><div class="gearhead"><strong>Photo wall</strong><small>Fight them again and see how far you have come</small></div><div id="photos"></div></div></section>
 <section class="panel" id="abilities"><p>Ability cards come from clearing stages. Finding one again makes it stronger.</p><div id="abilitylist" class="list"></div></section>
 <section class="panel" id="crew"><p>Two people can join you on shift. Each one changes how one of your abilities works.</p><div id="crewlist" class="list"></div></section>
 <section class="panel" id="board"><p>Somebody out there needs finding. Pin a poster and the search goes on while you fight, and while you are away.</p><div id="posters"></div></section>
