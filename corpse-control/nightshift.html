@@ -94,6 +94,7 @@ nav{display:none}
 @media(max-width:700px){#earn{font-size:12px;gap:7px;padding:6px}#earn strong{font-size:16px}#earn .why{display:none}#money{font-size:14px}}
 @media(max-width:650px){.toolbar{gap:10px}#weapon{font-size:16px}#stats{gap:6px}#stats div{min-width:0}#earn .track{min-width:16px}#earn{white-space:nowrap}#tally{font-size:11px}}
 @media(max-width:360px){#tally{display:none}#money,#scrap{font-size:12px}#logo{font-size:16px}}
+.item.picked{outline:3px solid #ffdc4a;outline-offset:-3px;filter:brightness(1.25)}.item.picked:after{content:'✓';position:absolute;top:4px;right:4px;width:24px;height:24px;line-height:24px;border-radius:50%;background:#ffdc4a;color:#241b36;font:bold 17px/24px sans-serif}
 </style></head>
 <body>
 <div id="panel" hidden></div>
@@ -112,16 +113,16 @@ nav{display:none}
 <div id="manual" hidden><div id="wave"></div><button id="pause">Pause</button><div id="ammo"></div><button id="power" class="gold">Overdrive</button></div>
 </div>
 <section id="desk">
-<button id="earn" aria-label="How kills, levels and gear work"><strong id="rank"></strong><span class="track"><i id="bar"></i></span><span id="next"></span><span id="tally"></span><span class="why">How to level up</span></button>
+<button id="earn" aria-label="What your level does"><strong id="rank"></strong><span class="track"><i id="bar"></i></span><span id="next"></span><span id="tally"></span><span class="why" id="why"></span></button>
 <div class="toolbar"><div><small>ON DUTY</small><h2 id="weapon"></h2></div><div id="stats"></div><div class="spacer"></div><button class="green" id="test">Testing Grounds</button></div>
 <div class="strategy"><span id="match"></span><button id="best" class="green" hidden></button></div><div class="grid">
 <article><h3>Loadout <span id="rating"></span></h3><div id="kit" class="cards"></div></article>
 <article><h3>Latest finds <button id="all">Inventory ↗</button></h3><div id="finds" class="cards"></div></article>
 </div>
-<footer><span id="save"></span><button id="cert" class="plain">Certificates</button><button class="plain" id="report">Shift report</button><span>GDS • 0.03</span></footer>
+<footer><span id="save"></span><button id="cert" class="plain">Certificates</button><button class="plain" id="report">Shift report</button><span>GDS • 0.04</span></footer>
 </section>
 <div id="tips" hidden>W / S or arrows to move　 ·　 Hold to shoot　 ·　 R reload　 ·　 Space overdrive　 ·　 Esc pause</div>
 <nav><button id="mroute">Stages</button><button id="mkit">Gear</button><button id="mall">Inventory</button><button id="mtest">Test</button></nav></main>
 <dialog id="modal"></dialog>
 <script data-cfasync="false" src="art-kit.js"></script>
-<script data-cfasync="false" src="nightshift-003-shared.js"></script></body></html>
+<script data-cfasync="false" src="nightshift-004.js"></script></body></html>
