@@ -1484,8 +1484,8 @@ function picture(node, o, b = { hp: 1, rise: 1, flash: 0, fall: 0 }) {
   return drawOn(node, 480, 330, () => snapshot(o, b));
 }
 // What the core remembers, in the shape the pictures want
-const then = (q) => ({ stage: q.stage, w: q.weapon?.w ?? 0, r: q.weapon?.r ?? 0, crew: q.crew || [], look: q.look });
-const today = (stage) => ({ stage, w: V.kit[0].w, r: V.kit[0].r, crew: V.crew, look: outfit });
+const then = (q) => ({ stage: q.stage, w: q.weapon?.w ?? 0, r: q.weapon?.r ?? 0, crew: (q.crew || []).filter(Boolean), look: q.look });
+const today = (stage) => ({ stage, w: V.kit[0].w, r: V.kit[0].r, crew: V.crew.filter(Boolean), look: outfit });
 const mini = (q, scale = 0.42) => {
   const big = picture(document.createElement('canvas'), then(q));
   const n = document.createElement('canvas');
@@ -1496,6 +1496,7 @@ const mini = (q, scale = 0.42) => {
 };
 function develop() {
   for (const q of V.records || []) if (!q.look) act('look', { id: q.id, look: outfit });
+  for (const p of V.promotions || []) if (p.id <= V.rank) reveals.push(() => rankCard(p.id));
 }
 let wallKey = '';
 function paintWall() {
@@ -1506,7 +1507,7 @@ function paintWall() {
   wallKey = key;
   const box = el('photos');
   box.innerHTML = '';
-  for (const q of [...list].reverse()) {
+  for (const q of list) {
     const b = make('button', 'polaroid');
     b.append(mini(q), make('strong', '', bigOne(q.stage).name), make('small', '', 'Stage ' + q.stage + ' · ' + seconds(q.time)));
     b.onclick = () => compare(q.id);
