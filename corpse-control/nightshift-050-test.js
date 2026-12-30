@@ -441,3 +441,48 @@ test('seals can be banked, each breaks just once, no offline reroll',()=>{
 test('a malformed luck ledger cannot silently reset',()=>{
  const s=fresh();s.luck.vial=-1;assert.throws(()=>load(JSON.stringify(s),0));
 });
+
+test('both late catalysts can drop on the first eligible kill',()=>{
+ for(const found of [3,4]){
+  const s=fresh();s.pin=null;s.luck.found=found;s.lootSeed=830223;
+  const events=advance(s,1000,true);
+  assert.equal(s.luck.found,found+1);
+  assert.equal(events.find(e=>e.type==='catalyst').target,events.find(e=>e.type==='kill').target);
+ }
+});
+
+// Exercise the page's actual save decisions without booting the renderer.
+function openSaves(store){
+ const src=require('node:fs').readFileSync(require.resolve('./nightshift-050-view.js'),'utf8');
+ const saving=src.slice(src.indexOf('const KEY = C.key;'),src.indexOf('// ---------- Sound'));
+ const buttons=new Map();
+ require('node:vm').runInNewContext(saving+'\nfunction start(){save()} if(begin()) start();',{
+  NSCore:C,C:content,now:()=>0,modal:{close(){}},txt(){},addEventListener(){},
+  localStorage:{getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,v)},
+  open:()=>{buttons.clear();return (label,fn)=>buttons.set(label,fn)}
+ });
+ return buttons;
+}
+const {key,previousKey,legacyKey}=content;
+const oldPair=()=>new Map([[previousKey,'{bad'],[legacyKey,JSON.stringify(legacy())]]);
+test('recover v1 only on request, preserving both sources across reload',()=>{
+ const store=oldPair(),original=new Map(store),buttons=openSaves(store);
+ assert.deepEqual(store,original);
+ buttons.get('Recover earlier shift')();
+ assert.equal(store.get(key),save(load(original.get(legacyKey),0)));
+ const recovered=new Map(store);openSaves(store);assert.deepEqual(store,recovered);
+ for(const [k,v] of original)assert.equal(store.get(k),v);
+});
+test('a valid v2 wins and damaged v1 is never offered',()=>{
+ const store=oldPair();store.set(previousKey,save(fresh()));openSaves(store);
+ assert.equal(load(store.get(key),0).cleared,0);
+ store.delete(key);store.set(previousKey,'bad');store.set(legacyKey,'{}');
+ assert.deepEqual([...openSaves(store).keys()],['Start fresh']);assert.ok(!store.has(key));
+});
+test('another tab changing any save cancels pending recovery',()=>{
+ for(const k of [key,previousKey,legacyKey]){
+  const store=oldPair(),buttons=openSaves(store);store.set(k,save(fresh()));
+  const expected=new Map(store);buttons.get('Recover earlier shift')();
+  assert.deepEqual(store,expected);assert.ok(buttons.has('Use this tab instead'));
+ }
+});

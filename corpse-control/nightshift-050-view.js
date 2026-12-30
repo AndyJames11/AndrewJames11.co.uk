@@ -41,7 +41,7 @@ const button = (parent, text, fn, cls = '') => {
 };
 
 // ---------- Saving ----------
-// v1 is never written. A damaged v2 is kept aside before anything replaces it.
+// v1 is never written. Recovery writes only to the current slot.
 const KEY = C.key;
 let lastText = null;
 let stale = false;
@@ -100,14 +100,31 @@ function begin() {
   return older();
 }
 function older() {
-  const from = read(C.previousKey) === null ? C.legacyKey : C.previousKey;
-  const text = read(from);
+  const previous = read(C.previousKey);
+  const from = previous === null ? C.legacyKey : C.previousKey;
+  const text = previous ?? read(C.legacyKey);
   try {
     S = NSCore.load(text, now());
     moved = text !== null;
     return true;
   } catch {
-    // Neither copy is touched, so either can still be recovered
+    // Validate independently. Recovery creates v3 and leaves both sources untouched.
+    const legacy = previous === null ? null : read(C.legacyKey);
+    let fallback;
+    if (legacy !== null) {
+      try { fallback = NSCore.load(legacy, now()); } catch { /* No usable fallback. */ }
+    }
+    if (fallback) {
+      const act = open('An earlier shift is safe', '<p>Your more recent save could not be read. The earlier one reached stage ' + (fallback.cleared + 1) + '. Both original saves will stay on this device.</p>');
+      act('Recover earlier shift', () => {
+        if (read(KEY) !== lastText || read(C.previousKey) !== previous || read(C.legacyKey) !== legacy) return outdated();
+        S = fallback;
+        moved = true;
+        modal.close();
+        start();
+      }, 'green');
+      return false;
+    }
     const act = open('Your save needs checking', '<p>Nothing has been overwritten. You can start a fresh shift and keep the old save for recovery, or leave this page as it is.</p>');
     act('Start fresh', () => {
       if (!keepCopy(from, text)) return cannotKeep();
@@ -1330,6 +1347,7 @@ function open(title, html, wide = false) {
   modal.className = wide ? 'wide' : '';
   modal.innerHTML = '<button class="close" aria-label="Close">✕</button><h2>' + title + '</h2>' + html + '<div class="row" id="actions"></div>';
   modal.querySelector('.close').onclick = shut;
+  if (!S) modal.querySelector('.close').remove(); // Closing before start would leave a frozen screen.
   if (!modal.open) modal.showModal();
   modal.focus();
   modal.scrollTop = 0;

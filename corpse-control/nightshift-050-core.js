@@ -1,5 +1,5 @@
 // Night Shift 0.05 | pure browser and CommonJS contract. All times in ms.
-// Storage belongs to the page. Read v2 first, only try v1 if v2 is absent.
+// Storage belongs to the page. Prefer v3, then v2. Offer valid v1 if v2 is damaged.
 // load(null,now) creates a running game. On error preserve both originals.
 // advance(state,now) returns events. act(state,name,details,now) settles time
 // first, even on failure. Consume {ok,reason,events} before the next view.
@@ -288,7 +288,7 @@ function credit(s,t,out){
   if(i>=0&&roll(s,f.clue,s.pin,1/[70,340,1400,5200,28000,115000][i],w))search(s,out);
  }
  const next=Math.max(s.rank,s.grandfather,f.found)+1;
- if(next<=5&&roll(s,f,'vial',1/[480,3100,27500,185000,1100000][next-1],w)){
+ if(next<=5&&roll(s,f,'vial',1/[480,3100,27500,1650000,5900000][next-1],w)){
   f.found=next;
   emit(out,s,'catalyst',{rank:next,target:t.id});
  }
