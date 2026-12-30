@@ -1,4 +1,4 @@
-// Night Shift 0.05: everything you see and touch. The rules live in nightshift-050-core.js (NSCore),
+// Night Shift 0.06: everything you see and touch. The rules live in nightshift-050-core.js (NSCore),
 // the recruits' looks in nightshift-050-art.js, and the shared art in art-kit.js.
 // This file never changes the state itself. It sends NSCore.act() and draws what NSCore reports.
 'use strict';
@@ -100,7 +100,8 @@ function begin() {
   return older();
 }
 function older() {
-  const text = read(C.legacyKey);
+  const from = read(C.previousKey) === null ? C.legacyKey : C.previousKey;
+  const text = read(from);
   try {
     S = NSCore.load(text, now());
     moved = text !== null;
@@ -109,7 +110,7 @@ function older() {
     // Neither copy is touched, so either can still be recovered
     const act = open('Your save needs checking', '<p>Nothing has been overwritten. You can start a fresh shift and keep the old save for recovery, or leave this page as it is.</p>');
     act('Start fresh', () => {
-      if (!keepCopy(C.legacyKey, text)) return cannotKeep();
+      if (!keepCopy(from, text)) return cannotKeep();
       S = NSCore.load(null, now());
       modal.close();
       start();
@@ -128,7 +129,7 @@ function cannotKeep() {
   open('Can’t keep a copy', '<p>This browser would not store a copy of your old save, so nothing has been changed. Free up some space or allow storage for this site, then reload.</p>')('Reload', () => location.reload(), 'green');
 }
 function rescue(text) {
-  const has = read(C.legacyKey) !== null;
+  const has = read(C.previousKey) !== null || read(C.legacyKey) !== null;
   const act = open('Your save needs checking', '<p>Something is wrong with your newest Night Shift save. A copy will be kept, whatever you choose.</p>');
   act(has ? 'Go back to my older save' : 'Start fresh', () => {
     if (!keepCopy(KEY, text)) return cannotKeep();
@@ -864,7 +865,7 @@ let gain = null;
 let lastNumber = 0;
 let lastClear = -9;
 let row = 0; // place in a run of kills from the same shot, so they fall one after another
-const news = new Set(['record', 'recruit', 'abilityReady', 'abilityLevel', 'promoted', 'drop', 'yardItem', 'clue']);
+const news = new Set(['catalyst', 'record', 'recruit', 'abilityReady', 'abilityLevel', 'promoted', 'drop', 'yardItem', 'clue']);
 // Everything the core reports comes through here once, whoever asked for it
 function tell(events) {
   const covered = document.hidden || modal.open || !!run;
@@ -880,7 +881,7 @@ function tell(events) {
       continue;
     }
     if (e.type === 'firstDoubleAct') unseen.add(e.id);
-    else if (e.type === 'drop') finds.unshift(e.item.id);
+    else if (e.type === 'drop') continue;
     else if (news.has(e.type)) show(e);
   }
 }
@@ -931,7 +932,7 @@ function show(e) {
         topple(z, e.kind === 'car' || e.kind === 'geoffrey');
         // How each gun shows off when it is far too strong for them
         if (V.stats.power > V.goal * 6 && fx.length < 90) overkill(z);
-        loot(z.x, z.y - 40, 'money', z.boss ? 14 : z.b ? 6 : fx.length > 45 ? 0 : 1);
+
       }
       if (z.b) {
         burst(z.x, z.y - z.tall / 2, z.boss ? 170 : 110);
@@ -964,9 +965,20 @@ function show(e) {
       iceRing(inLineFront());
       break;
     }
+    case 'catalyst':
+      if (!modal.open && !document.hidden && !run) {
+        banner('SEALED CATALYST', C.ranks[e.rank].name.toUpperCase() + ' • CHECK YOUR SURVIVOR', tones[e.rank], 3);
+        tune([440, 659, 880, 1319, 1760], .12);
+        toast('Catalyst found', 'Break the seal to change your survivor', tones[e.rank], inspectVial);
+      }
+      break;
+    case 'coins':
+    case 'salvage':
+      if (fx.length < 70) loot(Math.min(W - 70, z?.x || inLineFront()), (z?.y || 370) - 40, e.type === 'coins' ? 'money' : 'scrap', e.first ? 9 : z?.b ? 5 : 1);
+      break;
     case 'drop':
       gearDrop(e.item, Math.min(W - 130, inLineFront() + 40), 385);
-      finds.unshift(e.item.id);
+
       break;
     case 'multi':
       if (e.kills >= 4 && e.source === 'hero' && clock - lastMulti > 1.6) {
@@ -975,19 +987,19 @@ function show(e) {
       }
       break;
     case 'patrol':
-      loot(Math.min(W - 160, inLineFront() + 80), 330, 'scrap', 1);
+
       break;
     case 'failed': {
       const who = bigOne(e.stage).name;
       const left = Math.max(1, Math.ceil(e.left * 100));
       banner(left <= 25 ? 'SO CLOSE!' : who.toUpperCase() + ' GOT AWAY', left <= 25 ? 'HE HAD ' + left + '% LEFT' : left + '% HEALTH LEFT', '#ffb347', 2.4);
-      say('Nothing lost. You earn on stage ' + (e.stage - 1) + ' and go back for ' + who + ' when you are stronger.');
+      say('Nothing lost. You fight easier zombies and go back for ' + who + ' when you are stronger.');
       tune([392, 330, 262], 0.12);
       break;
     }
     case 'stage':
       if (e.cleared) {
-        loot(Math.min(W - 160, inLineFront() + 80), 330, 'scrap', 3);
+
         // Racing through easy stages should feel like racing, not like reading
         if (e.cleared % 10 === 0) after(1.2, () => banner('OFF TO ' + places[placeOf(e.stage)][1].toUpperCase(), 'STAGE ' + e.stage, '#81f2da', 1.6));
         else if (clock - lastClear > 6) banner('STAGE ' + e.cleared + ' CLEARED', 'KEEP PUSHING', '#a8f060', 1.2);
@@ -1070,7 +1082,7 @@ function overkill(z) {
 let newYard = null;
 let cheer = 0;
 let returned = null;
-const finds = [];
+
 const known = new Set();
 const inLineFront = () => Math.min(W - 60, leader()?.x ?? W * 0.6);
 function zap(a, b) {
@@ -1383,7 +1395,7 @@ function photo(id, w = 300, h = 200) {
 // The most useful thing you could do about a boss who keeps winning
 function advice() {
   const cheap = Math.min(...V.training.map((t) => t.cost));
-  if (V.promotion) return 'You have a new rank waiting.';
+  if (V.promotion) return 'You found a sealed catalyst.';
   if (better()) return 'There is better gear in your bag.';
   if (V.coins >= cheap * 3) return 'You can afford upgrades right now.';
   const m = V.frontier.match;
@@ -1413,7 +1425,7 @@ function meet(id) {
 function learn(id) {
   known.add(id);
   const a = byId(C.abilities, id);
-  const go = open('New ability', '<div class="big" id="pic"></div><h2 class="centre" style="color:' + tones[a.rarity] + '">' + a.name + '</h2><p class="centre">' + C.rarities[a.rarity] + ' · every ' + a.cooldown / 1000 + 's</p><p class="centre">' + a.description + '</p><p class="centre">' + (!V.slots.includes(id) ? 'You need a free slot to use it. ' + (V.slotCount < 2 ? 'The next one opens after 5 minutes on shift.' : 'Swap it in from Abilities.') : V.auto ? 'Auto is on, so it fires by itself as soon as it is ready.' : 'Auto is off. Tap it under the fight when it lights up.') + '</p>');
+  const go = open('New ability', '<div class="big" id="pic"></div><h2 class="centre" style="color:' + tones[a.rarity] + '">' + a.name + '</h2><p class="centre">' + C.rarities[a.rarity] + ' · every ' + a.cooldown / 1000 + 's</p><p class="centre">' + a.description + '</p><p class="centre">' + (!V.slots.includes(id) ? 'You need a free slot to use it. ' + (V.slotCount < 2 ? 'Find a second ability to unlock a slot.' : 'Swap it in from Abilities.') : V.auto ? 'Auto is on, so it fires by itself as soon as it is ready.' : 'Auto is off. Tap it under the fight when it lights up.') + '</p>');
   el('pic').append(abilityIcon(id));
   tune([659, 784, 1047]);
   go('Nice', shut, 'green');
@@ -1426,7 +1438,7 @@ function rankCard(rank) {
   });
   el('pic').append(n);
   tune([392, 523, 659, 784, 1047, 1319], 0.1);
-  const q = (V.records || []).find((x) => x.stage === C.ranks[rank].stage);
+  const q = (V.records || []).find((x) => x.id === V.promotions?.find(p => p.id === rank)?.record);
   if (V.promotions) act('ackPromotion', { id: rank });
   if (q) go('See the photograph', () => compare(q.id));
   go('Back to work', shut, 'gold');
@@ -1438,7 +1450,11 @@ function report(e, before) {
     return r.clues.slice(from, p.clues).map((q) => '<li>' + q + '</li>');
   });
   const pinned = byId(C.recruits, V.pin);
-  const go = open('Shift report', '<small>While you were away · ' + span(e.elapsed / 1000) + '</small><div class="tallies"><div><b>' + fmt(e.kills) + '</b>zombies</div><div><b>$' + fmt(e.cents / 100) + '</b>earned</div><div><b>' + e.drops + '</b>found</div><div><b>' + e.stages + '</b>' + (e.stages === 1 ? 'stage' : 'stages') + '</div></div>' + (posters.length ? '<div class="info"><small>Search update</small><ul>' + posters.join('') + '</ul>' + (pinned && !e.recruits.length ? '<p>Still looking for ' + pinned.name + '.</p>' : '') + '</div>' : pinned ? '<p>The search goes on for ' + pinned.name + '.</p>' : '') + '<p>Everything has been added already. While the game is open, even in another tab, you earn <b>double</b>.</p>');
+  const bestFind = V.bag.filter(o => o.id > Math.max(4,...before.bag.concat(before.kit).map(x=>x.id))).sort((a,b)=>b.r-a.r || b.value-a.value)[0];
+  const highlight = bestFind ? '<div class="info"><small>Best find</small><b style="color:' + tones[bestFind.r] + '">' + C.rarities[bestFind.r] + ' ' + bestFind.name + '</b> · Lv ' + bestFind.level + '</div>' : '';
+  const go = open('Shift report', '<small>While you were away · ' + span(e.elapsed / 1000) + '</small><div class="tallies"><div><b>' + fmt(e.kills) + '</b>zombies</div><div><b>$' + fmt(e.cents / 100) + '</b>earned</div><div><b>' + e.drops + '</b>found</div><div><b>' + e.stages + '</b>' + (e.stages === 1 ? 'stage' : 'stages') + '</div></div>' + (posters.length ? '<div class="info"><small>Search update</small><ul>' + posters.join('') + '</ul>' + (pinned && !e.recruits.length ? '<p>Still looking for ' + pinned.name + '.</p>' : '') + '</div>' : pinned ? '<p>The search goes on for ' + pinned.name + '.</p>' : '') + highlight + (V.promotion ? '<p class="centre">A sealed catalyst is waiting.</p>' : ''));
+  if (V.promotion) go('Inspect vial', inspectVial, 'gold');
+  if (bestFind) go('See find', () => detail(bestFind.id));
   go('Continue', shut, 'green');
   for (const id of e.recruits) reveals.push(() => meet(id));
 }
@@ -1669,7 +1685,7 @@ function tab(id) {
 }
 let lastPaint = '';
 function paintPanels(force) {
-  const key = JSON.stringify([current, V.coins, V.scrap, V.kit, V.bag.length, V.crew, V.slots, V.training, V.rank, V.cleared, V.level, V.posters.map((p) => [p.clues, p.found, p.pinned, Math.floor(p.progress * 200)]), V.abilities.map((a) => a.level)]);
+  const key = JSON.stringify([current, V.coins, V.scrap, V.kit, V.bag.length, V.crew, V.slots, V.training, V.promotion, V.rank, V.cleared, V.level, V.posters.map((p) => [p.clues, p.found, p.pinned, Math.floor(p.progress * 200)]), V.abilities.map((a) => a.level)]);
   if (!force && key === lastPaint) return;
   if (!force && holding) return;
   lastPaint = key;
@@ -1756,12 +1772,25 @@ function paintYou() {
   const r = el('rankbox');
   r.style.setProperty('--tone', tones[V.rank]);
   txt('rankname', C.ranks[V.rank].name + ' survivor');
-  txt('ranknext', !next ? 'Top rank reached' : !next.available ? next.name + ' is coming in a later update' : V.promotion ? 'You have earned ' + next.name + '!' : 'Beat the boss of stage ' + next.stage + ' to become ' + next.name);
+  txt('ranknext', !next ? 'No further changes detected.' : V.promotion ? next.name + ' catalyst found • +35% damage' : 'Any zombie could drop a catalyst.');
+  r.classList.toggle('ready', !!V.promotion);
+  r.style.setProperty('--next', tones[V.promotion || V.rank]);
+  el('sample').innerHTML = vial(V.promotion || 0);
   el('promote').hidden = !V.promotion;
-  if (V.promotion) txt('promote', 'Become ' + next.name);
+  if (V.promotion) txt('promote', 'Inspect vial');
   paintWall();
 }
-el('promote').onclick = () => act('promote');
+function vial(i) {
+  return '<svg viewBox="0 0 84 96" aria-hidden="true" style="color:' + tones[i] + '"><g transform="rotate(13 42 52)" stroke="#060e21" stroke-width="5" stroke-linejoin="round"><rect x="31" y="6" width="22" height="20" rx="4" fill="#c17c50"/><path d="M23 18H61V30H56V71A14 14 0 0 1 28 71V30H23Z" fill="#304b69"/><path d="M32 45Q40 39 52 44V71A10 10 0 0 1 32 71Z" stroke="none" fill="currentColor"/><path d="M34 33V58M28 23H52" stroke="#e0fcff" stroke-linecap="round" stroke-width="4"/><circle cx="45" cy="53" r="3" fill="white" stroke="none"/></g><path d="M65 41L68 51L77 54L68 57L65 67L62 57L53 54L62 51Z" fill="white"/></svg>';
+}
+function inspectVial() {
+  const i = V.promotion;
+  if (!i) return tab('you');
+  const go = open('Unmarked sample', '<div class="sample" style="--next:' + tones[i] + '">' + vial(i) + '</div><h2 class="centre" style="color:' + tones[i] + '">' + C.ranks[i].name + ' catalyst</h2><p class="centre">Permanent +35% damage' + (i === 1 ? ' and a third ability slot' : '') + '.</p><p class="centre">“It was sealed when we found it.”</p>');
+  go('Break the seal', () => { shut(); if (V.promotion === i) act('promote'); }, 'gold');
+  go('Keep for later', shut);
+}
+el('promote').onclick = inspectVial;
 const cardButton = (cls, tone) => {
   const b = make('button', 'card ' + cls);
   b.style.setProperty('--tone', tone);
@@ -1840,7 +1869,7 @@ function paintBoard() {
     } else {
       const pic = silhouette(p.id, 150, 150, 0.95, '#2a2733').cloneNode();
       pic.getContext('2d').drawImage(silhouette(p.id, 150, 150, 0.95, '#2a2733'), 0, 0);
-      b.append(make('strong', '', 'Missing'), pic, make('span', 'track', '<i style="width:' + p.progress * 100 + '%"></i>'), make('span', '', p.pinned ? 'Searching · ' + span((r.search * (1 - p.progress)) / 1000) : p.clues ? plural(p.clues, 'clue') + ' found' : 'No clues yet'));
+      b.append(make('strong', '', 'Missing'), pic, make('span', 'track', '<i style="width:' + p.progress * 100 + '%"></i>'), make('span', '', p.pinned ? 'Pinned · ' + p.clues + '/4 clues' : p.clues ? plural(p.clues, 'clue') + ' found' : 'No clues yet'));
     }
     b.onclick = () => openPoster(p.id);
     box.append(b);
@@ -1851,7 +1880,7 @@ function openPoster(id) {
   const p = byId(V.posters, id);
   if (p.found) return chooseMate(r);
   const clues = r.clues.map((q, i) => '<li class="' + (i < p.clues ? '' : 'off') + '">' + (i < p.clues ? q : 'Still looking…') + '</li>').join('');
-  const go = open('Missing person', '<div class="big" id="pic"></div><p class="centre" style="color:' + tones[r.rarity] + '">' + C.rarities[r.rarity] + '</p><div class="info"><small>Clues</small><ul>' + clues + '</ul></div><p>' + (p.pinned ? 'The search is on, about ' + span((r.search * (1 - p.progress)) / 1000) + ' to go. It carries on while you are away.' : 'Pin this poster and the search goes on while you fight, and while you are away. You never lose a clue.') + '</p>');
+  const go = open('Missing person', '<div class="big" id="pic"></div><p class="centre" style="color:' + tones[r.rarity] + '">' + C.rarities[r.rarity] + '</p><div class="info"><small>Clues</small><ul>' + clues + '</ul></div><p>' + (p.pinned ? 'Any zombie can drop the next clue. Find all four to bring them home.' : 'Pin this poster and the search goes on while you fight, and while you are away. You never lose a clue.') + '</p>');
   const pic = silhouette(id, 190, 180, 1.2, '#0b1020').cloneNode();
   pic.getContext('2d').drawImage(silhouette(id, 190, 180, 1.2, '#0b1020'), 0, 0);
   el('pic').append(pic);
@@ -1899,7 +1928,7 @@ function detail(id) {
   if (!o) return shut();
   const old = V.kit[o.s];
   const w = o.w;
-  const go = open(o.name, '<div class="heroitem" id="pic"></div><p class="centre"><b style="color:' + tones[o.r] + '">' + C.rarities[o.r] + '</b> · ' + C.slots[o.s] + ' · Lv ' + o.level + '</p><div class="info"><b>' + (o.s ? '+' + o.value + attr[o.s] : fmt(o.value) + ' damage a second') + '</b>' + (eq ? '' : '<br>You have on: ' + (old.s ? '+' + old.value + attr[old.s] : fmt(old.value))) + '<br>Upgrades ' + o.u + ' / 10 · Quality +' + o.b + '%' + (o.s ? '' : '<br>' + (o.r === 4 ? 85 : 50) + '% more damage to ' + ['runners', 'zombies in single file', 'crowds', 'bosses', 'groups'][w]) + '</div>' + (eq && o.cost ? '<p>Upgrade costs $' + fmt(o.cost.coins) + ' and ' + o.cost.scrap + ' scrap.</p>' : ''));
+  const go = open(o.name, '<div class="heroitem" id="pic"></div><p class="centre"><b style="color:' + tones[o.r] + '">' + C.rarities[o.r] + '</b> · ' + C.slots[o.s] + ' · Lv ' + o.level + '</p><div class="info"><b>' + (o.s ? '+' + o.value + attr[o.s] : fmt(o.value) + ' damage a second') + '</b>' + (eq ? '' : '<br>You have on: ' + (old.s ? '+' + old.value + attr[old.s] : fmt(old.value))) + '<br>Upgrades ' + o.u + ' / 10 · Quality +' + o.b + '%' + (o.bonus ? '<br><b style="color:#ffe570">Exceptional roll • +' + o.bonus + '% included</b>' : '') + (o.s ? '' : '<br>' + (o.r === 4 ? 85 : 50) + '% more damage to ' + ['runners', 'zombies in single file', 'crowds', 'bosses', 'groups'][w]) + '</div>' + (eq && o.cost ? '<p>Upgrade costs $' + fmt(o.cost.coins) + ' and ' + o.cost.scrap + ' scrap.</p>' : ''));
   el('pic').append(gearIcon(o));
   if (eq) {
     if (o.cost) go('Upgrade to Lv ' + (o.level + 1), () => (act('buy', { id }), detail(id)), 'green').disabled = V.coins < o.cost.coins || V.scrap < o.cost.scrap;
@@ -1988,13 +2017,13 @@ function confirmScrap() {
 el('route').onclick = () => {
   const n = V.frontier.stage;
   const opts = Array.from({ length: Math.min(300, V.cleared) }, (_, i) => (i < 200 || V.cleared <= 300 ? V.cleared - i : 300 - i)).map((x) => '<option value="' + x + '"' + (x === V.farm ? ' selected' : '') + '>Stage ' + x + '</option>').join('');
-  const go = open('Stages', '<div class="info"><b>Stage ' + n + ' • ' + C.types[V.frontier.match] + '</b><br>A ' + C.weapons[V.frontier.match] + ' does 50% more damage here.<br>Power needed ' + fmt(V.frontier.goal) + ' · You have ' + fmt(V.frontier.power) + '</div><p>You push on by yourself. If a big zombie beats you, you earn on the last stage you cleared until you are stronger.</p>' + (V.cleared ? '<p>Or stay on a cleared stage: <select id="farm">' + opts + '</select></p>' : ''));
+  const go = open('Stages', '<div class="info"><b>Stage ' + n + ' • ' + C.types[V.frontier.match] + '</b><br>A ' + C.weapons[V.frontier.match] + ' does 50% more damage here.<br>Power needed ' + fmt(V.frontier.goal) + ' · You have ' + fmt(V.frontier.power) + '</div><p>You push on by yourself. If a big zombie beats you, you fight easier zombies until you are stronger. Manual farming far below your best stage reduces drops.</p>' + (V.cleared ? '<p>Or stay on a cleared stage: <select id="farm">' + opts + '</select></p>' : ''));
   if (V.cleared) go('Farm', () => (act('farm', { stage: +el('farm').value }), shut()));
   if (V.farm) go('Push • ' + n, () => (act('push'), shut()), 'green');
   else go('Done', shut, 'green');
 };
 el('help').onclick = () => {
-  const go = open('How Night Shift works', '<ul class="guide"><li><b>Your survivor fights by himself,</b> also while you are away, for up to 12 hours.</li><li><b>Spend cash under the fight.</b> Hold a button to keep buying. Every 25 levels is a big jump, and there is no last level.</li><li><b>Every stage</b> is three crowds and one big zombie. Beat him within 30 seconds. If he wins you lose nothing, and you go back for him when you are stronger.</li><li><b>Double pay</b> while the game is open, even in another tab.</li><li><b>Photo wall:</b> every big win gets a photograph. Open one to fight him again and see how far you have come.</li><li><b>Pin a missing person</b> on the noticeboard. You find clues, then things of theirs, then them.</li><li><b>Double Acts:</b> each recruit changes how one of your abilities works. Have both in use and it happens by itself.</li><li><b>Bosses at stages ' + C.ranks.slice(1).map((x) => x.stage).join(', ').replace(/, (\d+)$/, ' and $1') + '</b> let your survivor rank up for good.</li><li><b>Better gear</b> puts on the best things you have found for this stage.</li></ul>');
+  const go = open('How Night Shift works', '<ul class="guide"><li><b>Your survivor fights by himself,</b> also while you are away, for up to 24 hours.</li><li><b>Spend cash under the fight.</b> Hold a button to keep buying. Every 25 levels is a big jump, and there is no last level.</li><li><b>Every stage</b> is three crowds and one big zombie. Beat him within 30 seconds. If he wins you lose nothing, and you go back for him when you are stronger.</li><li><b>Every kill rolls for loot.</b> Even your first zombie can drop Legendary gear. Long dry spells improve your odds. Much earlier stages have worse odds. Automatic retreats protect your drops.</li><li><b>Photo wall:</b> every big win gets a photograph. Open one to fight him again and see how far you have come.</li><li><b>Pin a missing person</b> on the noticeboard. You find clues, then things of theirs, then them.</li><li><b>Double Acts:</b> each recruit changes how one of your abilities works. Have both in use and it happens by itself.</li><li><b>Catalysts</b> change your survivor permanently. Find one on a zombie and break the seal under Survivor.</li><li><b>Better gear</b> puts on the best things you have found for this stage.</li></ul>');
   go('Got it', shut, 'green');
 };
 el('levelbar').onclick = () => {
@@ -2018,7 +2047,7 @@ const slotEls = [0, 1, 2].map((i) => {
   b.innerHTML = '<span class="pic"></span><span class="cool"></span><span class="name"></span>';
   b.onclick = () => {
     const id = V.slots[i];
-    if (i >= V.slotCount) return say(i === 1 ? 'Opens after 5 minutes on shift' : 'Opens when you reach Uncommon');
+    if (i >= V.slotCount) return say(i === 1 ? 'Find a second ability to open this slot' : 'Opens when you reach Uncommon');
     if (!id) return tab('abilities');
     if (byId(V.abilities, id).remaining > 0) return say(byId(C.abilities, id).name + ' is recharging');
     act('cast', { id });
@@ -2039,7 +2068,7 @@ function paintSlots() {
       if (a) pic.append(abilityIcon(id));
       else pic.textContent = id === 'locked' ? '🔒' : '+';
       b.style.setProperty('--tone', a ? tones[a.rarity] : '#46527a');
-      b.querySelector('.name').textContent = a ? a.name : id === 'locked' ? (i === 1 ? '5 min' : 'Uncommon') : 'Empty';
+      b.querySelector('.name').textContent = a ? a.name : id === 'locked' ? (i === 1 ? '2 cards' : 'Uncommon') : 'Empty';
       b.ariaLabel = a ? a.name : id === 'locked' ? 'Locked slot' : 'Empty slot';
     }
     const v = byId(V.abilities, id);
@@ -2069,7 +2098,7 @@ function paintTop() {
   txt('money', fmt(V.coins));
   txt('scrap', fmt(V.scrap));
   txt('place', 'Stage ' + V.stage);
-  if (V.hourly) txt('wage', '$' + fmt(V.hourly * V.pay) + ' an hour ×2');
+  txt('wage', '×2 cash');
   txt('status', V.farm ? (V.hold ? 'Farming' : 'Earning') + ' · Wave ' + (V.step + 1) + '/4' : 'Wave ' + (V.step + 1) + '/4');
   el('progress').style.width = V.progress * 100 + '%';
   txt('power', fmt(V.stats.power / calm()));
@@ -2452,7 +2481,7 @@ function start() {
   paintTop();
   save();
   if (moved)
-    reveals.unshift(() => open('Welcome to the new Night Shift', '<p>Everything you had is still here: your gear, cash, level and stages.</p><ul class="guide"><li><b>New:</b> cash upgrades right under the fight, and they never run out.</li><li><b>New:</b> old zombies stay as weak as they were, so go back and flatten them.</li><li><b>New:</b> double pay while the game is open.</li><li><b>New:</b> missing people to find. The search for the first one has already started.</li><li><b>New:</b> abilities that fire by themselves, and Double Acts with your crew.</li><li><b>New:</b> your survivor can rank up.</li></ul>')('Let’s go', shut, 'green'));
+    reveals.unshift(() => open('Something in their pockets', '<p>Your old shift is safe. Your gear, crew, ranks and money came with you.</p><p>Search fallen zombies for gear, clues and sealed catalysts. Even the first one could be carrying a Legendary.</p>')('Let’s go', shut, 'green'));
   setInterval(() => !document.hidden && checkpoint(), 4000);
   document.fonts?.load('italic 700 30px Barlow');
   lastFrame = performance.now();

@@ -46,7 +46,7 @@
 // buy {id,n} buys up to n training levels at once. Upgrades never run out.
 (function(root){
 'use strict';
-const key='corpsecontrol.nightshift.v2';
+const key='corpsecontrol.nightshift.v3';
 const abilities=[
  ['grenade','Grenade',0,8,'Blast the densest group.'],
  ['freeze','Deep Freeze',1,14,'Freeze the crowd for three seconds. Frozen targets take extra damage.'],
@@ -91,7 +91,7 @@ const milestones=[
 const weapons=['Staple Diet','Switchboard','Bell Ringer','Long Weekend','Parcel Post'];
 const legends=['Overdue','Wrong Number','Last Orders','Annual Leave','Special Delivery'];
 const types=['Runners','Single file','Crowd','Boss','Groups'];
-const content={key,legacyKey:'corpsecontrol.nightshift.v1',abilities,acts,recruits,ranks,yard,milestones,weapons,legends,types,
+const content={key,previousKey:'corpsecontrol.nightshift.v2',legacyKey:'corpsecontrol.nightshift.v1',abilities,acts,recruits,ranks,yard,milestones,weapons,legends,types,
  slots:['Weapon','Helmet','Chest','Gloves'],rarities:ranks.slice(0,5).map(r=>r.name)};
 const copy=x=>JSON.parse(JSON.stringify(x));
 const stage=s=>s.farm||s.cleared+1;
@@ -101,7 +101,7 @@ const salvage=o=>2+3*o.r+o.u+Math.ceil((o.l-1)/3);
 // Clothes level off past 100. Weapons never do.
 const wear=l=>l<=100?l:100+40*Math.log(l/100);
 function value(o){
- const mod=(1+.18*o.r)*(1+.1*o.u)*(1+o.b/100);
+ const mod=(1+.18*o.r)*(1+.1*o.u)*(1+o.b/100)*(1+(o.bonus||0)/100);
  return o.s?Math.round((5+.36*wear(o.l))*mod*(o.r===4?2:1)*10)/10:
  Math.round(48*1.045**(o.l-1)*[1,1.04,1.07,1.1,1.08][o.w]*mod);
 }
@@ -133,9 +133,9 @@ const isBoss=n=>n===3||n%5===0;
 // Fair fight lengths: about a second for each zombie, then the big one.
 const bigOne=n=>n%10===0?15:n%5===0?11:n===3?8:6;
 const BOSS_TIME=30000;
-// Ordinary pay per 18 seconds at the furthest completed stage.
+// Face value for first clears and the random contents of pockets.
 const wage=n=>9*1.06**(n-1);
-const openSlots=s=>1+(s.play>=300000)+(s.rank>0);
+const openSlots=s=>s.rank?3:1+(s.luck.extraSlot||Object.keys(s.cards).length>=2);
 // One copy to learn, then 2, 3, ... to level. Keep raw counts in v2.
 function copies(n){
  const level=Math.floor((Math.sqrt(1+8*n)-1)/2);
@@ -149,7 +149,7 @@ function view(s){
  const posters=recruits.map(r=>({id:r.id,progress:s.search[r.id]/r.search,clues:Math.floor(4*s.search[r.id]/r.search),found:!!s.team[r.id],level:s.team[r.id]||0,pinned:s.pin===r.id,ready:s.search[r.id]>=r.search&&!s.team[r.id]}));
  const cards=abilities.map((a,i)=>({id:a.id,...copies(s.cards[a.id]||0),remaining:Math.max(0,(s.cool[a.id]||0)-s.at),act:s.crew.includes(recruits[i].id)?acts[i].id:null}));
  return copy({at:s.at,started:s.started,play:s.play,stage:n,cleared:s.cleared,farm:s.farm,hold:s.hold,step:s.step,patrols:WAVES,size:size(s),progress:(s.step+s.progress)/WAVES,
- pay:2,hourly:wage(Math.max(1,s.cleared))*200,bonus:wage(frontier),transitionCents:s.transitionCents,
+ pay:2,bonus:wage(frontier),transitionCents:s.transitionCents,
  records:s.records,promotions:s.promotions,rematch:s.replay||null,block:s.block||null,bossLeft:s.boss||s.step===WAVES-1?Math.max(0,BOSS_TIME-(s.play-s.waveAt)):null,wave:s.wave,
  tuning:s.tuning.map((level,w)=>({w,level,cost:price(level),unlocked:s.cleared>=25,follow:follow(level),next:follow(level+1)})),
  type:types[formation(n)],match:formation(n),goal:goal(n),frontier:{stage:frontier,power:stats(s,frontier).power,goal:goal(frontier),match:formation(frontier)},stats:st,targets:s.targets,walkSpeed:1,boss:s.boss,down:s.down,
@@ -164,7 +164,7 @@ function view(s){
 function fresh(now,seed=1){
  const kit=[0,1,2,3].map(s=>({id:s+1,s,w:0,r:0,l:1,u:0,b:0}));
  return {v:2,at:now,started:true,seed,step:0,progress:0,cert:[],seq:4,coins:100,cents:0,parts:0,scrap:4,cleared:0,farm:0,hold:false,xp:0,total:0,best:0,rare:false,auto:false,bag:[],kit,boost:0,ready:0,sound:false,eggs:[],drops:0,
- play:0,rank:0,tuning:[0,0,0,0,0],cardFloor:{},freezeCredit:{},...ledger(),training:{damage:0,rate:0,crit:0},casting:true,crew:[null,null],slots:[null,null,null],cards:{},team:{},cool:{},pin:'alf',search:Object.fromEntries(recruits.map(r=>[r.id,0])),
+ play:0,rank:0,tuning:[0,0,0,0,0],cardFloor:{},freezeCredit:{},...ledger(),luck:newLuck(),training:{damage:0,rate:0,crit:0},casting:true,crew:[null,null],slots:[null,null,null],cards:{},team:{},cool:{},pin:'alf',search:Object.fromEntries(recruits.map(r=>[r.id,0])),
  targets:[],boss:false,down:[],effects:{},damage:{hero:0},foundAt:{},firstAct:null,seen:[],serial:0,fmt:2,wave:0,waveAt:0,block:null};
 }
 const integer=(v,max=1e14)=>Number.isSafeInteger(v)&&v>=0&&v<=max;
@@ -173,7 +173,13 @@ const amount=v=>Number.isFinite(v)&&v>=0;
 const progressOK=p=>p&&Number.isFinite(p.progress)&&p.progress>=0&&p.progress<1&&integer(p.step??0,500);
 function check(s){
  const fail=()=>{throw new Error('Night Shift needs recovery. Preserve the original save.')};
- const item=o=>o&&integer(o.id)&&integer(o.s,3)&&integer(o.w,4)&&integer(o.r,4)&&integer(o.u,10)&&integer(o.b,12)&&integer(o.l,1e6)&&o.l>0;
+ if(s?.luck!==undefined){
+  const f=s.luck;
+  if(!f||!integer(f.found,5)||typeof f.extraSlot!=='boolean'||!f.clue||
+     !['vial','gear','gold','card'].every(k=>amount(f[k]))||
+     !recruits.every(r=>amount(f.clue[r.id]??0)))fail();
+ }
+ const item=o=>(o?.bonus===undefined||integer(o.bonus,45))&&o&&integer(o.id)&&integer(o.s,3)&&integer(o.w,4)&&integer(o.r,4)&&integer(o.u,10)&&integer(o.b,12)&&integer(o.l,1e6)&&o.l>0;
  if(!s||![1,2].includes(s.v)||!progressOK(s)||!integer(s.cleared,1e6)||!integer(s.farm,s.cleared)||
  !amount(s.coins)||!['at','seq','scrap','xp','total','best','seed','boost','ready','drops'].every(k=>integer(s[k]))||
  !integer(s.cents??0,99)||!integer(s.parts??0,99)||!Array.isArray(s.eggs)||
@@ -227,7 +233,16 @@ function ledger(){
  return {records:[],promotions:[],tries:0,grandfather:0,transitionCents:0,
   cashRest:0,xpRest:0,displayCash:0,displayXp:0,lootSeed:null};
 }
-const eligible=(s,r)=>s.cleared>=r.stage||s.grandfather>=r.id;
+function newLuck(){
+ return {vial:0,gear:0,gold:0,card:0,clue:{},extraSlot:false,found:0};
+}
+function upgradeLuck(s){
+ if(s.luck)return;
+ s.luck=newLuck();
+ s.luck.extraSlot=s.play>=300000;
+ s.grandfather=Math.max(s.grandfather,s.rank,...ranks.filter(r=>r.stage<=s.cleared).map(r=>r.id));
+}
+const eligible=(s,r)=>s.grandfather>=r.id||s.luck?.found>=r.id;
 function deposit(s,cash,xp,out){
  const was=level(s);
  s.cents+=cash;s.coins+=Math.floor(s.cents/100);s.cents%=100;
@@ -235,33 +250,49 @@ function deposit(s,cash,xp,out){
  s.displayCash+=cash;s.displayXp+=xp;
  if(was!==level(s))emit(out,s,'levelUp',{level:level(s)});
 }
-// Currency is settled before each half-second of combat, even on a loss.
-// Carry sub-cent fractions, independently of how often the player opens the bag.
-function payroll(s,out){
- const n=Math.max(1,s.cleared),pay=s.away?1:2;
- s.cashRest+=Math.round(100*wage(n))*pay;
- s.xpRest+=(400+50*Math.min(n,200))*pay;
- deposit(s,Math.floor(s.cashRest/36),Math.floor(s.xpRest/36),out);
- s.cashRest%=36;s.xpRest%=36;
- if(s.play%18000||!s.cleared)return;
- // Independent payroll rolls. Changing farm stages cannot reroll deliveries.
- const seed=s.seed;s.seed=s.lootSeed??seed;
- if(rand(s)<.25)s.scrap+=pay;
- if(rand(s)<.03)findGear(s,n,false,out);
- if(rand(s)<.008)giveCard(s,n,out);
- s.lootSeed=s.seed;s.seed=seed;
-}
-function giveCard(s,n,out){
- const pool=abilities.filter((a,i)=>s.cards[a.id]||n>=[1,4,8,13,21,30][i]);
- unlock(s,pool[Math.floor(rand(s)*pool.length)].id,out);
+// A kill is the only source of loot. Independent droughts are saved, including
+// fractional chances on easy stages. No guaranteed countdown or wall-clock rolls.
+function roll(s,bag,key,chance,weight=1){
+ const dry=bag[key]||0;
+ const p=chance*(1+Math.min(5,Math.max(0,dry*chance-.65)*1.6));
+ const hit=rand(s)<1-Math.pow(1-Math.min(.80,p),weight);
+ bag[key]=hit?0:dry+weight;
+ return hit;
 }
 function credit(s,t,out){
  s.total++;
- // Divide the accumulated visible coins between those still in the crowd.
- const k=s.targets.length+1;
- const cents=Math.ceil(s.displayCash/k),xpHundredths=Math.ceil(s.displayXp/k);
- s.displayCash-=cents;s.displayXp-=xpHundredths;
- emit(out,s,'coins',{cents,xpHundredths,target:t.id});
+ const combat=s.seed;
+ s.seed=s.lootSeed??(combat^0x9362ac41)>>>0;
+ const n=stage(s),f=s.luck,m=s.away?1:2;
+ const gap=Math.max(0,s.cleared-n);
+ const recovery=s.farm&&!s.hold&&s.block;
+ const lootLevel=recovery?Math.max(n,s.cleared-4):n;
+ const w=(t.big?(t.boss?10:6):1)*Math.max(recovery ? .57 : .002,.90**gap);
+ const coins=t.big||rand(s)<.33;
+ const cents=coins?m*Math.round(100*wage(lootLevel)*w*(.5+rand(s))/(t.big?30:10)):0;
+ const xpHundredths=m*Math.round((400+50*Math.min(lootLevel,200))*w/30);
+ deposit(s,cents,xpHundredths,out);
+ s.displayCash=s.displayXp=0;
+ if(cents)emit(out,s,'coins',{cents,xpHundredths,target:t.id});
+ if(rand(s)<.014*w){
+  s.scrap+=m;emit(out,s,'salvage',{amount:m,target:t.id});
+ }
+ if(roll(s,f,'gear',s.drops ? .003 : .032,w))findGear(s,lootLevel,t.boss,out);
+ if(roll(s,f,'card',Object.keys(s.cards).length ? .00065 : .012,w)){
+  const p=rand(s);
+  const i=p<.004?5:p<.03?4:p<.12?3:p<.26?2:p<.52?1:0;
+  unlock(s,abilities[i].id,out);fill(s);
+ }
+ if(s.pin){
+  const i=recruits.findIndex(r=>r.id===s.pin);
+  if(i>=0&&roll(s,f.clue,s.pin,1/[70,340,1400,5200,28000,115000][i],w))search(s,out);
+ }
+ const next=Math.max(s.rank,s.grandfather,f.found)+1;
+ if(next<=5&&roll(s,f,'vial',1/[480,3100,27500,185000,1100000][next-1],w)){
+  f.found=next;
+  emit(out,s,'catalyst',{rank:next,target:t.id});
+ }
+ s.lootSeed=s.seed;s.seed=combat;
 }
 function conversion(s,old){
  const n=s.cleared+1,p=old.farm?old.parked:old;
@@ -282,7 +313,7 @@ function modern(s){
 function backfill(s){
  // Pre-camera fights have no trustworthy time or outfit. Keep earned ceremonies.
  for(const r of ranks)if(r.id>s.rank&&eligible(s,r)){
-  const n=s.grandfather>=r.id?[0,10,25,50,75,100][r.id]:r.stage;
+  const n=Math.min(s.cleared,r.stage);
   s.promotions.push({id:r.id,stage:n,record:null});
  }
 }
@@ -293,7 +324,7 @@ function migrate(old){
  s.started=old.started!==false;
  s.hold=typeof old.hold==='boolean'?old.hold:s.farm>0&&s.farm<s.cleared;
  s.cert=Array.isArray(old.cert)?old.cert.filter(w=>integer(w,4)):[];
- conversion(s,old);modern(s);backfill(s);
+ conversion(s,old);modern(s);delete s.luck;upgradeLuck(s);backfill(s);
  if(s.cleared>=1){s.cards.grenade=1;s.slots[0]='grenade'}
  return s;
 }
@@ -311,7 +342,7 @@ function load(text,now,seed=now>>>0){
    old.tuning??=[0,0,0,0,0];old.freezeCredit??={};
    old.cardFloor??={...old.cards}; // pre-change abilities never lose power
    if(old.fmt!==2){conversion(old,old);modern(old);spawn(old,null);check(old)}
-   return old;}
+   upgradeLuck(old);check(old);return old;}
   s=migrate(old);
  }
  spawn(s,null);check(s);return s;
@@ -319,10 +350,10 @@ function load(text,now,seed=now>>>0){
 function save(s){if(s.replay)throw Error('Practice only');check(s);return JSON.stringify(s)}
 function findGear(s,n,boss,out){
  let slot=rand(s)<.42?0:1+Math.floor(rand(s)*3),p=rand(s);
- let r=p<.009?4:p<.055?3:p<.21?2:p<.54?1:0;
- if(!s.drops){r=1;slot=0}
- if(boss){slot=0;r=Math.max(r,n%50?2:4)}
- const o={id:++s.seq,s:slot,w:s.drops?Math.floor(rand(s)*5):1,l:n,r,u:0,b:1+Math.floor(rand(s)*12)};
+ const r=roll(s,s.luck,'gold',.008,boss?2:1)?4:p<(boss ? .115 : .055)?3:p<.23?2:p<.56?1:0;
+ const o={id:++s.seq,s:slot,w:Math.floor(rand(s)*5),l:n,r,u:0,b:1+Math.floor(rand(s)*12)};
+ // Exceptional rolls keep their extra power across all upgrades.
+ if(r===4||rand(s)<.065)o.bonus=r===4?30+Math.floor(rand(s)*16):12+Math.floor(rand(s)*14);
  s.drops++;if(r>=2)s.rare=true;
  if(!r&&s.auto){s.scrap+=salvage(o);return}
  s.bag.unshift(o);
@@ -357,11 +388,9 @@ function claim(s,r,out){
  if(s.pin===r.id)s.pin=recruits.find(x=>!s.team[x.id])?.id||null;
 }
 function search(s,out){
- if(s.play===30000&&!s.cards.grenade){unlock(s,'grenade',out);fill(s)}
- if(s.play===300000){if(!s.cards.freeze)unlock(s,'freeze',out);fill(s)}
  if(!s.pin)return;
  const r=recruits.find(x=>x.id===s.pin),was=s.search[r.id];
- const t=s.search[r.id]=Math.min(r.search,was+500);
+ const t=s.search[r.id]=Math.min(r.search,was+Math.ceil(r.search/4));
  const clues=Math.floor(4*t/r.search);
  if(clues===Math.floor(4*was/r.search))return;
  emit(out,s,'clue',{id:r.id,index:clues-1});
@@ -414,10 +443,6 @@ function finish(s,out){
   const cents=Math.round(100*wage(n))*(s.away?1:2);
   deposit(s,cents,0,out);s.displayCash-=cents;
   emit(out,s,'coins',{cents,xpHundredths:0,first:true});
-  s.scrap+=3*(s.away?1:2);
-  if(n===1||isBoss(n)||rand(s)<.35)findGear(s,n,n%10===0,out);
-  if(n===1&&!s.cards.grenade)unlock(s,'grenade',out);
-  if(n%5===0||rand(s)<.1)giveCard(s,n,out);
   photograph(s,n,out);
   s.tries=0;
  }
@@ -471,7 +496,7 @@ function photograph(s,n,out){
   while(i>0&&s.records[i].promotion)i--;
   s.records.splice(i,1);
  }
- if(promotion)s.promotions.push({id:promotion.id,stage:n,record:n,falls:copy(s.falls||[])});
+ // Milestone photographs remain in the album independently of catalysts.
  if(out)emit(out,s,'record',{id:n,record:copy(record)});
 }
 function rematch(state,id){
@@ -613,7 +638,7 @@ function tickStats(s,n,cache){
  return cache.value;
 }
 function tick(s,out,away,cache){
- s.away=away;s.play+=500;if(!s.replay){payroll(s,out);search(s,out)}
+ s.away=away;s.play+=500;
  if(s.play%1000===0)route(s,out,cache?.front);
  if(s.step===WAVES-1&&s.play-s.waveAt>BOSS_TIME&&stage(s)>s.cleared&&s.cleared)beaten(s,out);
  const st=tickStats(s,stage(s),cache),f=s.effects;
@@ -728,8 +753,10 @@ function act(s,name,details={},now=s.at){
  }
  case 'promote':{
   const r=ranks[s.rank+1];
-  if(!r?.available||!eligible(s,r))return result('Finish the promotion boss first');
-  s.rank++;fill(s);emit(events,s,'rankUp',{rank:s.rank});emit(events,s,'promoted',{rank:s.rank});break;
+  if(!r?.available||!eligible(s,r))return result('Find a catalyst first');
+  s.rank++;
+  if(!s.promotions.some(p=>p.id===s.rank))s.promotions.push({id:s.rank,stage:s.cleared,record:null,falls:[]});
+  fill(s);emit(events,s,'rankUp',{rank:s.rank});emit(events,s,'promoted',{rank:s.rank});break;
  }
  case 'calibrate':{
   if(!integer(w,4)||s.cleared<25)return result('Clear stage 25 first');
