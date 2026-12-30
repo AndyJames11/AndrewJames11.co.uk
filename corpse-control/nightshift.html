@@ -262,6 +262,24 @@ nav button.side:not(.on){background:linear-gradient(#394768,#253250)}
  #tools svg{display:none}
  #skills .slot{font-size:10px}
 }
+#chapter{font:15px B;display:block;letter-spacing:.4px;margin:-2px 0 4px;text-transform:uppercase}
+#location{max-width:32%}
+#many #focus{margin-right:auto;background:linear-gradient(#523e83,#34244d);color:#f0e6ff;border-color:#8a68ce;font-size:17px}
+#many #focus[aria-pressed=true]{background:#27374d;border-color:#638aa6}
+#desk .up[hidden]{display:none}
+#desk .up.sealed{opacity:.73}
+#desk .val{max-width:35%;overflow-wrap:anywhere}
+#desk .buy{min-width:76px;max-width:31%;padding:8px 5px;font-size:17px;overflow-wrap:anywhere}
+#desk .what strong{font-size:18px}
+.chapterLine{font:24px B;color:#7efce5;text-transform:uppercase}
+#farm{width:110px;padding:6px;font:20px B;background:#121d36;border:1px solid #90dcf7;color:white;border-radius:8px}
+@media(max-width:950px){
+ #chapter{font-size:12px;max-width:100px}
+ #location{max-width:32%}
+ #many #focus{font-size:15px;padding:6px}
+ #desk .buy{font-size:15px;min-width:68px}
+ #desk .what strong{font-size:16px}
+}
 </style></head>
 <body>
 <div id="panel" hidden></div>
@@ -269,7 +287,7 @@ nav button.side:not(.on){background:linear-gradient(#394768,#253250)}
 <div id="beta"><b>BETA</b><button id="fold">Hide</button><span>Preview • Separate save on this device. Progress may not carry over.</span><a href="./">&lsaquo; Survival</a></div>
 <header><div id="logo"><small>CORPSE CONTROL</small>NIGHT <em>SHIFT</em></div><div class="spacer"></div><span id="pay" title="Double cash drops during active play"><i>On shift</i> <b id="wage">×2 cash</b></span><span class="cash" id="money"></span><span class="cash" id="scrap"></span><button id="sound"></button><button id="help" aria-label="How Night Shift works">?</button></header>
 <div id="arena"><canvas id="field"></canvas>
-<div id="idle"><div id="location"><small id="status"></small><strong id="place"></strong><span class="track"><i id="progress"></i></span></div><button id="route">Stages</button><button id="toast" hidden></button><div id="log" role="status" hidden></div></div>
+<div id="idle"><div id="location"><small id="status"></small><strong id="place"></strong><span id="chapter"></span><span class="track"><i id="progress"></i></span></div><button id="route">Stages</button><button id="toast" hidden></button><div id="log" role="status" hidden></div></div>
 <div id="manual" hidden><div id="wave"></div><button id="pause">Pause</button><div id="ammo"></div><button id="ult" class="gold">Overdrive</button></div></div>
 <div id="skills"><div id="slots"></div><button id="auto"><span>Auto</span><b id="autostate"></b></button><button id="boost" class="gold">Overdrive</button></div>
 <div id="strip"><span>Power <span id="power"></span></span><span id="gain"></span><button id="levelbar" aria-label="What your level does"><span id="lvl"></span><span class="track"><i id="xpbar"></i></span><span id="tally"></span></button></div>
@@ -278,15 +296,15 @@ nav button.side:not(.on){background:linear-gradient(#394768,#253250)}
 <div id="below"><div id="match"></div>
 <nav><button data-tab="you">You</button><button data-tab="abilities">Abilities</button><button data-tab="crew">Crew</button><button data-tab="board">Missing</button><button data-tab="gear">Gear</button></nav>
 <div id="desk">
-<section class="panel" id="you"><div id="rankbox"><span id="sample"></span><div><strong id="rankname"></strong><span id="ranknext"></span></div><button id="promote" class="gold" hidden></button></div><div id="many" role="group" aria-label="How many to buy"><span>Buy</span><button data-n="1" class="on">×1</button><button data-n="10">×10</button><button data-n="max">Max</button></div><div id="upgrades"></div><div id="wall" hidden><div class="gearhead"><strong>Photo wall</strong><small>Fight them again and see how far you have come</small></div><div id="photos"></div></div></section>
+<section class="panel" id="you"><div id="rankbox"><span id="sample"></span><div><strong id="rankname"></strong><span id="ranknext"></span></div><button id="promote" class="gold" hidden></button></div><div id="many" role="group" aria-label="How many to buy"><button id="focus" aria-pressed="false">Advanced ›</button><button data-n="1" class="on">×1</button><button data-n="10">×10</button><button data-n="max">Max</button></div><div id="upgrades"></div><div id="wall" hidden><div class="gearhead"><strong>Photo wall</strong><small>Fight them again and see how far you have come</small></div><div id="photos"></div></div></section>
 <section class="panel" id="abilities"><p>Zombies drop cards. Recruits bring their ability if you need it. Extra copies level it up.</p><div id="abilitylist" class="list"></div></section>
 <section class="panel" id="crew"><p>Two people can join you on shift. Each one changes how one of your abilities works.</p><div id="crewlist" class="list"></div></section>
 <section class="panel" id="board"><p>Somebody out there needs finding. Pin a poster and the search goes on while you fight, and while you are away.</p><div id="posters"></div></section>
 <section class="panel" id="gear"><div class="gearhead"><strong>Loadout</strong><button id="best" class="green">Better gear</button></div><div id="kit" class="cards"></div><div class="gearhead"><strong>Latest finds</strong><button id="all">Inventory</button></div><div id="finds" class="cards"></div><button id="test" style="width:100%">Testing Grounds: shoot for yourself</button></section>
-<footer><span id="save"></span><span>GDS • 0.07 preview</span></footer></div></div>
+<footer><span id="save"></span><span>GDS • 0.08 preview</span></footer></div></div>
 </main>
 <dialog id="modal" tabindex="-1"></dialog>
 <script data-cfasync="false" src="art-kit.js"></script>
-<script data-cfasync="false" src="nightshift-050-core.js?v=070"></script>
-<script data-cfasync="false" src="nightshift-050-art.js?v=070"></script>
-<script data-cfasync="false" src="nightshift-050-view.js?v=070"></script></body></html>
+<script data-cfasync="false" src="nightshift-050-core.js?v=080"></script>
+<script data-cfasync="false" src="nightshift-050-art.js?v=080"></script>
+<script data-cfasync="false" src="nightshift-050-view.js?v=080"></script></body></html>

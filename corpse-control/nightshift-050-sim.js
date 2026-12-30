@@ -20,7 +20,7 @@ function visit(s,style,last){
    if(s.scrap<100*2**s.tuning[w]+120||!C.act(s,'calibrate',{w}).ok)break;
   }
  }
- const ids=['damage','rate','crit'];
+ const ids=C.content.milestones.filter(m=>!m.unlock||s.cleared>=m.unlock).map(m=>m.id);
  while(true){
   ids.sort((a,b)=>s.training[a]-s.training[b]);
   if(!ids.some(id=>C.act(s,'buy',{id}).ok))break;

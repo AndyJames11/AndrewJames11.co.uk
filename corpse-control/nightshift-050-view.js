@@ -1,4 +1,4 @@
-// Night Shift 0.07 preview: everything you see and touch. The rules live in nightshift-050-core.js (NSCore),
+// Night Shift 0.08 preview: everything you see and touch. The rules live in nightshift-050-core.js (NSCore),
 // the recruits' looks in nightshift-050-art.js, and the shared art in art-kit.js.
 // This file never changes the state itself. It sends NSCore.act() and draws what NSCore reports.
 'use strict';
@@ -11,16 +11,27 @@ const outfit = NS.look();
 const tones = ['#98accb', '#88ea8a', '#57caff', '#c895ff', '#ffbc48', '#ff5f7a'];
 const byId = (list, id) => list.find((x) => x.id === id);
 const plural = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
-const units = ['', 'k', 'm', 'bn', 'tn', 'qd', 'qn', 'sx', 'sp', 'oc', 'no', 'dc'];
-const fmt = (n) => {
-  if (n < 100000) return Math.floor(n).toLocaleString('en-GB');
-  let u = Math.floor(Math.log10(n) / 3);
-  // After the named ones come aa, ab, ac and so on
-  const name = units[u] || String.fromCharCode(97 + (Math.floor((u - 12) / 26) % 26), 97 + ((u - 12) % 26));
-  const v = n / 10 ** (u * 3);
-  return (v < 100 ? Math.floor(v * 10 + 1e-6) / 10 : Math.floor(v)).toLocaleString('en-GB') + name;
-};
-const small = (n) => (n < 20 ? n.toFixed(1) : fmt(Math.round(n)));
+// Presentation only. Each suffix is exactly 1,000 of the last.
+const units=['','K','M','B','T','Qa','Qi','Sx','Sp','Oc','No','Dc'];
+let scientific=false;
+function suffix(i){
+ if(i<units.length)return units[i];
+ let n=i-units.length+27,name='';
+ do{--n;name=String.fromCharCode(65+n%26)+name;n=Math.floor(n/26)}while(n);
+ return name;
+}
+function fmt(n,unit=0){
+ if(!n)return '0';
+ const log=Math.log10(n)+unit;
+ if(log<5)return Math.floor(n*10**unit).toLocaleString('en-GB');
+ let k=Math.floor(log/(scientific?1:3));
+ let value=+(10**(log-k*(scientific?1:3))).toPrecision(3);
+ if(value>=(scientific?10:1000)){k++;value=1}
+ return String(value)+(scientific?'e'+k:suffix(k));
+}
+const small=(n,unit=0)=>!unit&&n<20?n.toFixed(1):fmt(n,unit);
+const stronger=(o,p)=>Math.log10(o.value)+o.exp>Math.log10(p.value)+p.exp;
+const sky=['#a7d6ff','#fe966f','#a4ee65','#ff637f','#ffb338','#ae81ff','#63e3fa','#fc7cbe','#62ffc7','#ff503b'];
 const span = (s) => (s < 60 ? Math.ceil(s) + 's' : s < 5400 ? Math.ceil(s / 60) + 'm' : s < 172800 ? (s / 3600).toFixed(1) + 'h' : (s / 86400).toFixed(1) + ' days');
 const txt = (id, s) => {
   const n = el(id);
@@ -42,7 +53,7 @@ const button = (parent, text, fn, cls = '') => {
 
 // ---------- Saving ----------
 // v1 is never written. Recovery writes only to the current slot.
-const KEY = C.key+'.preview070';
+const KEY = C.key+'.preview080';
 let lastText = null;
 let stale = false;
 const read = (k) => {
@@ -100,7 +111,7 @@ function begin() {
   return older();
 }
 function older() {
-  const sources=[C.key,C.previousKey,C.legacyKey].map(k=>[k,read(k)]);
+  const sources=[C.key+'.preview070',C.key,C.previousKey,C.legacyKey].map(k=>[k,read(k)]);
   const unchanged=()=>read(KEY)===lastText && sources.every(([k,t])=>read(k)===t);
   const [from,text]=sources.find(([,t])=>t!==null)||[null,null];
   try {
@@ -377,7 +388,7 @@ function scene() {
 }
 // Every ten stages the shift moves somewhere else, then comes round again
 const places = [['graveyard', 'the graveyard'], ['beach', 'the beach'], ['camp', 'the camp'], ['disco', 'the Dead Disco'], ['pond', 'the pond'], ['ball', 'the ballroom']];
-const placeOf = (n) => Math.floor((n - 1) / 10) % places.length;
+const placeOf = (n) => (Math.floor((n - 1) / 10)+Math.floor((n-1)/100)) % places.length;
 let dressed = -1;
 const oldBg = document.createElement('canvas');
 let fade = 0;
@@ -464,7 +475,7 @@ function newcomer(t, i, held) {
   }
   const gap = (W * 0.44) / 7;
   const at = w.x ? w.x(i) / 7.7 * 7 : i;
-  return { id: t.id, x: W * 0.52 + at * gap, y: w.y(i), k: w.k(i, n), look: (i + n) % 4, size: 1.4, tall: 116, step: w.step, speed: w.speed, phase: w.inStep ? 0 : i * 1.7, hp: t.hp / t.max, flash: 0, push: 0, b: false, rise: held ? 1 : 0, wait: held ? 0 : i * 0.022 };
+  return { id: t.id, x: W * 0.52 + at * gap, y: w.y(i), k: w.k(i, n), look: (i + n + V.chapter.number-1) % 4, size: 1.4, tall: 116, step: w.step, speed: w.speed, phase: w.inStep ? 0 : i * 1.7, hp: t.hp / t.max, flash: 0, push: 0, b: false, rise: held ? 1 : 0, wait: held ? 0 : i * 0.022 };
 }
 function lineUp(dt) {
   const ts = V.targets;
@@ -771,7 +782,7 @@ const casts = {
     beep(520, 0.12, 0.05, 'square');
   },
   car() {
-    beep(110, 0.9, 0.07, 'sawtooth', 0, 1.7);
+    beep(110, 0.9, 0.08, 'sawtooth', 0, 1.7);
     walkBy((x) => carArt({ foot: () => 372, scale: 1.05, time: clock }, { x, lane: 0 }), passes.car);
     after(0.5, () => (shake = 7));
   },
@@ -848,7 +859,7 @@ function lasting(t) {
   const left = (k) => (f[k] || 0) - V.play;
   const z = line2.find((q) => !q.gone);
   if (left('sentry') > 0) {
-    turretArt({ scale: 1, time: t }, { x: WALL + 62, y: 388, aim: z ? Math.atan2(z.y - 80 - 342, z.x - WALL - 62) : 0, cool: t % 0.2 < 0.07 ? 0.2 : 0, left: 30 });
+    turretArt({ scale: 1, time: t }, { x: WALL + 62, y: 388, aim: z ? Math.atan2(z.y - 80 - 342, z.x - WALL - 62) : 0, cool: t % 0.2 < 0.08 ? 0.2 : 0, left: 30 });
     if (z && t % 0.2 < 0.09) tracer(WALL + 105, 338, ...chest(z), '#57caff', 0.9);
     if (f.wire) {
       const [x, y] = mateAt('kit');
@@ -882,7 +893,8 @@ function lasting(t) {
 
 // ---------- What happened, told as pictures ----------
 const crewShots = {};
-const heroKinds = new Set(['shot', 'burst', 'shove', 'critical']);
+const critTiers={critical:1,double:2,triple:3,mega:4};
+const heroKinds = new Set(['double','triple','mega','shot', 'burst', 'shove', 'critical']);
 const reveals = []; // cards that wait their turn
 const unseen = new Set(); // first Double Acts that happened while you could not see them
 let gain = null;
@@ -894,6 +906,19 @@ const news = new Set(['catalyst', 'record', 'recruit', 'abilityReady', 'abilityL
 function tell(events) {
   const covered = document.hidden || modal.open || !!run;
   if (events.some((e) => e.type === 'firstDoubleAct')) for (const e of events) if (e.type === 'doubleAct') e.first = true;
+  // One label per attack. Each hit still flashes and animates independently.
+  if (!covered && settings.numbers === 'on') {
+    const labels = new Map();
+    for (const e of events) if (e.type === 'damage') {
+      const key = [e.at, e.source, e.kind, e.unit].join('/');
+      const first = labels.get(key);
+      if (!first) labels.set(key, e);
+      else {
+        first.totalHit = (first.totalHit ?? first.amount) + e.amount;
+        e.hideLabel = true;
+      }
+    }
+  }
   row = 0;
   for (const e of events) {
     if (!covered) {
@@ -930,13 +955,13 @@ function show(e) {
       const [x, y] = chest(z);
       const y0 = y - (z.b ? 60 : 34);
       if (e.source === 'hero' && heroKinds.has(e.kind)) {
-        z.crit = e.kind === 'critical';
+        const tier=critTiers[e.kind]||0;z.crit = tier>0;
         if (e.kind === 'shove' || (V.training[0].level >= 25 && e.kind !== 'shot')) if (!z.b) z.push = Math.min(26, z.push + 14);
         if (e.kind === 'burst') for (const a of [-14, 14]) add(0.14, (r) => tracer(...muzzle(), x, y + a, '#ffe570', 1 - r, 4));
         // What the shots were worth, not only the health that was left to take
-        if (settings.numbers === 'on' && (z.crit || clock - lastNumber > 0.22)) {
+        if (!e.hideLabel && settings.numbers === 'on' && clock - lastNumber > (z.crit ? 0.14 : 0.22)) {
           lastNumber = clock;
-          float(x + (Math.random() - 0.3) * 40, y0, small(e.worth) + (z.crit ? '!' : ''), z.crit ? 40 : 25, z.crit ? '#ff8a5c' : '#ffe570');
+          float(Math.min(W - 72, x + (Math.random() - 0.3) * 40), y0, small(e.totalHit ?? e.worth,e.unit)+['','!','!!','!!!',' ✦'][tier],25+4*tier,['#f1f6ff','#ffd448','#ff932a','#ff4966','#ce7dff'][tier]);
         }
       } else if (e.source === 'hero' || e.kind !== 'shot') {
         const who = { grenade: '#ffb347', car: '#ff8a78', geoffrey: '#fff7da', sentry: '#8fd8ff', recorded_delivery: '#ff8d7a', arc: '#ffe98a', wreck: '#ff8a5c', bees: '#ffce3a' }[e.kind] || '#fff7da';
@@ -944,7 +969,7 @@ function show(e) {
           const lead = leader();
           if (lead) add(0.18, () => zap(chest(lead), [x, y]));
         }
-        if (settings.numbers === 'on' && (!['sentry', 'wreck', 'bees'].includes(e.kind) || Math.random() < 0.5)) float(x + 16, y0 - 8, small(e.amount), ['sentry', 'wreck', 'bees', 'arc'].includes(e.kind) ? 23 : 36, who);
+        if (!e.hideLabel && settings.numbers === 'on' && (!['sentry', 'wreck', 'bees'].includes(e.kind) || Math.random() < 0.5)) float(Math.min(W - 72, x + 16), y0 - 35, small(e.totalHit ?? e.amount,e.unit), ['sentry', 'wreck', 'bees', 'arc'].includes(e.kind) ? 23 : 36, who);
       } else crewShots[e.source] = { at: clock, x, y };
       break;
     }
@@ -1026,10 +1051,14 @@ function show(e) {
       if (e.cleared) {
 
         // Racing through easy stages should feel like racing, not like reading
-        if (e.cleared % 10 === 0) after(1.2, () => banner('OFF TO ' + places[placeOf(e.stage)][1].toUpperCase(), 'STAGE ' + e.stage, '#81f2da', 1.6));
+        if(e.cleared%100===0){
+          const ch=NSCore.chapter(e.stage);
+          banner(ch.name.toUpperCase(),'CHAPTER '+ch.number+' • STAGE '+e.stage,sky[(ch.number-1)%10],3);
+          tune([392,523,659,784,1047],.12);
+        }else if (e.cleared % 10 === 0) after(1.2, () => banner('OFF TO ' + places[placeOf(e.stage)][1].toUpperCase(), 'STAGE ' + e.stage, '#81f2da', 1.6));
         else if (clock - lastClear > 6) banner('STAGE ' + e.cleared + ' CLEARED', 'KEEP PUSHING', '#a8f060', 1.2);
         else bump('location');
-        if (clock - lastClear > 1) tune([523, 659, 784], 0.07);
+        if (clock - lastClear > 1) tune([523, 659, 784], 0.08);
         lastClear = clock;
       } else {
         const who = bigOne(e.stage).name;
@@ -1235,6 +1264,19 @@ function draw(dt) {
   if (shake > 0.3 && settings.shake !== 'off') c.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake * 0.6);
   shake *= Math.max(0, 1 - dt * 9);
   backdrop(H, t);
+  const season=(V.chapter.number-1)%10;
+  if(season){
+    c.save();
+    const hue=sky[season];
+    const haze=c.createLinearGradient(0,0,0,H);
+    haze.addColorStop(0,hue+'52');haze.addColorStop(.7,hue+'08');haze.addColorStop(1,hue+'21');
+    c.fillStyle=haze;c.fillRect(0,0,W,H);
+    for(let j=0;j<14;j++){
+      const x=(j*83+t*(season%2?13:23))%W,y=(H*50+43*j+t*(season%2?-25:34))%H;
+      dot(x,y,1+j%3,hue+'9a');
+    }
+    c.restore();
+  }
   yardView(t);
   const gunOf = tool(V.kit[0]);
   const lead = leader();
@@ -1302,6 +1344,12 @@ function draw(dt) {
   if (lead && lead.x < W + 40 && cheer <= t) {
     const col = accents[V.kit[0].w];
     tracer(...muzzle(), ...aim, col, 1 - 3 * f, 4);
+    if(V.stats.projectiles>1&&f<.34){
+      for(let j=1;j<=Math.min(3,V.stats.projectiles-1);j++){
+       const q=line2[j];const end=q?chest(q):[aim[0],aim[1]+(j%2?1:-1)*12*j];
+       tracer(...muzzle(),...end,'#7efce5',.75-f*2,3);
+      }
+    }
     if (V.kit[0].w === 2) for (const a of [-20, 20]) tracer(...muzzle(), aim[0] + 10, aim[1] + a, col, 0.8 - 3 * f);
     if (V.kit[0].w === 3) tracer(...aim, Math.min(W, aim[0] + 220), aim[1], col, 1 - 3 * f);
     if (V.kit[0].w === 4 && f < 0.5) {
@@ -1378,15 +1426,18 @@ modal.onclick = (e) => {
 // Every change goes through here, so the power gained can always be shown
 function act(name, details = {}) {
   if (stale) return { ok: false, events: [] };
-  const was = V.stats.power / calm();
+  const was = V.panel.power / calm(),previousUnit=V.panel.unit;
   const r = NSCore.act(S, name, details, now());
   refresh();
   tell(r.events);
-  const diff = V.stats.power / calm() - was;
+  const diff = V.panel.power / calm() - was;
+  if(r.ok&&diff>0&&was>0&&Math.floor((Math.log10(was)+previousUnit)/3)<Math.floor((Math.log10(V.panel.power/calm())+V.panel.unit)/3)){
+    tune([523,784,1047,1568],.075);bump('power');
+  }
   if (r.ok && ['buy', 'equip', 'best', 'promote'].includes(name) && Math.abs(diff) >= 1) {
     gain = { by: Math.round(diff + (gain && clock - gain.at < 0.9 ? gain.by : 0)), at: clock };
     const n = el('gain');
-    n.textContent = (gain.by > 0 ? '▲ ' : '▼ ') + fmt(Math.abs(gain.by));
+    n.textContent = (gain.by > 0 ? '▲ ' : '▼ ') + fmt(Math.abs(gain.by),V.panel.unit);
     n.className = gain.by > 0 ? 'more' : 'less';
     clearTimeout(gain.timer);
     clearTimeout(gainTimer);
@@ -1421,7 +1472,7 @@ function photo(id, w = 300, h = 200) {
 }
 // The most useful thing you could do about a boss who keeps winning
 function advice() {
-  const cheap = Math.min(...V.training.map((t) => t.cost));
+  const cheap = Math.min(...V.training.filter(t=>!t.locked).map((t) => t.cost));
   if (V.promotion) return 'You found a sealed catalyst.';
   if (better()) return 'There is better gear in your bag.';
   if (V.coins >= cheap * 3) return 'You can afford upgrades right now.';
@@ -1479,7 +1530,7 @@ function report(e, before) {
   const pinned = byId(C.recruits, V.pin);
   const bestFind = V.bag.filter(o => o.id > Math.max(4,...before.bag.concat(before.kit).map(x=>x.id))).sort((a,b)=>b.r-a.r || b.value-a.value)[0];
   const highlight = bestFind ? '<div class="info"><small>Best find</small><b style="color:' + tones[bestFind.r] + '">' + C.rarities[bestFind.r] + ' ' + bestFind.name + '</b> · Lv ' + bestFind.level + '</div>' : '';
-  const go = open('Shift report', '<small>While you were away · ' + span(e.elapsed / 1000) + '</small><div class="tallies"><div><b>' + fmt(e.kills) + '</b>zombies</div><div><b>$' + fmt(e.cents / 100) + '</b>earned</div><div><b>' + e.drops + '</b>found</div><div><b>' + e.stages + '</b>' + (e.stages === 1 ? 'stage' : 'stages') + '</div></div>' + (posters.length ? '<div class="info"><small>Search update</small><ul>' + posters.join('') + '</ul>' + (pinned && !e.recruits.length ? '<p>Still looking for ' + pinned.name + '.</p>' : '') + '</div>' : pinned ? '<p>The search goes on for ' + pinned.name + '.</p>' : '') + highlight + (V.promotion ? '<p class="centre">A sealed catalyst is waiting.</p>' : ''));
+  const go = open('Shift report', '<small>While you were away · ' + span(e.elapsed / 1000) + '</small><div class="tallies"><div><b>' + fmt(e.kills) + '</b>zombies</div><div><b>$' + fmt(e.cents / 100,e.unit) + '</b>earned</div><div><b>' + e.drops + '</b>found</div><div><b>' + e.stages + '</b>' + (e.stages === 1 ? 'stage' : 'stages') + '</div></div>' + (posters.length ? '<div class="info"><small>Search update</small><ul>' + posters.join('') + '</ul>' + (pinned && !e.recruits.length ? '<p>Still looking for ' + pinned.name + '.</p>' : '') + '</div>' : pinned ? '<p>The search goes on for ' + pinned.name + '.</p>' : '') + highlight + (V.promotion ? '<p class="centre">A sealed catalyst is waiting.</p>' : ''));
   if (V.promotion) go('Inspect vial', inspectVial, 'gold');
   if (bestFind) go('See find', () => detail(bestFind.id));
   go('Continue', shut, 'green');
@@ -1559,7 +1610,7 @@ function paintWall() {
 }
 function shutter() {
   beep(1900, 0.05, 0.05, 'square');
-  beep(1200, 0.06, 0.05, 'square', 0.07);
+  beep(1200, 0.06, 0.05, 'square', 0.08);
 }
 function snapped(id) {
   act('look', { id, look: outfit });
@@ -1633,8 +1684,8 @@ function compare(id) {
       const z = fight.targets.find((x) => x.id === boss.id);
       hp = over?.won ? 0 : z ? z.hp / full : hp;
       if ((due -= dt) <= 0) {
-        due = Math.max(0.07, 1 / V.stats.shots);
-        flash = 0.07;
+        due = Math.max(0.08, 1 / V.stats.shots);
+        flash = 0.08;
         bullets = 0.08;
         beep([460, 300, 125, 195, 100][me.w], 0.06, 0.025);
       }
@@ -1728,7 +1779,7 @@ let holding = 0;
 const rows = {};
 function buildYou() {
   for (const m of C.milestones) {
-    const row = make('div', 'up', '<span class="dot" style="--tone:' + { damage: '#ff8a5c', rate: '#ffe570', crit: '#c895ff' }[m.id] + '"></span><div class="what"><strong>' + m.name + '</strong><span class="lvl"></span><span class="track"><i></i></span><span class="goal"></span></div><b class="val"></b>');
+    const row = make('div', 'up', '<span class="dot" style="--tone:' + { damage: '#ff8a5c', rate: '#ffe570', crit: '#c895ff', impact:'#ff647a', multi:'#6df7dc', spill:'#5bbcff',luck:'#86ea68' }[m.id] + '"></span><div class="what"><strong>' + m.name + '</strong><span class="lvl"></span><span class="track"><i></i></span><span class="goal"></span></div><b class="val"></b>');
     const b = button(row, '', null, 'green buy');
     const buy = () => {
       const { ok } = act('buy', { id: m.id, n: many === Infinity ? 100000 : many });
@@ -1759,11 +1810,18 @@ function buildYou() {
     rows[m.id] = row;
   }
 }
+let advanced=false;
+el('focus').onclick=()=>{
+ advanced=!advanced;
+ el('focus').textContent=advanced?'‹ Basic':'Advanced ›';
+ el('focus').setAttribute('aria-pressed',String(advanced));
+ paintPanels(true);
+};
 let many = 1;
-document.querySelectorAll('#many button').forEach((b) => {
+document.querySelectorAll('#many button[data-n]').forEach((b) => {
   b.onclick = () => {
     many = +b.dataset.n || Infinity;
-    document.querySelectorAll('#many button').forEach((x) => x.classList.toggle('on', x === b));
+    document.querySelectorAll('#many button[data-n]').forEach((x) => x.classList.toggle('on', x === b));
     paintPanels(true);
   };
 });
@@ -1776,27 +1834,46 @@ function promised(id, n) {
   if (!promise[k]) {
     const twin = structuredClone(S);
     twin.training[id] += n;
-    const v = NSCore.view(twin).stats;
-    promise[k] = { ...v, gain: (v.dps * (1 + v.shield / 100)) / (V.stats.dps * (1 + V.stats.shield / 100)) - 1 };
+    const v = NSCore.view(twin).panel;
+    promise[k] = { ...v, gain: (v.dps * (1 + v.shield / 100)) / (V.panel.dps * (1 + V.panel.shield / 100)) - 1 };
   }
   return promise[k];
 }
 const percent = (x) => (x < 0.0995 ? (x * 100).toFixed(1) : Math.round(x * 100).toLocaleString('en-GB')) + '%';
 function paintYou() {
-  const vals = { damage: small(V.stats.hit) + ' a shot', rate: V.stats.shots.toFixed(1) + ' / sec', crit: (V.stats.crit * 100).toFixed(1) + '%' };
-  for (const t of V.training) {
-    const row = rows[t.id];
-    const m = byId(C.milestones, t.id);
-    row.querySelector('.lvl').textContent = 'Lv ' + t.level;
-    row.querySelector('i').style.width = ((t.level % 25) / 25) * 100 + '%';
-    row.querySelector('.goal').textContent = 'Lv ' + t.next + ': ' + (t.next === 25 ? m.effect : { damage: '40% more damage', rate: '20% more damage', crit: 'harder criticals' }[t.id]);
-    const b = row.querySelector('.buy');
-    const q = many === 1 ? { n: 1, cost: t.cost } : NSCore.quote(S, t.id, many);
-    b.innerHTML = '$' + fmt(q.cost) + (many === 1 ? '' : '<small>+' + q.n + '</small>');
+
+  const names=['+40% hit power','+20% fire power','Stronger criticals','Double • triple • mega','Extra projectiles','Carry spare damage','More Legendary rolls'];
+  const val=(id,x)=>({
+   damage:small(x.hit,x.unit),rate:x.shots.toFixed(1)+'/s',
+   crit:x.crit<.65?(100*x.crit).toFixed(1)+'%':'×'+(1+x.critExtra).toFixed(2),
+   impact:'×'+(1+x.critExtra).toFixed(2),multi:'×'+x.projectiles,
+   spill:(100*x.carry).toFixed(1)+'%',luck:(100*x.luck).toFixed(1)+'%'
+  })[id];
+  for (const [i,t] of V.training.entries()) {
+    const row=rows[t.id],m=C.milestones[i];
+    row.hidden=(i>=3)!==advanced;
+    if(row.hidden)continue;
+    const b=row.querySelector('.buy'),info=row.querySelector('.val');
+    row.classList.toggle('sealed',t.locked);
+    row.querySelector('.lvl').textContent=t.locked?'':'Lv '+t.level;
+    row.querySelector('i').style.width=((t.level%25)/25)*100+'%';
+    if(t.locked){
+      row.querySelector('.goal').textContent=m.effect;
+      info.textContent='';b.disabled=true;b.textContent='Stage '+m.unlock;continue;
+    }
+    let next='Lv '+t.next+' • '+(t.next===25?m.effect:names[i]);
+    if(i===3)next=t.level<25?'Lv 25 • Double criticals':t.level<100?'Lv 100 • Triple criticals':t.level<200?'Lv 200 • Mega criticals':'Mega on '+percent(V.stats.purple)+' of triples';
+    if(i===2&&t.level>=217)next='65% chance • stronger criticals';
+    if(i===5)next='Extra damage past the first kill';
+    if(i===6)next='Bonus to Legendary gear rolls';
+    row.querySelector('.goal').textContent=next;
+    const q=many===1?{n:1,cost:t.cost}:NSCore.quote(S,t.id,many);
+    const display=q.n===1&&V.cashExp&&t.priceLog<V.cashExp-180?fmt(10**(t.priceLog%1),Math.floor(t.priceLog)):fmt(q.cost,V.cashExp);
+    b.innerHTML='$'+display+(many===1?'':'<small>+'+q.n+'</small>');
     const v=promised(t.id,q.n);
-    const change={damage:small(v.hit),rate:v.shots.toFixed(1),crit:(v.crit*100).toFixed(1)+'%'};
-    row.querySelector('.val').innerHTML=vals[t.id].replace(' a shot','').replace(' / sec','')+' → '+change[t.id]+'<em>+'+percent(v.gain)+' DPS</em>';
-    b.disabled = V.coins < t.cost;
+    const from=val(t.id,V.panel),to=val(t.id,v);
+    info.innerHTML=(from===to?from:from+' → '+to)+'<em>'+(i===6?'Loot only':i===5?'Carry':(v.gain<.0005?'&lt;0.1%': '+'+percent(v.gain))+' DPS')+'</em>';
+    b.disabled=V.coins<t.cost;
   }
   const next = C.ranks[V.rank + 1];
   const r = el('rankbox');
@@ -1926,7 +2003,7 @@ function gearCard(parent, o, bag) {
   const b = make('button', 'item');
   b.style.setProperty('--tone', tones[o.r]);
   const old = V.kit[o.s];
-  b.append(gearIcon(o), make('span', '', o.name), make('small', '', (o.lock ? 'Safe · ' : '') + 'Lv ' + o.level + (bag && o.value > old.value ? ' ▲' : '')));
+  b.append(gearIcon(o), make('span', '', o.name), make('small', '', (o.lock ? 'Safe · ' : '') + 'Lv ' + o.level + (bag && stronger(o,old) ? ' ▲' : '')));
   b.onclick = () => detail(o.id);
   parent.append(b);
   return b;
@@ -1962,11 +2039,11 @@ function detail(id) {
   if (!o) return shut();
   const old = V.kit[o.s];
   const w = o.w;
-  const go = open(o.name, '<div class="heroitem" id="pic"></div><p class="centre"><b style="color:' + tones[o.r] + '">' + C.rarities[o.r] + '</b> · ' + C.slots[o.s] + ' · Lv ' + o.level + '</p><div class="info"><b>' + (o.s ? '+' + o.value + attr[o.s] : fmt(o.value) + ' damage a second') + '</b>' + (eq ? '' : '<br>You have on: ' + (old.s ? '+' + old.value + attr[old.s] : fmt(old.value))) + '<br>Upgrades ' + o.u + ' / 10 · Quality +' + o.b + '%' + (o.bonus ? '<br><b style="color:#ffe570">Exceptional roll • +' + o.bonus + '% included</b>' : '') + (o.s ? '' : '<br>' + (o.r === 4 ? 85 : 50) + '% more damage to ' + ['runners', 'zombies in single file', 'crowds', 'bosses', 'groups'][w]) + '</div>' + (eq && o.cost ? '<p>Upgrade costs $' + fmt(o.cost.coins) + ' and ' + o.cost.scrap + ' scrap.</p>' : ''));
+  const go = open(o.name, '<div class="heroitem" id="pic"></div><p class="centre"><b style="color:' + tones[o.r] + '">' + C.rarities[o.r] + '</b> · ' + C.slots[o.s] + ' · Lv ' + o.level + '</p><div class="info"><b>' + (o.s ? '+' + o.value + attr[o.s] : fmt(o.value,o.exp) + ' damage a second') + '</b>' + (eq ? '' : '<br>You have on: ' + (old.s ? '+' + old.value + attr[old.s] : fmt(old.value,old.exp))) + '<br>Upgrades ' + o.u + ' / 10 · Quality +' + o.b + '%' + (o.bonus ? '<br><b style="color:#ffe570">Exceptional roll • +' + o.bonus + '% included</b>' : '') + (o.s ? '' : '<br>' + (o.r === 4 ? 85 : 50) + '% more damage to ' + ['runners', 'zombies in single file', 'crowds', 'bosses', 'groups'][w]) + '</div>' + (eq && o.cost ? '<p>Upgrade costs $' + fmt(o.cost.coins) + ' and ' + o.cost.scrap + ' scrap.</p>' : ''));
   el('pic').append(gearIcon(o));
   showTraits(o,old);
   if (eq) {
-    if (o.cost) go('Upgrade to Lv ' + (o.level + 1), () => (act('buy', { id }), detail(id)), 'green').disabled = V.coins < o.cost.coins || V.scrap < o.cost.scrap;
+    if (o.cost) go('Upgrade to Lv ' + (o.level + 1), () => (act('buy', { id }), detail(id)), 'green').disabled = (!V.cashExp && V.coins < o.cost.coins) || V.scrap < o.cost.scrap;
     else go('Fully upgraded', () => {}).disabled = true;
   } else {
     go('Put on', () => (act('equip', { id }), shut()), 'green');
@@ -2035,7 +2112,7 @@ const worth = () => chosen().reduce((n, o) => n + o.salvage, 0);
 function confirmScrap() {
   const list = chosen();
   const good = list.filter((o) => o.r >= 3).length;
-  const strong = list.filter((o) => o.value > V.kit[o.s].value).length;
+  const strong = list.filter((o) => stronger(o,V.kit[o.s])).length;
   const warn = [good ? plural(good, 'Epic or Legendary item') : '', strong ? plural(strong, 'item') + ' stronger than what you have on' : ''].filter(Boolean).join(' and ');
   const get = worth();
   const keep = picked;
@@ -2051,19 +2128,19 @@ function confirmScrap() {
 // ---------- Stages, help ----------
 el('route').onclick = () => {
   const n = V.frontier.stage;
-  const opts = Array.from({ length: Math.min(300, V.cleared) }, (_, i) => (i < 200 || V.cleared <= 300 ? V.cleared - i : 300 - i)).map((x) => '<option value="' + x + '"' + (x === V.farm ? ' selected' : '') + '>Stage ' + x + '</option>').join('');
-  const go = open('Stages', '<div class="info"><b>Stage ' + n + ' • ' + C.types[V.frontier.match] + '</b><br>A ' + C.weapons[V.frontier.match] + ' does 50% more damage here.<br>Power needed ' + fmt(V.frontier.goal) + ' · You have ' + fmt(V.frontier.power) + '</div><p>You push on by yourself. If a big zombie beats you, you fight easier zombies until you are stronger. Manual farming far below your best stage reduces drops.</p>' + (V.cleared ? '<p>Or stay on a cleared stage: <select id="farm">' + opts + '</select></p>' : ''));
-  if (V.cleared) go('Farm', () => (act('farm', { stage: +el('farm').value }), shut()));
+
+  const go = open('Stages', '<div class="chapterLine">Chapter '+V.chapter.number+' • '+V.chapter.name+'</div><p>Next at stage '+V.chapter.next+' • '+NSCore.chapter(V.chapter.next).name+'</p><div class="info"><b>Stage ' + n + ' • ' + C.types[V.frontier.match] + '</b><br>A ' + C.weapons[V.frontier.match] + ' does 50% more damage here.<br>Power needed ' + fmt(V.frontier.goal,V.frontier.unit) + ' · You have ' + fmt(V.frontier.power,V.frontier.unit) + '</div><p>You push on by yourself. If a big zombie beats you, you fight easier zombies until you are stronger. Manual farming far below your best stage reduces drops.</p>' + (V.cleared ? '<p>Or stay on a cleared stage: <input id="farm" type="number" min="1" max="'+V.cleared+'" value="'+(V.farm||V.cleared)+'"></p>' : ''));
+  if (V.cleared) go('Farm', () => {if(el('farm').reportValidity()&&act('farm',{stage:+el('farm').value}).ok)shut()});
   if (V.farm) go('Push • ' + n, () => (act('push'), shut()), 'green');
   else go('Done', shut, 'green');
 };
 el('help').onclick = () => {
-  const go = open('How Night Shift works', '<ul class="guide"><li><b>Your survivor fights by himself,</b> also while you are away, for up to 24 hours.</li><li><b>Spend cash under the fight.</b> Hold a button to keep buying. Every 25 levels is a big jump, and there is no last level.</li><li><b>Every stage</b> is three crowds and one big zombie. Beat him within 30 seconds. If he wins you lose nothing, and you go back for him when you are stronger.</li><li><b>Every kill rolls for loot.</b> Even your first zombie can drop Legendary gear. Long dry spells improve your odds. Much earlier stages have worse odds. Automatic retreats protect your drops.</li><li><b>Photo wall:</b> every big win gets a photograph. Open one to fight him again and see how far you have come.</li><li><b>Pin a missing person</b> on the noticeboard. You find clues, then things of theirs, then them.</li><li><b>Double Acts:</b> each recruit changes how one of your abilities works. Have both in use and it happens by itself.</li><li><b>Catalysts</b> change your survivor permanently. Find one on a zombie and break the seal under Survivor.</li><li><b>Better gear</b> puts on the best things you have found for this stage.</li></ul>');
+  const go = open('How Night Shift works', '<p>Tap Advanced for four more upgrades. Critical damage unlocks double, triple and mega hits at levels 25, 100 and 200. Their colours are orange, red and purple. Loot luck improves Legendary gear rolls, never catalysts.</p><p>Each chapter lasts 100 stages. After trillions come Qa, Qi and larger units. Change notation in Effects.</p><ul class="guide"><li><b>Your survivor fights by himself,</b> also while you are away, for up to 24 hours.</li><li><b>Spend cash under the fight.</b> Hold a button to keep buying. Every 25 levels is a big jump, and there is no last level.</li><li><b>Every stage</b> is three crowds and one big zombie. Beat him within 30 seconds. If he wins you lose nothing, and you go back for him when you are stronger.</li><li><b>Every kill rolls for loot.</b> Even your first zombie can drop Legendary gear. Long dry spells improve your odds. Much earlier stages have worse odds. Automatic retreats protect your drops.</li><li><b>Photo wall:</b> every big win gets a photograph. Open one to fight him again and see how far you have come.</li><li><b>Pin a missing person</b> on the noticeboard. You find clues, then things of theirs, then them.</li><li><b>Double Acts:</b> each recruit changes how one of your abilities works. Have both in use and it happens by itself.</li><li><b>Catalysts</b> change your survivor permanently. Find one on a zombie and break the seal under Survivor.</li><li><b>Better gear</b> puts on the best things you have found for this stage.</li></ul>');
   go('Got it', shut, 'green');
 };
 el('levelbar').onclick = () => {
   const l = V.level;
-  open('Level ' + l, '<p>Every level makes all your weapons hit 1.8% harder. Kills give XP, and higher stages give more.</p><div class="info">Your bonus now <b>+' + (1.8 * Math.min(100, l - 1)).toFixed(1) + '% damage</b><br>' + fmt(l * l * 60 - V.xp) + ' XP to level ' + (l + 1) + '</div>')('Done', shut, 'green');
+  open('Level ' + l, '<p>Your first 100 level-ups each add 1.8% to base weapon damage. Kills give XP, and higher stages give more.</p><div class="info">Your bonus now <b>+' + (1.8 * Math.min(100, l - 1)).toFixed(1) + '% damage</b><br>' + fmt(l * l * 60 - V.xp) + ' XP to level ' + (l + 1) + '</div>')('Done', shut, 'green');
 };
 function soundIcon() {
   el('sound').innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2"><path d="M2 9H6L12 4V20L6 15H2Z ' + (V.sound ? 'M15 8Q20 12 15 16M18 4Q27 12 18 20' : 'M15 9L22 16M22 9L15 16') + '"/></svg>';
@@ -2134,13 +2211,16 @@ function paintTop() {
   txt('briefTitle',p?'Looking for '+byId(C.recruits,p.id).name:'Crew register');
   txt('briefInfo',p?p.clues+' / 4 clues  ·  View poster':V.posters.filter(x=>x.found).length+' / '+V.posters.length+' found  ·  Open board');
   el('briefBar').style.width=100*(p?p.progress:V.posters.filter(x=>x.found).length/V.posters.length)+'%';
-  txt('money', fmt(V.coins));
+  txt('money', fmt(V.coins,V.cashExp));
   txt('scrap', fmt(V.scrap));
   txt('place', 'Stage ' + V.stage);
+  txt('chapter',V.chapter.name);
+  el('chapter').style.color=sky[(V.chapter.number-1)%10];
+  el('chapter').title='Chapter '+V.chapter.number+' • Next chapter at '+V.chapter.next;
   txt('wage', '×2 cash');
   txt('status', V.farm ? (V.hold ? 'Farming' : 'Earning') + ' · Wave ' + (V.step + 1) + '/4' : 'Wave ' + (V.step + 1) + '/4');
   el('progress').style.width = V.progress * 100 + '%';
-  txt('power', fmt(V.stats.power / calm()));
+  txt('power', fmt(V.panel.power / calm(),V.panel.unit));
   txt('lvl', 'Lv ' + V.level);
   const base = (V.level - 1) ** 2 * 60;
   el('xpbar').style.width = Math.min(100, ((V.xp - base) / (V.level ** 2 * 60 - base)) * 100) + '%';
@@ -2172,6 +2252,7 @@ class Trial extends Run {
     this.item = V.kit[0];
     this.gun = tool(this.item);
     this.s = V.trial.stats;
+    if(this.bout)this.s={...this.s,hit:NSCore.shift(this.s.hit,this.s.unit-NSCore.combatExp(this.bout.q.stage))};
     this.mag = mags[this.item.w];
     Object.defineProperty(this, 'wallMax', { value: 320 + this.s.shield * 4 });
     this.wall.fill(this.wallMax);
@@ -2211,7 +2292,7 @@ class Trial extends Run {
       const last = ++this.sent === this.number && this.round % 5 === 0;
       const k = last ? trialKind(this.round * 2) : [0, 0, 1, 2, 3, 4, 5][Math.floor(Math.random() * Math.min(7, 2 + this.round / 2))];
       const z = this.makeZombie(Math.floor(Math.random() * 7), k, 1310);
-      z.hp = z.hpMax = (last ? 700 : [85, 65, 125, 220, 170, 340][k]) * 1.135 ** (this.round - 1);
+      z.hp = z.hpMax = (last ? 700 : [85, 65, 125, 220, 170, 340][k]) * Math.exp(Math.max(-460,Math.min(470,(this.round-1)*Math.log(1.135)-this.s.unit*Math.LN10)));
       z.pace = (last ? 37 : k === 1 ? 121 : k === 3 || k === 5 ? 45 : 72) * Math.min(1.8, 1 + this.round * 0.025);
       z.stop = 0;
       this.enemies.push(z);
@@ -2512,6 +2593,7 @@ addEventListener('resize', () => {
 });
 document.querySelectorAll('nav button').forEach((b) => (b.onclick = () => tab(b.dataset.tab)));
 function start() {
+  scientific=read(KEY+'.notation')==='sci';
   if (!S.started) NSCore.act(S, 'start', {}, now());
   refresh();
   for (const a of V.abilities) if (a.level) known.add(a.id);
@@ -2530,7 +2612,7 @@ function start() {
   lastFrame = performance.now();
   requestAnimationFrame(frame);
 }
-// Night Shift 0.07 • desk and archive
+// Night Shift 0.08 • desk and archive
 const strokes = [
  'M8 8a4 4 0 1 0 8 0a4 4 0 1 0-8 0M4 21v-2a8 6 0 0 1 16 0v2Z',
  'M14 2L4 14h7l-1 8 10-13h-7Z',
@@ -2564,7 +2646,7 @@ function previewBest(){
  const v=NSCore.view(next);
  const plan=V.farm&&!V.hold?'frontier':'stats';
  const rows=v.kit.map((o,i)=>o.id===V.kit[i].id?'':'<p>'+C.slots[i]+' • '+V.kit[i].name+' → <b>'+o.name+'</b><br>'+[o.signature,...o.traits.map(k=>C.traits[k][0])].filter(Boolean).join(' · ')+'</p>').join('');
- const go=open('Better gear','<div class="info">Stage '+(plan==='frontier'?V.frontier.stage:V.stage)+' • Power '+fmt(V[plan].power)+' → '+fmt(v[plan].power)+'</div>'+rows+'<p>Double Acts stay active. Power excludes situational traits. Your old kit stays in your bag.</p>');
+ const go=open('Better gear','<div class="info">Stage '+(plan==='frontier'?V.frontier.stage:V.stage)+' • Power '+fmt(V[plan].power,V[plan].unit)+' → '+fmt(v[plan].power,v[plan].unit)+'</div>'+rows+'<p>Double Acts stay active. Power excludes situational traits. Your old kit stays in your bag.</p>');
  const ids=v.kit.map(o=>o.id);
  go('Equip these',()=>{
   const check=structuredClone(S);NSCore.act(check,'best');
@@ -2629,7 +2711,10 @@ function locker(){
 }
 el('locker').onclick=locker;
 function options(){
- const go=open('Rank effects','<p>Switch off any visual effect. All earned abilities stay active.</p>');
+ const go=open('Effects & numbers','<p>Switch off any visual effect. All earned abilities stay active.</p>');
+ const format=make('div','traitline','<div><b>Large numbers</b><br>'+(scientific?'1.25e18':'1.25Qi')+'</div>');
+ button(format,scientific?'Scientific':'Short',()=>{scientific=!scientific;write(KEY+'.notation',scientific?'sci':'short');paintPanels(true);options()});
+ el('modal').insertBefore(format,el('actions'));
  for(let i=1;i<6;i++){
   const row=make('div','traitline','<div><b style="color:'+tones[i]+'">'+C.ranks[i].name+'</b><br>'+C.perks[i]+'</div>');
   button(row,V.visual&(1<<(i-1))?'On':'Off',()=>{act('visual',{index:i-1});options()});
@@ -2728,7 +2813,7 @@ function drawMonitor(t){
  g.drawImage(field,(640-field.width*k)/2,0,field.width*k,field.height*k);
  g.font='bold 18px sans-serif';g.fillStyle='#87ffd8';
  g.fillText('●  CAM 01    /    STAGE '+V.stage+'    ·    '+fmt(V.total)+' KILLS',14,256);
- g.fillStyle='#ffe178';g.textAlign='right';g.fillText('$'+fmt(V.coins),624,256);g.textAlign='left';
+ g.fillStyle='#ffe178';g.textAlign='right';g.fillText('$'+fmt(V.coins,V.cashExp),624,256);g.textAlign='left';
 }
 el('camera').onclick=async()=>{
  if(monitorWindow&&!monitorWindow.closed){monitorWindow.close();return}

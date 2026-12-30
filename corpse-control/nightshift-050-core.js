@@ -1,4 +1,4 @@
-// Night Shift 0.05 | pure browser and CommonJS contract. All times in ms.
+// Night Shift 0.08 | pure browser and CommonJS contract. All times in ms.
 // Storage belongs to the page. Prefer v3, then v2. Offer valid v1 if v2 is damaged.
 // load(null,now) creates a running game. On error preserve both originals.
 // advance(state,now) returns events. act(state,name,details,now) settles time
@@ -94,7 +94,11 @@ const yard=['Sandbags','Noticeboard','Fence','Floodlight','Watchtower'].map((nam
 const milestones=[
  {id:'damage',name:'Damage',effect:'Heavy hits shove the front zombie back.'},
  {id:'rate',name:'Fire rate',effect:'Every tenth shot fires a burst.'},
- {id:'crit',name:'Critical hits',effect:'Critical kills pop the goggles off.'}
+ {id:'crit',name:'Critical hits',effect:'Critical kills pop the goggles off.'},
+ {id:'impact',name:'Critical damage',unlock:10,effect:'Unlock orange double criticals.'},
+ {id:'multi',name:'Multishot',unlock:25,effect:'A second muzzle trail with each volley.'},
+ {id:'spill',name:'Overkill',unlock:40,effect:'Boost the damage left after a kill.'},
+ {id:'luck',name:'Loot luck',unlock:60,effect:'Improve your chances of Legendary gear.'}
 ].map(m=>({...m,every:25}));
 const weapons=['Staple Diet','Switchboard','Bell Ringer','Long Weekend','Parcel Post'];
 const legends=['Overdue','Wrong Number','Last Orders','Annual Leave','Special Delivery'];
@@ -118,7 +122,12 @@ const signatures=['Kills leave an explosive parcel for the next target.',
 const perks=['Standard issue','Green pulse • Third ability slot','Blue trails • Every eighth shot hits twice',
  'Arc charge • Every tenth ability hits twice','Gold rush • An air strike when Overdrive starts',
  'Afterimage • A ghost fires alongside you for three seconds in every twelve'];
-const content={traits,signatures,perks,key,previousKey:'corpsecontrol.nightshift.v2',legacyKey:'corpsecontrol.nightshift.v1',abilities,acts,recruits,ranks,yard,milestones,weapons,legends,types,
+const chapters=['Normal','Outbreak','Infested','Overrun','Catastrophic','Apocalyptic','Extinction','Beyond Saving','Scientifically Unreasonable','Geoffrey Has Resigned'];
+function chapter(n){
+ const i=Math.floor((n-1)/100);
+ return {number:i+1,name:chapters[i%10]+(i>=10?' • '+(1+Math.floor(i/10)):''),next:(i+1)*100+1};
+}
+const content={chapters,traits,signatures,perks,key,previousKey:'corpsecontrol.nightshift.v2',legacyKey:'corpsecontrol.nightshift.v1',abilities,acts,recruits,ranks,yard,milestones,weapons,legends,types,
  slots:['Weapon','Helmet','Chest','Gloves'],rarities:ranks.slice(0,5).map(r=>r.name)};
 const copy=x=>JSON.parse(JSON.stringify(x));
 const stage=s=>s.farm||s.cleared+1;
@@ -144,7 +153,12 @@ function catalogue(s,o,known=true){
  entry.count++;
 }
 function fileId(o){return (o.r===4?'L':'G')+(o.s?4+o.s:o.w)}
+function extend(s){
+ for(const m of milestones.slice(3))s.training[m.id]??=0;
+ s.cashExp??=0;
+}
 function prepare(s){
+ extend(s);
  if(!s.files){
   s.files={};
   for(const o of s.kit.concat(s.bag))catalogue(s,o,false);
@@ -154,18 +168,29 @@ function prepare(s){
  s.visual??=31;
  return s;
 }
+// Store cash as a mantissa and a base-10 exponent. Fights have a shared
+// exponent for all targets in a stage, so tiny and huge HP never mix.
+const LN=Math.LN10, LC=Math.log(1.075), LW=Math.log(1.06), LG=Math.log(1.13);
+const scaleOf=log=>Math.max(0,Math.floor(log/LN/90)-1)*90;
+const combatExp=n=>scaleOf(Math.max(0,n-1)*LG);
+const cashBand=n=>scaleOf(Math.max(0,n-1)*LW);
+const shift=(amount,delta)=>amount===0||!delta?amount:
+ delta>0&&Math.log10(amount)+delta>212?1e212:amount*10**Math.max(-300,Math.min(300,delta));
+const exp=x=>Math.exp(Math.max(-480,Math.min(490,x)));
+const weaponLog=o=>(o.l-1)*Math.log(1.045);
 function value(o){
  const mod=(1+.18*o.r)*(1+.1*o.u)*(1+o.b/100)*(1+(o.bonus||0)/100);
  return o.s?Math.round((5+.36*wear(o.l))*mod*(o.r===4?2:1)*10)/10:
- Math.round(48*1.045**(o.l-1)*[1,1.04,1.07,1.1,1.08][o.w]*mod);
+ Math.round(48*exp(weaponLog(o)-scaleOf(weaponLog(o))*LN)*[1,1.04,1.07,1.1,1.08][o.w]*mod);
 }
+const rating=o=>Math.log10(value(o))+(o.s?0:scaleOf(weaponLog(o)));
 function gear(o){
  const name=o.s?(o.r===4?['','Thinking Cap','High Vis','Helping Hands']:['','Hard Hat','Work Vest','Gauntlets'])[o.s]:(o.r===4?legends:weapons)[o.w];
- return {...o,name,signature:o.r===4?signatures[o.s?4+o.s:o.w]:null,reroll:10+o.r*5+Math.min(150,(o.reworks||0)*5),level:o.l+o.u,value:value(o),salvage:salvage(o),cost:o.u>=10?null:{coins:(35+9*o.l)*(o.u+1),scrap:2+2*o.u}};
+ return {...o,exp:o.s?0:scaleOf(weaponLog(o)),name,signature:o.r===4?signatures[o.s?4+o.s:o.w]:null,reroll:10+o.r*5+Math.min(150,(o.reworks||0)*5),level:o.l+o.u,value:value(o),salvage:salvage(o),cost:o.u>=10?null:{coins:(35+9*o.l)*(o.u+1),scrap:2+2*o.u}};
 }
 // Each rank is a breakthrough, and so is every 25th level of an upgrade.
 const RANK=1.35;
-function stats(s,n=stage(s),kit=s.kit){
+function stats(s,n=stage(s),kit=s.kit,unit=combatExp(n)){
  const [w,h,c,g]=kit,u=s.training,rate=value(g),shield=Math.round((value(h)+value(c))*10)/10;
  const factor=n>0&&w.w===formation(n)?(w.r===4?1.85:1.5):1;
  const rawShots=([4,12,1.65,.98,1.6][w.w]*(1+.04*w.u+.06*w.r+.004*(w.l-1))*(1+rate/100)*(1+u.rate*.012));
@@ -173,24 +198,55 @@ function stats(s,n=stage(s),kit=s.kit){
  // contributes to hit strength, so DPS never plateaus.
  const shots=rawShots<=24?rawShots:24+10*Math.log1p((rawShots-24)/10);
  const crit=Math.min(.65,.003*u.crit),critExtra=1+.25*Math.floor(u.crit/25)+.004*Math.max(0,u.crit-217),burst=Math.floor(u.rate/25);
- const base=value(w)*(1+rate/100)*(1+.018*Math.min(100,level(s)-1))*(w.r===4?1.25:1)*(1+.025*u.damage)*1.4**Math.floor(u.damage/25)*RANK**s.rank;
- const hit=base*factor*(s.at<s.boost?1.6:1)/shots*(1+.012*u.rate)*1.2**burst*(1+crit*critExtra);
+ const impact=u.impact||0,multi=u.multi||0,spill=u.spill||0,luck=u.luck||0;
+ const double=impact<25?0:Math.min(.65,.06+(u.crit+impact)*.00055);
+ const triple=impact<100?0:Math.min(.45,.09+(impact-100)*.00035);
+ const purple=impact<200?0:Math.min(.25,.04+(impact-200)*.0002);
+ const critScale=critExtra*(1+.003*impact);
+ const critMean=1+crit*critScale*(1+double*(1+triple*(2+purple*4)));
+ const projectiles=1+Math.floor(multi/25)+Math.floor(Math.max(0,rawShots-24)/12);
+
+ const late=x=>Math.max(0,x-260);
+ // Once trained past the campaign, keep total upgrade growth in line
+ // with the log of income. No stage bonus is granted for simply waiting.
+ const steady=(LG-Math.log(1.045))*LC/LW-(Math.log(1.4)+Math.log(1.2))/25;
+ const continueAt=x=>Math.max(0,x-1750);
+ const extra=(steady-.0719)/5;
+ const growth=.0194*late(u.damage)+.012*late(u.rate)+.012*late(u.crit)+.016*late(impact)+.0125*late(multi)
+   +extra*(continueAt(u.damage)+continueAt(u.rate)+continueAt(u.crit)+continueAt(impact)+continueAt(multi));
+ const base=value(w)*(1+rate/100)*(1+.018*Math.min(100,level(s)-1))*(w.r===4?1.25:1)*(1+.025*u.damage)*RANK**s.rank;
+ const exponent=growth+Math.log(1.4)*Math.floor(u.damage/25)+Math.log(1.2)*burst+(scaleOf(weaponLog(w))-unit)*LN;
+ const nominal=base*factor*(s.at<s.boost?1.6:1)/shots*(1+.012*u.rate)*critMean*(1+.004*multi+.08*(projectiles-1));
+ // A player may revisit stage 1 with a weapon hundreds of orders
+ // stronger. Only saturate excess damage in that particular fight.
+ const hit=exponent>420||nominal>1e200?exp(Math.log(nominal)+exponent):nominal*exp(exponent);
  const dps=hit*shots;
  const mods=Array(traits.length).fill(0);
  for(const o of kit)for(const k of o.traits||[])mods[k]++;
- return {mods,critExtra,follow:factor>1?follow(s.tuning[w.w]):0,shots,hit,dps,crit,rate,shield,factor,power:Math.round(dps*(1+shield/100))};
+ return {mods,critExtra:critScale,critMean,double,triple,purple,projectiles,unit,
+  carry:.60*spill/(spill+180),luck:.8*luck/(luck+200),follow:factor>1?follow(s.tuning[w.w]):0,shots,hit,dps,crit,rate,shield,factor,power:Math.max(1e-225,Math.round(dps*(1+shield/100))||dps*(1+shield/100))};
 }
-const GROW={damage:1.075,crit:1.075,rate:1.075};
-const cost=(id,n)=>Math.ceil(({damage:12,crit:7,rate:10})[id]*GROW[id]**n);
-// Health curve. goal() is the power that makes a stage a fair fight.
-const goal=n=>39*1.13**(n-1)*(n%10?1:1.1);
+const prices={damage:12,crit:7,rate:10,impact:18,multi:22,spill:14,luck:25};
+const cost=(id,n,unit=0)=>{
+ const x=LC*n-unit*LN;
+ if(x>500)return 1e240;
+ return !unit?Math.ceil(prices[id]*1.075**n):prices[id]*exp(x);
+};
+// Match recurring upgrade growth after the early campaign. A boss at
+// each chapter boundary costs an extra push, then the pressure eases.
+function goal(n){
+ const late=Math.max(0,n-260),unit=combatExp(n);
+ const ramp=(1+late/300)**4.4*Math.max(1,n/2100)**.65;
+ const wall=n>260&&n%100===0?1.5:n%10?1:1.1;
+ return 39*(!unit?1.13**(n-1):exp((n-1)*LG-unit*LN))*wall*ramp;
+}
 const WAVES=4,CROWD=8;
 const isBoss=n=>n===3||n%5===0;
 // Fair fight lengths: about a second for each zombie, then the big one.
 const bigOne=n=>n%10===0?15:n%5===0?11:n===3?8:6;
 const BOSS_TIME=30000;
 // Face value for first clears and the random contents of pockets.
-const wage=n=>9*1.06**(n-1);
+const wage=n=>9*(cashBand(n)?exp((n-1)*LW-cashBand(n)*LN):1.06**(n-1));
 const openSlots=s=>s.rank?3:1+(s.luck.extraSlot||Object.keys(s.cards).length>=2);
 // One copy to learn, then 2, 3, ... to level. Keep raw counts in v2.
 function copies(n){
@@ -205,17 +261,17 @@ function view(s){
  const posters=recruits.map(r=>({id:r.id,progress:s.search[r.id]/r.search,clues:Math.floor(4*s.search[r.id]/r.search),found:!!s.team[r.id],level:s.team[r.id]||0,pinned:s.pin===r.id,ready:s.search[r.id]>=r.search&&!s.team[r.id]}));
  const cards=abilities.map((a,i)=>({id:a.id,...copies(s.cards[a.id]||0),remaining:Math.max(0,(s.cool[a.id]||0)-s.at),act:s.crew.includes(recruits[i].id)?acts[i].id:null}));
  return copy({files:s.files,cases:s.cases,discovered:s.discovered,visual:s.visual,at:s.at,started:s.started,play:s.play,stage:n,cleared:s.cleared,farm:s.farm,hold:s.hold,step:s.step,patrols:WAVES,size:size(s),progress:(s.step+s.progress)/WAVES,
- pay:2,bonus:wage(frontier),transitionCents:s.transitionCents,
+ pay:2,chapter:chapter(n),cashExp:s.cashExp,bonus:wage(frontier),transitionCents:s.transitionCents,
  records:s.records,promotions:s.promotions,rematch:s.replay||null,block:s.block||null,bossLeft:s.boss||s.step===WAVES-1?Math.max(0,BOSS_TIME-(s.play-s.waveAt)):null,wave:s.wave,
  tuning:s.tuning.map((level,w)=>({w,level,cost:price(level),unlocked:s.cleared>=25,follow:follow(level),next:follow(level+1)})),
- type:types[formation(n)],match:formation(n),goal:goal(n),frontier:{stage:frontier,power:stats(s,frontier).power,goal:goal(frontier),match:formation(frontier)},stats:st,targets:s.targets,walkSpeed:1,boss:s.boss,down:s.down,
+ type:types[formation(n)],match:formation(n),goal:goal(n),frontier:{stage:frontier,unit:combatExp(frontier),power:stats(s,frontier).power,goal:goal(frontier),match:formation(frontier)},stats:st,targets:s.targets,walkSpeed:1,boss:s.boss,down:s.down,
  level:level(s),xp:s.xp,rank:s.rank,promotion:next?.available&&eligible(s,next)?next.id:null,
  coins:s.coins,cents:s.cents,scrap:s.scrap,total:s.total,drops:s.drops,kit:s.kit.map(gear),bag:s.bag.map(gear),
  autoScrap:s.auto,sound:s.sound,cert:s.cert,best:s.best,eggs:s.eggs,boost:Math.max(0,s.boost-s.at),ready:Math.max(0,s.ready-s.at),
  auto:s.casting,abilities:cards,slots:s.slots,slotCount:openSlots(s),crew:s.crew,posters,pin:s.pin,
  yard:yard.filter(y=>y.crew?posters.some(p=>p.id===y.crew&&p.clues>=3):s.cleared>=y.stage).map(y=>y.id),
- training:milestones.map(m=>({id:m.id,level:s.training[m.id],cost:cost(m.id,s.training[m.id]),next:25*(1+Math.floor(s.training[m.id]/25))})),
- trial:{item:s.kit[0],stats:stats({...s,boost:0},-1)},effects:s.effects,damage:credited(s),freezeCredit:s.freezeCredit});
+ training:milestones.map(m=>({id:m.id,locked:(m.unlock||0)>s.cleared,level:s.training[m.id],cost:cost(m.id,s.training[m.id],s.cashExp),priceLog:Math.log10(prices[m.id])+s.training[m.id]*LC/LN,next:25*(1+Math.floor(s.training[m.id]/25))})),
+ panel:st.unit===combatExp(frontier)?st:stats(s,n,s.kit,combatExp(frontier)),trial:{item:s.kit[0],stats:stats({...s,boost:0},-1,s.kit,combatExp(frontier))},effects:s.effects,damage:credited(s),freezeCredit:s.freezeCredit});
 }
 function fresh(now,seed=1){
  const kit=[0,1,2,3].map(s=>({id:s+1,s,w:0,r:0,l:1,u:0,b:0}));
@@ -242,7 +298,7 @@ function check(s){
  }
  const item=o=>(o?.bonus===undefined||integer(o.bonus,45))&&o&&integer(o.id)&&integer(o.s,3)&&integer(o.w,4)&&integer(o.r,4)&&integer(o.u,10)&&integer(o.b,12)&&integer(o.l,1e6)&&o.l>0;
  if(!s||![1,2].includes(s.v)||!progressOK(s)||!integer(s.cleared,1e6)||!integer(s.farm,s.cleared)||
- !amount(s.coins)||!['at','seq','scrap','xp','total','best','seed','boost','ready','drops'].every(k=>integer(s[k]))||
+ !amount(s.coins)||!integer(s.cashExp??0,1e7)||(s.cashExp??0)%90!==0||!integer(s.attackExp??0,1e7)||!['at','seq','scrap','xp','total','best','seed','boost','ready','drops'].every(k=>integer(s[k]))||
  !integer(s.cents??0,99)||!integer(s.parts??0,99)||!Array.isArray(s.eggs)||
  !Array.isArray(s.kit)||s.kit.length!==4||!s.kit.every((o,i)=>item(o)&&o.s===i)||
  !Array.isArray(s.bag)||s.bag.length>80||!s.bag.every(item)||s.parked&&!progressOK(s.parked))fail();
@@ -279,7 +335,7 @@ function check(s){
  !s.targets.length||
  ![s.seen,s.down,s.cert,s.crew,s.slots].every(Array.isArray)||!s.effects||!s.damage||
  s.crew.length!==2||s.slots.length!==3||!s.cards||!s.team||!s.cool||
- !milestones.every(m=>integer(s.training?.[m.id],1e6))||
+ !milestones.every(m=>integer(s.training?.[m.id],2e6))||
  !recruits.every(r=>integer(s.search?.[r.id],r.search)&&integer(s.team[r.id]??0))||
  !abilities.every(a=>integer(s.cards[a.id]??0)&&integer(s.cool[a.id]??0))||
  !s.slots.every(id=>id===null||abilities.some(a=>a.id===id&&s.cards[id]))||
@@ -304,7 +360,13 @@ function upgradeLuck(s){
  s.grandfather=Math.max(s.grandfather,s.rank,...ranks.filter(r=>r.stage<=s.cleared).map(r=>r.id));
 }
 const eligible=(s,r)=>s.grandfather>=r.id||s.luck?.found>=r.id;
-function deposit(s,cash,xp,out){
+function deposit(s,cash,xp,out,unit=0){
+ if(unit>s.cashExp){
+  s.coins=shift(s.coins+s.cents/100,s.cashExp-unit);
+  s.cents=0;s.cashExp=unit;
+ }
+ if(s.cashExp){s.coins+=shift(cash/100,unit-s.cashExp);cash=0}
+
  const was=level(s);
  s.cents+=cash;s.coins+=Math.floor(s.cents/100);s.cents%=100;
  s.parts+=xp;s.xp+=Math.floor(s.parts/100);s.parts%=100;
@@ -332,9 +394,9 @@ function credit(s,t,out){
  const coins=t.big||rand(s)<.33;
  const cents=coins?m*Math.round(100*wage(lootLevel)*w*(.5+rand(s))/(t.big?30:10)):0;
  const xpHundredths=m*Math.round((400+50*Math.min(lootLevel,200))*w/30);
- deposit(s,cents,xpHundredths,out);
+ deposit(s,cents,xpHundredths,out,cashBand(lootLevel));
  s.displayCash=s.displayXp=0;
- if(cents)emit(out,s,'coins',{cents,xpHundredths,target:t.id});
+ if(cents)emit(out,s,'coins',{unit:cashBand(lootLevel),cents,xpHundredths,target:t.id});
  if(rand(s)<.014*w){
   s.scrap+=m;emit(out,s,'salvage',{amount:m,target:t.id});
  }
@@ -400,6 +462,7 @@ function load(text,now,seed=now>>>0){
    old.search.pip??=0;old.search.sid??=0;
    if(upgrade&&old.pin===null&&old.team?.bea)old.pin='pip';
   }
+  if(old?.v===2&&old.training)extend(old);
   check(old);
   if(old.v===2){old.foundAt??={};
    if(old.records===undefined){
@@ -417,7 +480,7 @@ function load(text,now,seed=now>>>0){
 function save(s){if(s.replay)throw Error('Practice only');check(s);return JSON.stringify(s)}
 function findGear(s,n,boss,out){
  let slot=rand(s)<.42?0:1+Math.floor(rand(s)*3),p=rand(s);
- const r=roll(s,s.luck,'gold',.008,boss?2:1)?4:p<(boss ? .115 : .055)?3:p<.23?2:p<.56?1:0;
+ const r=roll(s,s.luck,'gold',.008*(1+.8*s.training.luck/(200+s.training.luck)),boss?2:1)?4:p<(boss ? .115 : .055)?3:p<.23?2:p<.56?1:0;
  const o={id:++s.seq,s:slot,w:Math.floor(rand(s)*5),l:n,r,u:0,b:1+Math.floor(rand(s)*12)};
  // Exceptional rolls keep their extra power across all upgrades.
  if(r===4||rand(s)<.065)o.bonus=r===4?30+Math.floor(rand(s)*16):12+Math.floor(rand(s)*14);
@@ -425,7 +488,7 @@ function findGear(s,n,boss,out){
  if(!r&&s.auto){s.scrap+=salvage(o);return}
  s.bag.unshift(o);
  if(s.bag.length>80){
-  const loser=s.bag.reduce((a,b)=>b.lock?a:!a||b.r<a.r||b.r===a.r&&value(b)<value(a)?b:a,null);
+  const loser=s.bag.reduce((a,b)=>b.lock?a:!a||b.r<a.r||b.r===a.r&&rating(b)<rating(a)?b:a,null);
   s.scrap+=salvage(loser);s.bag.splice(s.bag.indexOf(loser),1);
   if(loser===o)return;
  }
@@ -470,6 +533,12 @@ function search(s,out){
 }
 const size=s=>s.step<WAVES-1?CROWD:1;
 function spawn(s,out){
+ // Rebase already-running turrets and other lingering attacks too.
+ const newUnit=combatExp(stage(s));
+ if(newUnit!==(s.attackExp||0)){
+  for(const key of ['turret','wreckHit','sting'])if(s.effects[key])s.effects[key]=Math.min(1e210,shift(s.effects[key],(s.attackExp||0)-newUnit));
+  s.attackExp=newUnit;
+ }
  const n=stage(s),big=s.step===WAVES-1;
  if(big)s.originalHealth=goal(n)*bigOne(n);
  s.boss=big&&isBoss(n);s.wave++;s.waveAt=s.play;s.down=[];
@@ -508,8 +577,8 @@ function finish(s,out){
  s.step=0;
  if(first){
   const cents=Math.round(100*wage(n))*(s.away?1:2);
-  deposit(s,cents,0,out);s.displayCash-=cents;
-  emit(out,s,'coins',{cents,xpHundredths:0,first:true});
+  deposit(s,cents,0,out,cashBand(n));if(!s.cashExp)s.displayCash-=cents;
+  emit(out,s,'coins',{unit:cashBand(n),cents,xpHundredths:0,first:true});
   photograph(s,n,out);
   s.tries=0;
  }
@@ -519,6 +588,11 @@ function finish(s,out){
   if(s.crew.includes(id)&&s.team[id]<level(s))s.team[id]++;
  }
  if(first){
+  const delta=combatExp(n)-combatExp(n+1);
+  if(delta){
+   for(const table of [s.damage,s.freezeCredit])for(const id of Object.keys(table))table[id]=shift(table[id],delta);
+   s.assist=shift(s.assist||0,delta);
+  }
   s.cleared=n;s.block=null;
   emit(out,s,'stage',{stage:s.cleared+1,cleared:n});
   for(const y of yard)if(y.stage===n)emit(out,s,'yardItem',{id:y.id});
@@ -605,7 +679,9 @@ function hit(s,t,raw,source,out,kind='shot'){
  // Including the bonus portion of acts, crew together get at most 1/3
  // of real damage. Excess goes unused, never displayed as overkill.
  const plain=amount/multiplier;
- if(!hero)amount=Math.min(amount,Math.max(0,s.damage.hero*.5-(s.assist||0)));
+ // Damage totals stay in frontier units, including trips back to old chapters.
+ const delta=s.farm?combatExp(s.farm)-combatExp(s.cleared+1):0;
+ if(!hero)amount=Math.min(amount,shift(Math.max(0,s.damage.hero*.5-(s.assist||0)),-delta));
  // At each third of a promotion boss, give the crew a beat to fall back.
  let floor=0;
  if(t.boss){
@@ -618,16 +694,16 @@ function hit(s,t,raw,source,out,kind='shot'){
  const dealt=Math.min(t.hp-floor,amount);
  if(!(dealt>0))return 0;
  t.hp-=dealt;
- s.damage[source]=(s.damage[source]||0)+dealt;
- if(!hero)s.assist=(s.assist||0)+dealt;
+ s.damage[source]=(s.damage[source]||0)+shift(dealt,delta);
+ if(!hero)s.assist=(s.assist||0)+shift(dealt,delta);
  let supported=0;
  if(frozen&&f.dot&&source!=='dot'&&dealt>plain){
   supported=dealt-plain;
   // A support transfer can never make the crew overtake their survivor.
-  if(hero)supported=Math.min(supported,Math.max(0,s.damage.hero*.249-(s.freezeCredit.hero||0)));
-  if(supported)s.freezeCredit[source]=(s.freezeCredit[source]||0)+supported;
+  if(hero)supported=Math.min(supported,shift(Math.max(0,s.damage.hero*.249-(s.freezeCredit.hero||0)),-delta));
+  if(supported)s.freezeCredit[source]=(s.freezeCredit[source]||0)+shift(supported,delta);
  }
- emit(out,s,'damage',{source,target:t.id,amount:dealt,worth:amount,kind,supported});
+ emit(out,s,'damage',{unit:combatExp(stage(s)),source,target:t.id,amount:dealt,worth:amount,kind,supported});
  if(s.drama){
   for(let i=0;i<2;i++){
    const id=s.crew[i];
@@ -663,7 +739,10 @@ function volley(s,amount,source,out,kind){
  while(amount>0&&s.wave===wave&&s.targets.length){
   const before=s.targets.length;
   amount=hit(s,s.targets[0],amount,source,out,kind);
-  if(s.wave!==wave||s.targets.length<before)fallen++;
+  if(s.wave!==wave||s.targets.length<before){
+   if(!fallen&&source==='hero'&&amount>0)amount*=1+.6*s.training.spill/(180+s.training.spill);
+   fallen++;
+  }
  }
  if(fallen>1)emit(out,s,'multi',{kills:fallen,source});
 }
@@ -757,7 +836,11 @@ function tick(s,out,away,cache){
   const critical=rand(s)<st.crit;
   const burst=Math.floor(((s.shotNo||0)%10+rounds)/10)*(s.training.rate>=25?1:0);
   s.shotNo=(s.shotNo||0)+rounds;
-  const weight=(critical?1+st.critExtra:1)/(1+st.crit*st.critExtra);
+  let tier=critical?1:0;
+  if(critical&&st.double&&rand(s)<st.double){
+   tier=2;if(st.triple&&rand(s)<st.triple){tier=3;if(st.purple&&rand(s)<st.purple)tier=4}
+  }
+  const weight=(1+[0,1,2,4,8][tier]*st.critExtra)/st.critMean;
   const burstLevels=Math.floor(s.training.rate/25);
   const [blast,cold,,big,hot,crowd]=st.mods;
   const bonus=s.rank>=2?Math.floor(s.shotNo/8)-Math.floor((s.shotNo-rounds)/8):0;
@@ -772,7 +855,14 @@ function tick(s,out,away,cache){
   }
   if(legend===3&&critical){emit(out,s,'signature',{id:'Annual Leave'});hit(s,toughest(s),amount*.65,'hero',out,'sniper')}
   const next=s.targets[1];
-  volley(s,amount,'hero',out,critical?'critical':burst?'burst':s.training.damage>=25?'shove':'shot');
+  const kind=critical?['','critical','double','triple','mega'][tier]:burst?'burst':s.training.damage>=25?'shove':'shot';
+  // Feed the same finite volley into separate lanes. Rejoin unused
+  // projectiles to the main shot on a lone boss.
+  const lanes=Math.min(4,st.projectiles,s.targets.length);
+  const side=lanes>1?amount*.36/(lanes-1):0;
+  let centre=lanes>1?amount*.64:amount;
+  for(let i=lanes-1;i>=1;i--)centre+=hit(s,s.targets[i],side,'hero',out,kind);
+  volley(s,centre,'hero',out,kind);
   // A matched family earns a follow-up on the next target. No chaining.
   if(st.follow&&next&&s.play>=(s.followReady||0)){
    s.followReady=s.play+1000;
@@ -811,6 +901,7 @@ function advance(s,now,open,quiet=false){
  const delta=now-s.at,elapsed=Math.min(delta,86400000);
  const live=open===true?Math.min(delta,300000):open===false||delta>130000?0:delta;
  const summary=delta>130000||open===false,out=summary||quiet?null:[];
+ const beforeUnit=s.cashExp;
  const before=summary?[100*s.coins+s.cents,s.total,s.drops,s.scrap,s.cleared,Object.keys(s.team)]:null;
  const budget=s.rem+elapsed;
  s.at-=s.rem;
@@ -819,7 +910,7 @@ function advance(s,now,open,quiet=false){
  s.rem=budget%500;s.at=now;s.away=false;
  if(!summary)return out||[];
  s.displayCash=s.displayXp=0;
- return [{type:'returned',at:now,source:'hero',target:null,elapsed,live,cents:s.coins*100+s.cents-before[0],kills:s.total-before[1],drops:s.drops-before[2],scrap:s.scrap-before[3],stages:s.cleared-before[4],recruits:Object.keys(s.team).filter(id=>!before[5].includes(id))}];
+ return [{type:'returned',at:now,source:'hero',target:null,elapsed,live,unit:s.cashExp,cents:s.coins*100+s.cents-shift(before[0],beforeUnit-s.cashExp),kills:s.total-before[1],drops:s.drops-before[2],scrap:s.scrap-before[3],stages:s.cleared-before[4],recruits:Object.keys(s.team).filter(id=>!before[5].includes(id))}];
 }
 function act(s,name,details={},now=s.at){
  const events=advance(s,now),{id,index,on,ids,w,wave}=details;
@@ -897,19 +988,20 @@ function act(s,name,details={},now=s.at){
  }
  case 'buy':{
   if(milestones.some(x=>x.id===id)){
+   if((milestones.find(m=>m.id===id).unlock||0)>s.cleared)return result('Clear more stages');
    const most=integer(details.n,1e5)?Math.max(1,details.n):1;
    let bought=0;
    for(;bought<most;bought++){
-    const price=cost(id,s.training[id]);
-    if(s.coins<price)break;
+    const price=cost(id,s.training[id],s.cashExp);
+    if(s.coins<price||s.training[id]>=2e6)break;
     s.coins-=price;
     if(++s.training[id]%25===0)emit(events,s,'milestone',{id,level:s.training[id]});
    }
    if(!bought)return result('More cash needed');
   }else{
    const price=equipped&&gear(equipped).cost;
-   if(!price||s.coins<price.coins||s.scrap<price.scrap)return result('Upgrade unavailable');
-   s.coins-=price.coins;s.scrap-=price.scrap;equipped.u++;
+   if(!price||s.coins<shift(price.coins,-s.cashExp)||s.scrap<price.scrap)return result('Upgrade unavailable');
+   s.coins-=shift(price.coins,-s.cashExp);s.scrap-=price.scrap;equipped.u++;
   }
   break;
  }
@@ -975,13 +1067,15 @@ function examples(){
 }
 // What n more levels would cost. Pass Infinity for as many as the cash allows.
 function quote(s,id,n){
- let level=s.training[id],left=s.coins,total=cost(id,level),count=1;
- if(n===Infinity){
-  for(total=0,count=0;count<1e5;count++){const c=cost(id,level+count);if(c>left)break;left-=c;total+=c}
-  return count?{n:count,cost:total}:{n:1,cost:cost(id,level)};
+ const level=s.training[id];
+ let left=s.coins,total=0,count=0;
+ const limit=Math.min(n,1e5,2e6-level);
+ for(;count<limit;count++){
+  const c=cost(id,level+count,s.cashExp);
+  if(c>left)break;
+  left-=c;total+=c;
  }
- for(;count<n;count++)total+=cost(id,level+count);
- return {n:count,cost:total};
+ return count?{n:count,cost:total}:{n:1,cost:cost(id,level,s.cashExp)};
 }
 // Throwaway fights with equalised boss health. No earnings, gear wear or loot.
 function overtime(state,index){
@@ -996,7 +1090,7 @@ function overtime(state,index){
  if(index===2)trial.ready=trial.at+60000;
  return trial;
 }
-const api={fileId,overtime,rematch,content,view,examples,load,save,advance,act,quote};
+const api={shift,chapter,combatExp,cashBand,goal,fileId,overtime,rematch,content,view,examples,load,save,advance,act,quote};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 else root.NSCore=api;
 })(globalThis);

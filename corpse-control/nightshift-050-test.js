@@ -463,7 +463,7 @@ function openSaves(store){
  });
  return buttons;
 }
-const {previousKey,legacyKey}=content,key=content.key+'.preview070';
+const {previousKey,legacyKey}=content,key=content.key+'.preview080';
 const oldPair=()=>new Map([[previousKey,'{bad'],[legacyKey,JSON.stringify(legacy())]]);
 test('recover v1 only on request, preserving both sources across reload',()=>{
  const store=oldPair(),original=new Map(store),buttons=openSaves(store);
@@ -532,4 +532,73 @@ test('each legendary signature survives time away and resuming',()=>{
   advance(a,120000,true);const b=load(save(a),120000);
   advance(b,3600000,false);assert.ok(b.total>0);load(save(b),3600000);
  }
+});
+
+function veteran(n){
+ const s=fresh();s.cleared=n-1;s.rank=5;s.xp=640000;
+ for(const m of content.milestones)s.training[m.id]=Math.floor(.8057*n)+65;
+ for(const o of s.kit)Object.assign(o,{l:n,r:4,u:10,b:8,bonus:38,traits:[0,2]});
+ delete s.files;
+ const b=load(JSON.stringify(s),0);
+ ok(b,'push');return b;
+}
+test('a real 0.07 shaped save receives four new disciplines without losing investments',()=>{
+ const s=fresh();delete s.cashExp;s.training={damage:180,rate:165,crit:173};
+ const old=JSON.stringify(s),a=load(old,0);
+ assert.deepEqual(a.training,{damage:180,rate:165,crit:173,impact:0,multi:0,spill:0,luck:0});
+ assert.equal(a.coins,s.coins);assert.equal(save(load(save(a),0)),save(a));
+ const store=new Map([[content.key+'.preview070',old]]);
+ openSaves(store);assert.equal(store.get(content.key+'.preview070'),old);
+ assert.deepEqual(load(store.get(key),0).training,a.training);
+});
+test('advanced training unlocks after the matching stage, upgrades are priced and persistent',()=>{
+ for(const {id,unlock} of content.milestones.slice(3)){
+  const s=fresh();s.cleared=unlock-1;s.coins=1e8;
+  assert.equal(act(s,'buy',{id}).ok,false);
+  s.cleared++;const q=C.quote(s,id,10);
+  ok(s,'buy',{id,n:10});assert.equal(s.coins,1e8-q.cost);assert.equal(load(save(s),0).training[id],10);
+ }
+});
+test('a mega critical requires training and the chance rolls in order',()=>{
+ const s=veteran(2001);s.training.impact=24;
+ assert.equal(view(s).stats.double,0);
+ for(const [n,k] of [[25,'double'],[100,'triple'],[200,'purple']]){
+  s.training.impact=n;assert.ok(view(s).stats[k]>0);
+ }
+ s.training.impact=1700;
+ const ev=advance(s,119000,true);
+ assert.ok(ev.some(e=>e.type==='damage'&&['double','triple','mega'].includes(e.kind)));
+});
+test('extra projectiles can strike distinct enemies without giving a boss free health',()=>{
+ const s=fresh();s.training.multi=25;s.cleared=25;
+ const targets=advance(s,500,true).filter(e=>e.type==='damage');
+ assert.ok(new Set(targets.map(x=>x.target)).size>1);
+ assert.equal(view(s).stats.projectiles,2);
+});
+test('every chapter has a new title and the chapter sequence repeats with an edition',()=>{
+ assert.equal(C.chapter(100).number,1);assert.equal(C.chapter(101).number,2);
+ assert.equal(new Set(Array.from({length:20},(_,i)=>C.chapter(i*100+1).name)).size,20);
+});
+test('enormous campaigns retain finite fights, wallets, rematches and training after refresh',()=>{
+ for(const stage of [2001,4001,8000,10001,100000,950001]){
+  const s=veteran(stage);
+  advance(s,90000,true);const v=view(s);
+  for(const val of [v.stats.hit,v.trial.stats.hit,v.stats.dps,v.goal,v.coins,v.frontier.power])assert.ok(Number.isFinite(val)&&val>0,stage+' '+val);
+  assert.ok(Math.abs(v.stats.dps/(v.stats.hit*v.stats.shots)-1)<1e-12);
+  assert.equal(save(load(save(s),s.at)),save(s));
+  const bout=C.overtime(s,1);advance(bout,bout.at+32000,true);assert.ok(bout.replay.done);
+  ok(s,'farm',{stage:1});const prev=s.total;advance(s,s.at+4000,true);assert.ok(s.total>=prev+25);
+  ok(s,'push');save(load(save(s),s.at));
+ }
+});
+test('moving to a new exponent keeps real prices and all new earnings',()=>{
+ const n=Math.ceil(180*Math.LN10/Math.log(1.06))+1;
+ assert.equal(C.cashBand(n-1),0);assert.equal(C.cashBand(n),90);
+ const s=veteran(n);s.coins=1e181;s.training.damage+=200;
+ const old=s.coins,ev=advance(s,300000,false);
+ assert.equal(s.cashExp,90);assert.ok(s.coins*1e90>old);
+ assert.ok(ev[0].cents>0);assert.equal(ev[0].unit,90);
+ const before=s.coins,q=C.quote(s,'rate',10);ok(s,'buy',{id:'rate',n:10});
+ assert.ok(Math.abs((before-s.coins)/q.cost-1)<1e-5);
+ assert.equal(load(save(s),s.at).cashExp,90);
 });
