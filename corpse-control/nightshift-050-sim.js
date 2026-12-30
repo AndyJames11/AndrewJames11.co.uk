@@ -1,5 +1,5 @@
 'use strict';
-// node nightshift-050-sim.js [seeds=30] [first=1] [workers=6]
+// node nightshift-050-sim.js [seeds=30] [first=1] [workers=6] [optional style, e.g. active]
 // No UI, manual casts or Overdrive. Same seed list, Auto and purchase policy.
 const C=require('./nightshift-050-core.js');
 const H=3600000,D=24*H,stops=[600000,H,D,7*D,30*D];
@@ -50,7 +50,9 @@ const {Worker,isMainThread,parentPort}=require('node:worker_threads');
 if(require.main===module&&!isMainThread)parentPort.on('message',args=>parentPort.postMessage(simulate(...args)));
 else if(require.main===module){
  const count=Number(process.argv[2]||30),first=Number(process.argv[3]||1),jobs=[],results={};
- for(let i=0;i<count;i++)for(const style in intervals)jobs.push([style,i+first]);
+ const styles=process.argv[5]?[process.argv[5]]:Object.keys(intervals);
+ if(!Object.hasOwn(intervals,styles[0]))throw Error('Unknown play style');
+ for(let i=0;i<count;i++)for(const style of styles)jobs.push([style,i+first]);
  for(let i=0,n=Math.min(jobs.length,Number(process.argv[4]||6));i<n;i++){
   const worker=new Worker(__filename);
   worker.on('message',run=>{
@@ -61,7 +63,13 @@ else if(require.main===module){
      const a=r.map(x=>x.stages[k]).sort((a,b)=>a-b);
      return (a[Math.floor(count/2)]+a[Math.floor((count-1)/2)])/2;
     });
-    console.error(run.style,count,med,'Undying by day 30',r.filter(x=>x.ranks[4]===5).length);
+    // Unfinished runs belong above day 30, not outside the sample.
+    const days=[3,4].map(i=>{
+     const a=r.map(x=>x.times[i]??Infinity).sort((a,b)=>a-b);
+     const d=(a[Math.floor(count/2)]+a[Math.floor((count-1)/2)])/2880;
+     return Number.isFinite(d)?d.toFixed(2):'>30';
+    });
+    console.error(run.style,count,med,'Legendary / Undying median days',days,'Undying by day 30',r.filter(x=>x.ranks[4]===5).length);
    }
    if(jobs.length)worker.postMessage(jobs.shift());else worker.terminate();
   });

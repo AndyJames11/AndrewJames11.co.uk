@@ -8,14 +8,14 @@ const ok=(s,name,d,t)=>{const r=act(s,name,d,t);assert.ok(r.ok,name+' '+r.reason
 function legacy(){
  const s=fresh();
  const {at,kit,bag,seq,best,ready,boost,seed,step,progress,farm,total,drops,eggs}=s;
- Object.assign(kit[0],{w:2,r:3,l:12,u:5,b:11,lock:true});
+ Object.assign(kit[0],{traits:[1,2],w:2,r:3,l:12,u:5,b:11,lock:true});
  return {v:1,at,kit,bag,seq,best,ready,boost,seed,step,progress,farm,total,drops,eggs,
   xp:2160,parts:2,coins:1134,cents:81,scrap:98,cleared:14,started:true,auto:true,cert:[2]};
 }
 test('real examples, snapshot isolation and browser global',()=>{
  const vm=require('node:vm'),ctx={};
  vm.runInNewContext(require('node:fs').readFileSync(require.resolve('./nightshift-050-core.js'),'utf8'),ctx);
- assert.equal(ctx.NSCore.content.recruits.length,6);
+ assert.equal(ctx.NSCore.content.recruits.length,8);
  const e=C.examples();assert.equal(e.brandNew.stage,1);assert.equal(e.tenMinutes.play,600000);assert.equal(e.converted.stage,15);
  const s=fresh(),before=save(s);view(s).targets[0].hp=0;assert.equal(save(s),before);
 });
@@ -83,7 +83,7 @@ test('training, stage bonus, overdrive and cadence',()=>{
 });
 test('protected items, multi-scrap and trial isolation',()=>{
  const s=fresh();
- s.bag=[5,6,7].map(id=>({...s.kit[0],id,r:2}));s.seq=7;
+ s.bag=[5,6,7].map(id=>({...s.kit[0],id,r:2,traits:[1,2]}));s.seq=7;
  ok(s,'keep',{id:5});assert.equal(act(s,'scrap',{ids:[5,6]}).ok,false);
  assert.equal(s.bag.length,3);ok(s,'scrap',{ids:[6,6,7]});assert.equal(s.scrap,20);
  ok(s,'equip',{id:5});ok(s,'buy',{id:5});assert.equal(view(s).kit[0].level,2);
@@ -140,7 +140,7 @@ test('automatic farming chooses the weapon that breaks the deadlock',()=>{
 });
 test('full bag and auto-scrap do not eat locked equipment',()=>{
  const x=legacy();
- for(let i=0;i<80;i++)x.bag.push({...x.kit[0],id:++x.seq,lock:i<60,r:0,l:1});
+ for(let i=0;i<80;i++)x.bag.push({...x.kit[0],id:++x.seq,lock:i<60,r:0,traits:[],l:1});
  const s=load(JSON.stringify(x),0);advance(s,3600000);
  assert.equal(s.bag.length,80);
  for(const o of x.bag.slice(0,60))assert.ok(s.bag.some(g=>g.id===o.id&&g.lock));
@@ -223,7 +223,7 @@ test('scrap only spent deliberately after stage 25, follow-up applies only to ma
  assert.equal(act(s,'calibrate',{w:1}).ok,false);assert.equal(s.scrap,400);
  s.cleared=25;s.farm=2;s.hold=true;
  ok(s,'calibrate',{w:1});assert.equal(s.scrap,300);
- assert.equal(view(s).stats.follow,0);s.kit[0].w=1;
+ assert.equal(view(s).stats.follow,0);s.kit[0].w=1;s.files.G1={...s.files.G0};
  assert.equal(view(s).stats.follow,.03);
  assert.ok(advance(s,500).some(e=>e.kind==='follow'));
  ok(s,'calibrate',{w:1});assert.equal(s.scrap,100);
@@ -246,7 +246,7 @@ test('Dot gets only effective extra damage, no double count or overkill',()=>{
  }
 });
 test('fast weapons keep gaining cadence above 24 and damage still adds up',()=>{
- const s=fresh();s.kit[0].w=1;s.training.rate=100;
+ const s=fresh();s.kit[0].w=1;s.files.G1={...s.files.G0};s.training.rate=100;
  const a=view(s).stats;s.training.rate++;const b=view(s).stats;
  assert.ok(a.shots>24&&b.shots>a.shots);assert.equal(b.hit*b.shots,b.dps);
  assert.ok(b.dps>a.dps);
@@ -440,4 +440,96 @@ test('seals can be banked, each breaks just once, no offline reroll',()=>{
 });
 test('a malformed luck ledger cannot silently reset',()=>{
  const s=fresh();s.luck.vial=-1;assert.throws(()=>load(JSON.stringify(s),0));
+});
+
+test('both late catalysts can drop on the first eligible kill',()=>{
+ for(const found of [3,4]){
+  const s=fresh();s.pin=null;s.luck.found=found;s.lootSeed=1448958;
+  const events=advance(s,1000,true);
+  assert.equal(s.luck.found,found+1);
+  assert.equal(events.find(e=>e.type==='catalyst').target,events.find(e=>e.type==='kill').target);
+ }
+});
+
+// Exercise the page's actual save decisions without booting the renderer.
+function openSaves(store){
+ const src=require('node:fs').readFileSync(require.resolve('./nightshift-050-view.js'),'utf8');
+ const saving=src.slice(src.indexOf('const KEY = C.key'),src.indexOf('// ---------- Sound'));
+ const buttons=new Map();
+ require('node:vm').runInNewContext(saving+'\nfunction start(){save()} if(begin()) start();',{
+  NSCore:C,C:content,now:()=>0,modal:{close(){}},txt(){},addEventListener(){},
+  localStorage:{getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,v)},
+  open:()=>{buttons.clear();return (label,fn)=>buttons.set(label,fn)}
+ });
+ return buttons;
+}
+const {previousKey,legacyKey}=content,key=content.key+'.preview070';
+const oldPair=()=>new Map([[previousKey,'{bad'],[legacyKey,JSON.stringify(legacy())]]);
+test('recover v1 only on request, preserving both sources across reload',()=>{
+ const store=oldPair(),original=new Map(store),buttons=openSaves(store);
+ assert.deepEqual(store,original);
+ buttons.get('Recover earlier shift')();
+ assert.equal(store.get(key),save(load(original.get(legacyKey),0)));
+ const recovered=new Map(store);openSaves(store);assert.deepEqual(store,recovered);
+ for(const [k,v] of original)assert.equal(store.get(k),v);
+});
+test('a valid v2 wins and damaged v1 is never offered',()=>{
+ const store=oldPair();store.set(previousKey,save(fresh()));openSaves(store);
+ assert.equal(load(store.get(key),0).cleared,0);
+ store.delete(key);store.set(previousKey,'bad');store.set(legacyKey,'{}');
+ assert.deepEqual([...openSaves(store).keys()],['Start fresh']);assert.ok(!store.has(key));
+});
+test('another tab changing any save cancels pending recovery',()=>{
+ for(const k of [key,previousKey,legacyKey]){
+  const store=oldPair(),buttons=openSaves(store);store.set(k,save(fresh()));
+  const expected=new Map(store);buttons.get('Recover earlier shift')();
+  assert.deepEqual(store,expected);assert.ok(buttons.has('Use this tab instead'));
+ }
+});
+test('live 0.06 save migrates with stable traits and original progress',()=>{
+ const s=fresh();s.cleared=18;s.coins=808;s.scrap=432;
+ Object.assign(s.kit[0],{r:3,l:19,u:6,lock:true});
+ for(const item of s.kit)delete item.traits;
+ for(const k of ['files','visual','discovered','cases'])delete s[k];
+ delete s.search.pip;delete s.search.sid;
+ const original=JSON.stringify(s),store=new Map([[content.key,original]]);
+ openSaves(store);assert.equal(store.get(content.key),original);
+ const a=load(store.get(key),0);
+ assert.deepEqual([a.cleared,a.coins,a.scrap,a.kit[0].u,a.kit[0].lock],[18,808,432,6,true]);
+ assert.equal(a.kit[0].traits.length,2);
+ assert.deepEqual(a.kit,load(original,0).kit);
+});
+test('older recovery selects the most recent readable save across three generations',()=>{
+ const store=oldPair();store.set(content.key,'{');store.set(previousKey,save(fresh()));
+ openSaves(store).get('Recover earlier shift')();
+ assert.equal(load(store.get(key),0).cleared,0);assert.equal(store.get(content.key),'{');
+});
+test('trait reroll is individual, paid once and respects keep safe',()=>{
+ const s=fresh();s.scrap=300;const o=s.kit[0];o.r=3;o.traits=[0,1];o.lock=true;
+ const arg={id:o.id,index:1};
+ assert.equal(act(s,'reroll',arg).ok,false);assert.equal(s.scrap,300);o.lock=false;
+ const price=view(s).kit[0].reroll;
+ ok(s,'reroll',arg);assert.equal(s.scrap,300-price);
+ assert.equal(o.traits[0],0);assert.ok(o.traits[1]>1);
+ assert.deepEqual(load(save(s),0).kit,s.kit);
+});
+test('overtime contests pay nothing and isolate combat from patrols',()=>{
+ const s=fresh();assert.throws(()=>C.overtime(s,0));s.cleared=100;
+ const before=save(s);
+ for(let i=0;i<3;i++){
+  const t=C.overtime(s,i);advance(t,32000,true);assert.ok(t.replay.done);
+  assert.equal(save(s),before);
+ }
+ ok(s,'caseBest',{index:1,time:7000});ok(s,'caseBest',{index:1,time:12000});
+ assert.equal(load(save(s),0).cases[1],7000);
+});
+test('each legendary signature survives time away and resuming',()=>{
+ for(let w=0;w<5;w++){
+  const s=fresh();s.rank=5;delete s.files;
+  for(const o of s.kit){o.r=4;o.traits=[1,3]}
+  s.kit[0].w=w;
+  const a=load(JSON.stringify(s),0);ok(a,'start');
+  advance(a,120000,true);const b=load(save(a),120000);
+  advance(b,3600000,false);assert.ok(b.total>0);load(save(b),3600000);
+ }
 });

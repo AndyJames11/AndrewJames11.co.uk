@@ -1,5 +1,5 @@
 // Night Shift 0.05 | pure browser and CommonJS contract. All times in ms.
-// Storage belongs to the page. Read v2 first, only try v1 if v2 is absent.
+// Storage belongs to the page. Prefer v3, then v2. Offer valid v1 if v2 is damaged.
 // load(null,now) creates a running game. On error preserve both originals.
 // advance(state,now) returns events. act(state,name,details,now) settles time
 // first, even on failure. Consume {ok,reason,events} before the next view.
@@ -53,7 +53,9 @@ const abilities=[
  ['sentry','Pocket Sentry',2,18,'A tiny turret fires for six seconds.'],
  ['car','Runaway Car',2,20,'Plough through every zombie in sight.'],
  ['flare','Signal Flare',3,15,'Mark the toughest target for guaranteed critical hits.'],
- ['geoffrey','Call Geoffrey',4,24,'Geoffrey walks the line with his clipboard.']
+ ['geoffrey','Call Geoffrey',4,24,'Geoffrey walks the line with his clipboard.'],
+ ['bell','Closing Bell',3,16,'A sonic blast hits the crowd. The first three take double.'],
+ ['stamp','Final Notice',4,20,'Stamp the strongest target for four seconds of heavy hits.']
 ].map(([id,name,rarity,seconds,description])=>({id,name,rarity,cooldown:seconds*1000,description}));
 const acts=[
  ['recorded_delivery','Recorded Delivery','Deliver three explosive parcels to separate groups.'],
@@ -61,7 +63,9 @@ const acts=[
  ['live_wire','Live Wire','Every third turret shot arcs to nearby enemies.'],
  ['roadside_assistance','Roadside Assistance','The wreck opens fire for four seconds.'],
  ['opening_night','Opening Night','The spotlight moves to a new target after a kill.'],
- ['industrial_relations','Industrial Relations','Bees pursue the toughest zombie left standing.']
+ ['industrial_relations','Industrial Relations','Bees pursue the toughest zombie left standing.'],
+ ['encore','Second Sitting','A second peal hits the next crowd after two seconds.'],
+ ['arrears','Back Pay','Each hit on the stamped target sends a bill to its neighbours.']
 ].map(([id,name,description],i)=>({id,name,description,ability:abilities[i].id}));
 const recruits=[
  ['alf','Alf','Postman','Compact pistol','postbox','Overstuffed postbox',150,'Sorry. I did knock.',
@@ -75,7 +79,11 @@ const recruits=[
  ['nell','Nell','Stage manager','Gilded sniper rifle','spotlight','Theatre spotlight',86400,'Places, everyone. Again.',
  ['One ticket. Front row.','A headset whispering standby.','A spotlight still tracking something.','A flare goes up. Someone bows.']],
  ['bea','Bea','Beekeeper','Honeycomb cannon','hive','Suspiciously large beehive',345600,"They’ve elected a new queen.",
- ['A jar labelled STAFF ONLY.','A tiny union card.','A hive with a visitors’ book.','Geoffrey has ordered a veil.']]
+ ['A jar labelled STAFF ONLY.','A tiny union card.','A hive with a visitors’ book.','Geoffrey has ordered a veil.']],
+ ['pip','Pip','Dinner lady','Pump shotgun','canteen','Canteen trolley',54000,'Nobody leaves hungry.',
+ ['A trail of peas.','One ladle, slightly bent.','A trolley with a parking ticket.','The dinner bell goes twice.']],
+ ['sid','Sid','Bailiff','Heavy pistol','cabinet','Filing cabinet',216000,'I can take the feet in instalments.',
+ ['A red envelope.','A receipt for one shoe.','A filing cabinet full of sand.','Someone has stamped the moon.']]
 ].map(([id,name,job,gun,prop,item,seconds,line,clues],i)=>{
  acts[i].crew=id;
  return {id,name,job,gun,prop,item,search:seconds*1000,line,clues,rarity:abilities[i].rarity,ability:abilities[i].id,act:acts[i].id};
@@ -91,7 +99,26 @@ const milestones=[
 const weapons=['Staple Diet','Switchboard','Bell Ringer','Long Weekend','Parcel Post'];
 const legends=['Overdue','Wrong Number','Last Orders','Annual Leave','Special Delivery'];
 const types=['Runners','Single file','Crowd','Boss','Groups'];
-const content={key,previousKey:'corpsecontrol.nightshift.v2',legacyKey:'corpsecontrol.nightshift.v1',abilities,acts,recruits,ranks,yard,milestones,weapons,legends,types,
+const traits=[
+ ['Fireworks','Critical shots also blast the next target.'],
+ ['Cold snap','Hits deal 25% extra to frozen targets.'],
+ ['Fast track','Kills shave 0.1 seconds off recharging abilities.'],
+ ['Big game','Deal 10% more to the last zombie of each stage.'],
+ ['Overtime','Shots hit 12% harder during Overdrive.'],
+ ['Crowd control','Deal 8% more to full groups of four or more.']
+];
+const signatures=['Kills leave an explosive parcel for the next target.',
+ 'A relief shooter covers you every eight seconds.',
+ 'Every sixth shot blasts the crowd.',
+ 'Critical hits call a spectral sniper.',
+ 'A crate lands on the crowd every six seconds.',
+ 'Every fifth cast fires an extra copy.',
+ 'The toughest enemy is marked for your crew.',
+ 'An extra pair of hands fires every four seconds.'];
+const perks=['Standard issue','Green pulse • Third ability slot','Blue trails • Every eighth shot hits twice',
+ 'Arc charge • Every tenth ability hits twice','Gold rush • An air strike when Overdrive starts',
+ 'Afterimage • A ghost fires alongside you for three seconds in every twelve'];
+const content={traits,signatures,perks,key,previousKey:'corpsecontrol.nightshift.v2',legacyKey:'corpsecontrol.nightshift.v1',abilities,acts,recruits,ranks,yard,milestones,weapons,legends,types,
  slots:['Weapon','Helmet','Chest','Gloves'],rarities:ranks.slice(0,5).map(r=>r.name)};
 const copy=x=>JSON.parse(JSON.stringify(x));
 const stage=s=>s.farm||s.cleared+1;
@@ -100,6 +127,33 @@ const level=s=>1+Math.floor(Math.sqrt(s.xp/60));
 const salvage=o=>2+3*o.r+o.u+Math.ceil((o.l-1)/3);
 // Clothes level off past 100. Weapons never do.
 const wear=l=>l<=100?l:100+40*Math.log(l/100);
+// Gear rolls are independent of kill RNG. Old items get stable traits too.
+function rollTrait(o,i){
+ let x=Math.imul(o.id+31*o.b+o.l*47+o.w*83+(o.reworks||0)*419+i*71,2654435761)>>>0;
+ const pool=traits.map((_,k)=>k).filter(k=>k!==o.traits[i]&&!o.traits.includes(k));
+ return pool[((x^(x>>>16))>>>0)%pool.length];
+}
+function catalogue(s,o,known=true){
+ if(!o.traits){
+  o.traits=[];
+  while(o.traits.length<Math.min(o.r,2))o.traits.push(rollTrait(o,o.traits.length));
+ }
+ const id=fileId(o);
+ const entry=s.files[id]??={stage:known?stage(s):0,kills:0,rarity:o.r,count:0};
+ entry.rarity=Math.max(entry.rarity,o.r);
+ entry.count++;
+}
+function fileId(o){return (o.r===4?'L':'G')+(o.s?4+o.s:o.w)}
+function prepare(s){
+ if(!s.files){
+  s.files={};
+  for(const o of s.kit.concat(s.bag))catalogue(s,o,false);
+ }
+ s.cases??={};
+ s.discovered??=s.seen.slice();
+ s.visual??=31;
+ return s;
+}
 function value(o){
  const mod=(1+.18*o.r)*(1+.1*o.u)*(1+o.b/100)*(1+(o.bonus||0)/100);
  return o.s?Math.round((5+.36*wear(o.l))*mod*(o.r===4?2:1)*10)/10:
@@ -107,7 +161,7 @@ function value(o){
 }
 function gear(o){
  const name=o.s?(o.r===4?['','Thinking Cap','High Vis','Helping Hands']:['','Hard Hat','Work Vest','Gauntlets'])[o.s]:(o.r===4?legends:weapons)[o.w];
- return {...o,name,level:o.l+o.u,value:value(o),salvage:salvage(o),cost:o.u>=10?null:{coins:(35+9*o.l)*(o.u+1),scrap:2+2*o.u}};
+ return {...o,name,signature:o.r===4?signatures[o.s?4+o.s:o.w]:null,reroll:10+o.r*5+Math.min(150,(o.reworks||0)*5),level:o.l+o.u,value:value(o),salvage:salvage(o),cost:o.u>=10?null:{coins:(35+9*o.l)*(o.u+1),scrap:2+2*o.u}};
 }
 // Each rank is a breakthrough, and so is every 25th level of an upgrade.
 const RANK=1.35;
@@ -122,7 +176,9 @@ function stats(s,n=stage(s),kit=s.kit){
  const base=value(w)*(1+rate/100)*(1+.018*Math.min(100,level(s)-1))*(w.r===4?1.25:1)*(1+.025*u.damage)*1.4**Math.floor(u.damage/25)*RANK**s.rank;
  const hit=base*factor*(s.at<s.boost?1.6:1)/shots*(1+.012*u.rate)*1.2**burst*(1+crit*critExtra);
  const dps=hit*shots;
- return {critExtra,follow:factor>1?follow(s.tuning[w.w]):0,shots,hit,dps,crit,rate,shield,factor,power:Math.round(dps*(1+shield/100))};
+ const mods=Array(traits.length).fill(0);
+ for(const o of kit)for(const k of o.traits||[])mods[k]++;
+ return {mods,critExtra,follow:factor>1?follow(s.tuning[w.w]):0,shots,hit,dps,crit,rate,shield,factor,power:Math.round(dps*(1+shield/100))};
 }
 const GROW={damage:1.075,crit:1.075,rate:1.075};
 const cost=(id,n)=>Math.ceil(({damage:12,crit:7,rate:10})[id]*GROW[id]**n);
@@ -148,7 +204,7 @@ function view(s){
  const frontier=s.cleared+1;
  const posters=recruits.map(r=>({id:r.id,progress:s.search[r.id]/r.search,clues:Math.floor(4*s.search[r.id]/r.search),found:!!s.team[r.id],level:s.team[r.id]||0,pinned:s.pin===r.id,ready:s.search[r.id]>=r.search&&!s.team[r.id]}));
  const cards=abilities.map((a,i)=>({id:a.id,...copies(s.cards[a.id]||0),remaining:Math.max(0,(s.cool[a.id]||0)-s.at),act:s.crew.includes(recruits[i].id)?acts[i].id:null}));
- return copy({at:s.at,started:s.started,play:s.play,stage:n,cleared:s.cleared,farm:s.farm,hold:s.hold,step:s.step,patrols:WAVES,size:size(s),progress:(s.step+s.progress)/WAVES,
+ return copy({files:s.files,cases:s.cases,discovered:s.discovered,visual:s.visual,at:s.at,started:s.started,play:s.play,stage:n,cleared:s.cleared,farm:s.farm,hold:s.hold,step:s.step,patrols:WAVES,size:size(s),progress:(s.step+s.progress)/WAVES,
  pay:2,bonus:wage(frontier),transitionCents:s.transitionCents,
  records:s.records,promotions:s.promotions,rematch:s.replay||null,block:s.block||null,bossLeft:s.boss||s.step===WAVES-1?Math.max(0,BOSS_TIME-(s.play-s.waveAt)):null,wave:s.wave,
  tuning:s.tuning.map((level,w)=>({w,level,cost:price(level),unlocked:s.cleared>=25,follow:follow(level),next:follow(level+1)})),
@@ -178,6 +234,11 @@ function check(s){
   if(!f||!integer(f.found,5)||typeof f.extraSlot!=='boolean'||!f.clue||
      !['vial','gear','gold','card'].every(k=>amount(f[k]))||
      !recruits.every(r=>amount(f.clue[r.id]??0)))fail();
+ }
+ if(s.files!==undefined){
+  if(!s.files||typeof s.files!=='object'||Array.isArray(s.files)||!Object.entries(s.files).every(([k,e])=>/^[LG][0-7]$/.test(k)&&e&&integer(e.stage)&&integer(e.kills)&&integer(e.rarity,4)&&integer(e.count)))fail();
+  if(!s.discovered?.every(k=>acts.some(a=>a.id===k))||!integer(s.visual,31)||!s.cases||!Object.entries(s.cases).every(([k,v])=>/^[0-2]$/.test(k)&&integer(v,30000)))fail();
+  for(const o of s.kit.concat(s.bag))if(!s.files[fileId(o)]||!Array.isArray(o.traits)||o.traits.length!==Math.min(2,o.r)||new Set(o.traits).size!==o.traits.length||!o.traits.every(k=>integer(k,traits.length-1))||!integer(o.reworks??0))fail();
  }
  const item=o=>(o?.bonus===undefined||integer(o.bonus,45))&&o&&integer(o.id)&&integer(o.s,3)&&integer(o.w,4)&&integer(o.r,4)&&integer(o.u,10)&&integer(o.b,12)&&integer(o.l,1e6)&&o.l>0;
  if(!s||![1,2].includes(s.v)||!progressOK(s)||!integer(s.cleared,1e6)||!integer(s.farm,s.cleared)||
@@ -280,15 +341,15 @@ function credit(s,t,out){
  if(roll(s,f,'gear',s.drops ? .003 : .032,w))findGear(s,lootLevel,t.boss,out);
  if(roll(s,f,'card',Object.keys(s.cards).length ? .00065 : .012,w)){
   const p=rand(s);
-  const i=p<.004?5:p<.03?4:p<.12?3:p<.26?2:p<.52?1:0;
+  const i=p<.002?7:p<.006?5:p<.02?6:p<.04?4:p<.12?3:p<.26?2:p<.52?1:0;
   unlock(s,abilities[i].id,out);fill(s);
  }
  if(s.pin){
   const i=recruits.findIndex(r=>r.id===s.pin);
-  if(i>=0&&roll(s,f.clue,s.pin,1/[70,340,1400,5200,28000,115000][i],w))search(s,out);
+  if(i>=0&&roll(s,f.clue,s.pin,1/[70,340,1400,5200,28000,115000,18500,76000][i],w))search(s,out);
  }
  const next=Math.max(s.rank,s.grandfather,f.found)+1;
- if(next<=5&&roll(s,f,'vial',1/[480,3100,27500,185000,1100000][next-1],w)){
+ if(next<=5&&roll(s,f,'vial',1/[480,3100,27500,4300000,15400000][next-1],w)){
   f.found=next;
   emit(out,s,'catalyst',{rank:next,target:t.id});
  }
@@ -333,7 +394,13 @@ function load(text,now,seed=now>>>0){
  let s;
  if(text==null)s={...fresh(now,seed),rem:0};
  else{
-  const old=JSON.parse(text);check(old);
+  const old=JSON.parse(text);
+  if(old?.v===2&&old.search){
+   const upgrade=old.search.pip===undefined;
+   old.search.pip??=0;old.search.sid??=0;
+   if(upgrade&&old.pin===null&&old.team?.bea)old.pin='pip';
+  }
+  check(old);
   if(old.v===2){old.foundAt??={};
    if(old.records===undefined){
     Object.assign(old,ledger());
@@ -342,10 +409,10 @@ function load(text,now,seed=now>>>0){
    old.tuning??=[0,0,0,0,0];old.freezeCredit??={};
    old.cardFloor??={...old.cards}; // pre-change abilities never lose power
    if(old.fmt!==2){conversion(old,old);modern(old);spawn(old,null);check(old)}
-   upgradeLuck(old);check(old);return old;}
+   upgradeLuck(old);prepare(old);check(old);return old;}
   s=migrate(old);
  }
- spawn(s,null);check(s);return s;
+ spawn(s,null);prepare(s);check(s);return s;
 }
 function save(s){if(s.replay)throw Error('Practice only');check(s);return JSON.stringify(s)}
 function findGear(s,n,boss,out){
@@ -354,7 +421,7 @@ function findGear(s,n,boss,out){
  const o={id:++s.seq,s:slot,w:Math.floor(rand(s)*5),l:n,r,u:0,b:1+Math.floor(rand(s)*12)};
  // Exceptional rolls keep their extra power across all upgrades.
  if(r===4||rand(s)<.065)o.bonus=r===4?30+Math.floor(rand(s)*16):12+Math.floor(rand(s)*14);
- s.drops++;if(r>=2)s.rare=true;
+ catalogue(s,o);s.drops++;if(r>=2)s.rare=true;
  if(!r&&s.auto){s.scrap+=salvage(o);return}
  s.bag.unshift(o);
  if(s.bag.length>80){
@@ -531,6 +598,8 @@ function hit(s,t,raw,source,out,kind='shot'){
  const f=s.effects,hero=source==='hero';
  const frozen=f.freeze>s.play;
  const multiplier=frozen?(f.chill||1.5):1;
+ if(!hero&&s.kit[2].r===4&&t===toughest(s))amount*=1.4;
+ if(f.stamp===t.id&&s.play<f.until)amount*=2;
  amount*=multiplier;
  if(f.mark===t.id&&f.flare>s.play)amount*=f.markBonus||2;
  // Including the bonus portion of acts, crew together get at most 1/3
@@ -576,6 +645,11 @@ if(t.hp>0)return 0;
  s.targets.splice(s.targets.indexOf(t),1);
  emit(out,s,'kill',{source,target:t.id,kind,boss:t.boss,big:t.big});
  if(s.replay){endReplay(s,true,out);return 0}
+ if(hero){
+  const gun=s.kit[0];s.files[fileId(gun)].kills++;
+  if(gun.r===4&&gun.w===0&&kind!=='Overdue')f.parcel=true;
+ }
+ if(s.fastTrack)for(const id of s.slots)if(id&&s.cool[id]>s.at)s.cool[id]=Math.max(s.at,s.cool[id]-100*s.fastTrack);
  credit(s,t,out);
  if(f.freeze>s.play&&f.scoop){f.scoop=false;f.freeze=s.play+3000;emit(out,s,'chill',{source:'dot'})}
  if(k+1===m)finish(s,out);
@@ -593,22 +667,35 @@ function volley(s,amount,source,out,kind){
  }
  if(fallen>1)emit(out,s,'multi',{kills:fallen,source});
 }
-function cast(s,id,st,out){
+function cast(s,id,st,out,repeat=false){
  const i=abilities.findIndex(a=>a.id===id),a=abilities[i];
- if(!s.targets.length||!a||!s.slots.includes(id)||!s.cards[id]||s.cool[id]>s.at)return false;
- s.cool[id]=s.at+a.cooldown;
+ if(!s.targets.length||!a||!s.cards[id]||(!repeat&&(!s.slots.includes(id)||s.cool[id]>s.at)))return false;
+ if(!repeat)s.cool[id]=s.at+a.cooldown;
  const r=recruits[i],pair=s.crew.includes(r.id),f=s.effects,t=s.targets.slice();
  const lv=copies(s.cards[id]).level;
  const strength=Math.max(s.cardFloor[id]||0,lv*(lv+1)/2);
- const base=st.dps*(1+Math.log2(strength)*.16),target=toughest(s);
+ if(!repeat)s.castCount=(s.castCount||0)+1;
+ const echo=!repeat&&s.kit[1].r===4&&s.castCount%5===0;
+ const charged=!repeat&&s.rank>=3&&s.castCount%10===0;
+ const base=st.dps*(1+Math.log2(strength)*.16)*(charged?2:1),target=toughest(s);
+ if(charged){emit(out,s,'signature',{id:'Arc charge'});if(['freeze','flare','stamp'].includes(id))volley(s,base,'hero',out,'arc')}
+ if(echo){emit(out,s,'signature',{id:'Thinking Cap'});f.echo={at:s.play+500,id};}
  emit(out,s,'cast',{id,target:target.id,targets:t.map(x=>x.id)});
  if(pair){
+  if(!s.discovered.includes(r.act))s.discovered.push(r.act);
   s.firstAct??=s.play;
   const first=!s.seen.includes(r.act);
   emit(out,s,'doubleAct',{id:r.act,source:r.id,target:target.id,first});
   if(first&&out){s.seen.push(r.act);emit(out,s,'firstDoubleAct',{id:r.act,source:r.id,target:target.id})}
  }
  switch(id){
+ case 'bell':
+  t.forEach((z,j)=>hit(s,z,base*(j<3?1.4:.7),'hero',out,id));
+  if(pair)f.encore=s.play+2000;
+  break;
+ case 'stamp':
+  Object.assign(f,{stamp:target.id,until:s.play+4000,bill:pair});
+  hit(s,target,base,'hero',out,id);break;
  case 'grenade':
   for(const z of t.slice(0,5))hit(s,z,base*.7,'hero',out,id);
   if(pair)for(let j=0;j<3;j++)hit(s,s.targets[(j*3)%s.targets.length],base*.65,'alf',out,r.act);
@@ -643,6 +730,25 @@ function tick(s,out,away,cache){
  if(s.step===WAVES-1&&s.play-s.waveAt>BOSS_TIME&&stage(s)>s.cleared&&s.cleared)beaten(s,out);
  const st=tickStats(s,stage(s),cache),f=s.effects;
  const d=st.dps/2;
+ s.fastTrack=st.mods[2];
+ function extra(id,mult,src='hero'){
+  if(!s.targets.length||s.replay?.done)return;
+  emit(out,s,'signature',{id});
+  volley(s,st.dps*mult,src,out,id);
+ }
+ if(f.echo?.at<=s.play){const id=f.echo.id;delete f.echo;cast(s,id,st,out,true)}
+ if(f.encore<=s.play){delete f.encore;extra('Second Sitting',1.6,'pip')}
+ if(f.parcel){delete f.parcel;extra('Overdue',.25)}
+ if(s.rank>=5&&s.play%12000<3000)extra('Afterimage',.26);
+ if(s.rank>=4&&s.boost>s.at&&f.rush!==s.boost){f.rush=s.boost;extra('Gold rush',2)}
+ if(s.kit[3].r===4&&s.play%4000===0)extra('Helping Hands',.65);
+ const gun=s.kit[0],legend=gun.r===4?gun.w:-1;
+ if(legend===1&&s.play%8000===0)f.relief=s.play+2000;
+ if(legend===1&&f.relief>s.play)extra('Wrong Number',.35);
+ if(legend===4&&s.play%6000===0){
+  emit(out,s,'signature',{id:'Special Delivery'});
+  for(const z of s.targets.slice())hit(s,z,st.dps*.75,'hero',out,'crate');
+ }
  // Aggregate fire within a tick. The display interpolates shot timing.
  s.rounds=(s.rounds||0)+st.shots/2;
  const rounds=Math.floor(s.rounds);
@@ -652,8 +758,19 @@ function tick(s,out,away,cache){
   const burst=Math.floor(((s.shotNo||0)%10+rounds)/10)*(s.training.rate>=25?1:0);
   s.shotNo=(s.shotNo||0)+rounds;
   const weight=(critical?1+st.critExtra:1)/(1+st.crit*st.critExtra);
-  const extra=Math.floor(s.training.rate/25);
-  const amount=d*2/st.shots*weight*(rounds+burst*extra)/(1+extra*.1);
+  const burstLevels=Math.floor(s.training.rate/25);
+  const [blast,cold,,big,hot,crowd]=st.mods;
+  const bonus=s.rank>=2?Math.floor(s.shotNo/8)-Math.floor((s.shotNo-rounds)/8):0;
+  if(bonus)emit(out,s,'signature',{id:'Power shot'});
+  const amount=d*2/st.shots*weight*(rounds+burst*burstLevels+bonus)/(1+burstLevels*.1)*
+    (1+(f.freeze>s.play?.25*cold:0)+(s.step===3?.1*big:0)+(s.at<s.boost?.12*hot:0)+(s.targets.length>=4?.08*crowd:0));
+  if(critical&&blast)hit(s,s.targets[1],amount*.35*blast,'hero',out,'blast');
+  if(f.bill&&f.until>s.play&&s.targets[0]?.id===f.stamp)for(const z of s.targets.slice(1,3))hit(s,z,amount*.5,'sid',out,'invoice');
+  if(legend===2&&Math.floor(s.shotNo/6)>Math.floor((s.shotNo-rounds)/6)){
+   emit(out,s,'signature',{id:'Last Orders'});
+   for(const z of s.targets.slice())hit(s,z,st.dps*.55,'hero',out,'salvo');
+  }
+  if(legend===3&&critical){emit(out,s,'signature',{id:'Annual Leave'});hit(s,toughest(s),amount*.65,'hero',out,'sniper')}
   const next=s.targets[1];
   volley(s,amount,'hero',out,critical?'critical':burst?'burst':s.training.damage>=25?'shove':'shot');
   // A matched family earns a follow-up on the next target. No chaining.
@@ -726,6 +843,19 @@ function act(s,name,details={},now=s.at){
    if(id>s.rank||!s.promotions.some(p=>p.id===id))return result('Claim the promotion first');
    s.promotions=s.promotions.filter(p=>p.id!==id);break;
   }
+ case 'visual':
+  if(!integer(index,4))return result('Unknown effect');
+  s.visual^=1<<index;break;
+ case 'reroll':{
+  const o=s.kit.concat(s.bag).find(x=>x.id===id);
+  if(!o||o.lock||!integer(index,1)||index>=o.traits.length)return result('Choose an unprotected trait');
+  const price=gear(o).reroll;
+  if(s.scrap<price)return result('More scrap needed');
+  s.scrap-=price;o.reworks=(o.reworks||0)+1;o.traits[index]=rollTrait(o,index);break;
+ }
+ case 'caseBest':
+  if(s.cleared<100||!integer(index,2)||!integer(details.time,BOSS_TIME)||!details.time||details.time%500)return result('Invalid result');
+  s.cases[index]=Math.min(s.cases[index]||BOSS_TIME,details.time);break;
  case 'start':s.started=true;break;
  case 'auto':case 'sound':case 'autoScrap':
   if(typeof on!=='boolean')return result('Choose on or off');
@@ -853,7 +983,20 @@ function quote(s,id,n){
  for(;count<n;count++)total+=cost(id,level+count);
  return {n:count,cost:total};
 }
-const api={rematch,content,view,examples,load,save,advance,act,quote};
+// Throwaway fights with equalised boss health. No earnings, gear wear or loot.
+function overtime(state,index){
+ if(state.cleared<100||!integer(index,2))throw Error('Clear stage 100 first');
+ const s=copy(state);
+ const stageNo=Math.max(100,Math.floor(s.cleared/10)*10);
+ const hp=stats({...s,boost:0},stageNo).dps*[14,21,26][index];
+ s.records=[{id:stageNo,stage:stageNo,hp:hp*(1+stats(s).shield/100)}];
+ const trial=rematch(s,stageNo);
+ if(index===0)trial.crew=[null,null];
+ if(index===1)trial.slots=[null,null,null];
+ if(index===2)trial.ready=trial.at+60000;
+ return trial;
+}
+const api={fileId,overtime,rematch,content,view,examples,load,save,advance,act,quote};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 else root.NSCore=api;
 })(globalThis);

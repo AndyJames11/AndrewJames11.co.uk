@@ -4,6 +4,7 @@
 
 // ---------- New clothes: [light, shade, trim] ----------
 Object.assign(clothes, {
+  pip: ['#28b7a1','#147877','#f4f8ff'],sid:['#793650','#50243a','#fed773'],
   alf: ['#d8413a', '#9b2430', '#ff8d7a'],
   dot: ['#fff6e6', '#d9c7ab', '#ffffff'],
   kit: ['#f7c531', '#c98a17', '#ffe98a'],
@@ -12,6 +13,7 @@ Object.assign(clothes, {
   bea: ['#f7f4ea', '#cfc8b2', '#ffffff']
 });
 Object.assign(pants, {
+  pip:['#263357','#182238'],sid:['#362b44','#211a32'],
   alf: ['#2f3f63', '#202c48'],
   dot: ['#58c9ae', '#2f9079'],
   kit: ['#f7c531', '#c98a17'],
@@ -21,6 +23,16 @@ Object.assign(pants, {
 });
 
 const recruitHat = {
+  pip() {
+    path('M-26 -11Q-46 -35 -23 -38Q-16 -56 1 -44Q21 -54 26 -36Q44 -30 24 -12Z','#fffdf4',INK,4);
+    path('M-25 -20Q0 -14 25 -20L26 -10H-25Z','#51d5bd',INK,3);
+    line('M-12 -32L-9 -21M10 -34L8 -20', '#b7bdcf',3);
+  },
+  sid() {
+    path('M-26 -14L-21 -41L-2 -37L18 -41L26 -13Z','#462f49',INK,4);
+    rect(-26,-23,51,10,'#ffb348',INK,2,2);
+    oval(0,-12,38,6,'#854061',INK,3);
+  },
   // A postman's peaked cap with a horn badge
   alf() {
     path('M-28 -11Q-31 -38 0 -39Q29 -39 29 -13Z', '#2f3f63', INK, 4);
@@ -79,6 +91,8 @@ const recruitHat = {
   }
 };
 const recruitTop = {
+  pip(){rect(-11,-52,24,23,'#fffbdf',INK,2,3);dot(2,-39,5,'#ec6961',INK,2)},
+  sid(){path('M-8 -57H12L4 -46L10 -34L3 -28L-2 -34L1 -46Z','#ffcd56',INK,2)},
   alf() {
     line('M8 -52V-32', INK, 2.4);
     for (const y of [-48, -40]) dot(12, y, 2, '#ffd257', INK, 1.3);
@@ -188,6 +202,8 @@ const wear = (recruit, more) => ({
 });
 // gun is [number in the main game, finish]
 const recruitLook = {
+  pip:{gun:[9,'frost'],outfit:wear('pip',{survivor:'lottie',skin:'umber',hair:'silver',style:'ponytail'})},
+  sid:{gun:[2,'royal'],outfit:wear('sid',{hair:'black',beard:'whiskers',shoes:'smart'})},
   alf: { gun: [0, 'stock'], outfit: wear('alf', { skin: 'porcelain', hair: 'ginger', beard: 'whiskers', shoes: 'smart', back: 'satchel' }) },
   dot: { gun: [9, 'stock'], outfit: wear('dot', { survivor: 'lottie', skin: 'espresso', hair: 'black', style: 'bunches', shoes: 'white', back: 'cooler' }) },
   kit: { gun: [1, 'frost'], outfit: wear('kit', { survivor: 'lottie', hair: 'gold', style: 'messy', hat: 'none', back: 'cable' }) },
@@ -223,6 +239,16 @@ function silhouette(id, w, h, scale, col = '#0b1020') {
 
 // ---------- What the searches bring home. (0, 0) is the ground in the middle. ----------
 const yardArt = {
+  pip(){
+    for(const x of [-32,32])dot(x,-6,8,'#7892a4',INK,3);
+    rect(-45,-45,90,33,'#3ab59e',INK,4,5);
+    rect(-50,-52,100,8,'#ffe7ae',INK,3,3);
+    path('M-30 -53Q-28 -91 30 -53Z','#ccdeef',INK,3);dot(0,-72,5,'#ffd467',INK,2);
+  },
+  sid(){
+    rect(-28,-88,56,88,'#543b61',INK,4,4);
+    for(const y of [-82,-56,-30]){rect(-23,y,46,23,'#a76775',INK,3,3);rect(-9,y+8,18,6,'#ffe2a1',INK,2,1)}
+  },
   // An overstuffed postbox
   alf() {
     oval(0, 2, 32, 8, '#0d1b2c88');

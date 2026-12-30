@@ -1,8 +1,8 @@
 <!doctype html>
 <html lang="en-GB"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; font-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'"><link rel="icon" href="icon.svg"><title>The Night Shift Beta • Corpse Control</title><style>
-@font-face{font-family:B;src:url(fonts/BarlowCondensed_700Bold_Italic.ttf)}
-@font-face{font-family:Barlow;src:url(fonts/BarlowCondensed_700Bold_Italic.ttf);font-style:italic;font-weight:700}
-@font-face{font-family:N;src:url(fonts/Nunito_700Bold.ttf)}
+@font-face{font-display:swap;font-family:B;src:url(fonts/BarlowCondensed_700Bold_Italic.ttf)}
+@font-face{font-display:swap;font-family:Barlow;src:url(fonts/BarlowCondensed_700Bold_Italic.ttf);font-style:italic;font-weight:700}
+@font-face{font-display:swap;font-family:N;src:url(fonts/Nunito_700Bold.ttf)}
 *{box-sizing:border-box}[hidden]{display:none!important}
 html{background:#0b1023}body{margin:0;background:radial-gradient(ellipse at top,#202249,#0b1023 73%) fixed;color:#f8f6ff;font:15px N,sans-serif;min-height:100vh;color-scheme:dark}
 main{width:min(1240px,97%);margin:auto;padding:6px 0 14px}
@@ -117,30 +117,176 @@ main.active #beta,main.active header,main.active #skills,main.active #strip,main
  .up{gap:9px;padding:7px}.dot{width:26px;height:26px;border-width:4px}.what strong{font-size:18px}.val{font-size:15px}.buy{min-width:88px;font-size:20px;padding:12px 8px 15px}.goal{font-size:11px}
  .item{font-size:13px}.item small{font-size:12px}#posters{gap:14px 9px}.poster strong{font-size:19px}.poster{font-size:11px;padding:8px 5px}.poster em{font-size:15px}.stamp{font-size:16px;border-width:3px}.gearhead button{font-size:16px;padding:8px 9px}footer{margin:10px}
 }
-#sample svg{width:42px;display:block}#rankbox.ready{border-color:var(--next);background:linear-gradient(100deg,#243d48,#101833)}#rankbox.ready svg,.sample svg{filter:drop-shadow(0 0 9px var(--next))}.sample{margin:14px auto;width:112px;animation:bobVial 2s ease-in-out infinite}.sample svg{width:100%}@keyframes bobVial{50%{transform:translateY(-5px) rotate(-6deg)}}@media(max-width:520px){#rankbox{padding:9px;gap:5px}#rankname{font-size:19px}#sample svg{width:30px}#rankbox button{font-size:16px;padding:9px}}@media(prefers-reduced-motion:reduce){.sample{animation:none}}</style></head>
+#sample svg{width:42px;display:block}#rankbox.ready{border-color:var(--next);background:linear-gradient(100deg,#243d48,#101833)}#rankbox.ready svg,.sample svg{filter:drop-shadow(0 0 9px var(--next))}.sample{margin:14px auto;width:112px;animation:bobVial 2s ease-in-out infinite}.sample svg{width:100%}@keyframes bobVial{50%{transform:translateY(-5px) rotate(-6deg)}}@media(max-width:520px){#rankbox{padding:9px;gap:5px}#rankname{font-size:19px}#sample svg{width:30px}#rankbox button{font-size:16px;padding:9px}}@media(prefers-reduced-motion:reduce){.sample{animation:none}}/* The shift stays in sight while the desk scrolls. */
+#beta button{font:15px B;padding:3px 10px}
+#beta.fold span,#beta.fold button{display:none}
+#beta.fold{border:none;background:none;padding:0}
+#beta.fold b{font-size:13px;cursor:pointer}
+#tools{display:flex;gap:6px;margin:9px 0}
+#tools button{flex:1;padding:9px 3px;font-size:17px;gap:5px}
+#tools button:first-child{background:linear-gradient(#654aae,#403177)}
+#tools svg,nav svg{width:22px;height:22px;flex:none}
+main.active #tools{display:none}
+main:not(.active){height:100dvh;display:flex;flex-direction:column}
+#below{display:flex;flex-direction:column;min-height:0;flex:1}
+#desk{overflow:auto;overscroll-behavior:contain;min-height:0;scrollbar-width:thin;display:block;scrollbar-color:#697da8 #101830}
+#desk .panel{display:none}
+#desk .panel.on{display:block}
+nav button[data-tab]{display:flex;flex-direction:column;gap:3px;min-width:0;padding:7px 0;font-size:16px}
+nav button.side:not(.on){background:linear-gradient(#394768,#253250)}
+#skills .slot{height:66px;min-width:0;max-width:none;align-items:center;justify-content:center;flex-direction:column;gap:0;padding:2px;font-size:14px;text-align:center}
+#skills .slot .pic,#skills .slot canvas{height:32px;width:32px}
+#skills .slot .name{font-size:inherit}
+#skills .slot.locked{white-space:normal}
+#skills #auto,#skills #boost{padding:4px 9px;font-size:17px}
+#desk .cards{grid-template-columns:repeat(4,minmax(0,1fr))}
+#desk .item{font-size:14px;min-width:0}
+#match{line-height:1.25}
+#strip{overflow:hidden}
+#desk #posters{grid-template-columns:repeat(2,minmax(0,1fr))}
+#desk .poster>canvas{max-width:108px}
+#desk .up{gap:7px;padding:8px}
+#desk .buy{min-width:76px;padding:11px 6px;font-size:20px}
+#desk .what strong{font-size:19px}
+#desk .val{font-size:16px}
+#desk .dot{width:24px;height:24px;border-width:4px}
+#desk .goal{font-size:12px}
+#desk .panel{padding:11px}
+#desk footer{padding-bottom:10px}
+#desk #rankname{font-size:23px}
+#slots{min-width:0}
+#desk .what{min-width:0}
+#tools button:hover,nav button:hover{filter:brightness(1.14)}
+#beta.fold b:focus-visible,button:focus-visible{outline:3px solid #ffdb77}
+.traitline{padding:9px;background:#101933;color:#a2ebff;border-radius:8px;margin:5px 0;display:flex;align-items:center;gap:8px;text-align:left}
+.traitline button{margin-left:auto;font-size:16px;flex:none;padding:9px}
+#modal .index{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(142px,100%),1fr));gap:9px}
+.index button{background:linear-gradient(145deg,#26395a,#121b34);border:2px solid var(--edge,#526381);display:flex;flex-direction:column;gap:6px;padding:10px 5px;font-size:19px;min-height:90px}
+.index small,.index button small{font:12px N;text-transform:none;color:#d2ddf7}
+.index canvas{max-width:90px;max-height:65px;object-fit:contain}
+.index .unknown{color:#97a9c9;background:#121b31}
+.index .unknown canvas{filter:brightness(.15)}
+#modal h3{font:22px B;text-transform:uppercase;color:#ffdb77;margin:16px 0 6px}
+#modal .row button{min-height:40px}
+#modal .row{gap:6px}
+#modal .row button{font-size:18px}
+#actions:empty{display:none}
+#actions:has(button:nth-child(5)){position:static}
+#modal .ledgerStatus{color:#91f7db;font:18px B;letter-spacing:.6px}
+@media(min-width:951px){
+ main:not(.active){width:min(97%,1650px);display:grid;column-gap:16px;grid-template-columns:minmax(0,1fr) clamp(394px,35vw,570px);grid-template-rows:auto auto auto auto auto auto 1fr;align-content:start}
+ #beta,header{grid-column:1/-1}
+ #arena,#skills,#strip,#tools{grid-column:1}
+ #below{grid-column:2;grid-row:3/8;min-width:0}
+ #desk{flex:1}
+ #desk .panel{padding:14px}
+ #arena{align-self:start}
+ #match{padding:8px 6px;min-height:38px}
+ #below nav{flex:none}
+ #below footer{font-size:12px}
+ #stage:not(.active) #field{max-height:calc(100dvh - 312px);object-fit:contain}
+ #stage:not(.active) #arena{background:#101b33}
+ #tools{margin-bottom:4px}
+ #tools button{min-height:48px}
+ #desk .poster{font-size:13px}
+}
+@media(max-width:950px){
+ main:not(.active){padding-bottom:env(safe-area-inset-bottom)}
+ #below{position:relative}
+ nav{position:static;order:5;flex:none;padding:3px 5px 5px;gap:3px}
+ nav button[data-tab]{font-size:14px;padding:5px 0;gap:1px}
+ nav svg{width:19px;height:19px}
+ #desk{flex:1}
+ #below footer{display:none}
+ #save{display:block}
+ #tools{gap:4px;margin:4px 6px}
+ #tools button{font-size:14px;padding:5px 0;gap:3px;min-height:35px}
+ #tools svg{width:17px;height:17px}
+ #logo{font-size:18px;white-space:nowrap}
+ #logo small,#pay i{display:none}
+ header{gap:3px;padding:4px 5px}
+ header button{padding:5px 7px}
+ #pay,.cash{padding:4px;font-size:15px}
+ #beta{padding:2px 5px;gap:5px}
+ #beta.fold{padding:0 5px}
+ #beta a{font-size:14px}
+ #skills,#slots{gap:4px}
+ #skills{padding:4px 5px}
+ #skills .slot{height:55px;font-size:12px}
+ #skills .slot .pic,#skills .slot canvas{height:26px;width:26px}
+ #skills #auto,#skills #boost{padding:2px;min-width:43px;font-size:14px}
+ #skills #boost{min-width:66px}
+ #strip{padding:3px 8px}
+ #match{padding:4px 8px;font-size:12px}
+ #desk .panel{padding:8px}
+ #desk .what strong{font-size:16px}
+ #desk .up{padding:6px}
+ #desk .item{font-size:12px}
+ #stage:not(.active) #field{height:clamp(118px,28dvh,59vw);object-fit:contain}
+ #many{margin:5px 0}
+ #many button{padding:6px 12px}
+ #desk #rankname{font-size:20px}
+ #desk #ranknext{font-size:12px}
+ #desk #sample svg{width:28px}
+ #desk #rankbox{padding:5px;gap:6px}
+ #desk .dot{display:none}
+ #toast{top:auto;bottom:3px;max-width:66%;font-size:12px}
+ #desk .val{font-size:14px}
+}
+@media(max-height:540px) and (orientation:landscape){
+ main:not(.active){display:grid;grid-template-columns:55% 45%;grid-template-rows:auto auto auto auto auto auto 1fr}
+ #beta,header{grid-column:1/-1}
+ #below{grid-column:2;grid-row:3/8}
+ #arena,#skills,#strip,#tools{grid-column:1}
+ #stage:not(.active) #field{height:clamp(75px,calc(100dvh - 245px),45dvh)}
+ #tools svg{display:none}
+}
+
+#skills .slot{min-height:0;display:flex}
+#brief{display:none}
+@media(min-width:951px) and (min-height:700px){
+ #stage:not(.active) #brief{grid-column:1;align-self:start;display:grid;grid-template-columns:auto 1fr;gap:9px;padding:12px 16px;background:#182440;border:1px solid #41516d;color:#a9eadd;text-align:left;font-size:18px;margin-top:6px}
+ #briefInfo{font:14px N,sans-serif;color:#cedaf0;text-transform:none;text-align:right}
+ #brief .track{grid-column:1/-1;width:100%;height:6px}
+}
+@media(max-width:600px){
+ #camera{display:none}
+ #tools button{min-width:0}
+ header .cash{gap:3px}
+}
+@media(max-width:359px){
+ header .cash svg{display:none}
+ header .cash{font-size:13px}
+ header #logo{font-size:15px}
+ #pay b{font-size:12px}
+ #tools svg{display:none}
+ #skills .slot{font-size:10px}
+}
+</style></head>
 <body>
 <div id="panel" hidden></div>
 <main id="stage">
-<div id="beta"><b>BETA</b><span>Night Shift may not be permanent. Progress is saved on this device only.</span><a href="./">&lsaquo; Survival</a></div>
+<div id="beta"><b>BETA</b><button id="fold">Hide</button><span>Preview • Separate save on this device. Progress may not carry over.</span><a href="./">&lsaquo; Survival</a></div>
 <header><div id="logo"><small>CORPSE CONTROL</small>NIGHT <em>SHIFT</em></div><div class="spacer"></div><span id="pay" title="Double cash drops during active play"><i>On shift</i> <b id="wage">×2 cash</b></span><span class="cash" id="money"></span><span class="cash" id="scrap"></span><button id="sound"></button><button id="help" aria-label="How Night Shift works">?</button></header>
 <div id="arena"><canvas id="field"></canvas>
 <div id="idle"><div id="location"><small id="status"></small><strong id="place"></strong><span class="track"><i id="progress"></i></span></div><button id="route">Stages</button><button id="toast" hidden></button><div id="log" role="status" hidden></div></div>
 <div id="manual" hidden><div id="wave"></div><button id="pause">Pause</button><div id="ammo"></div><button id="ult" class="gold">Overdrive</button></div></div>
 <div id="skills"><div id="slots"></div><button id="auto"><span>Auto</span><b id="autostate"></b></button><button id="boost" class="gold">Overdrive</button></div>
 <div id="strip"><span>Power <span id="power"></span></span><span id="gain"></span><button id="levelbar" aria-label="What your level does"><span id="lvl"></span><span class="track"><i id="xpbar"></i></span><span id="tally"></span></button></div>
+<div id="tools"><button id="locker">Locker</button><button id="album">Photos</button><button id="cases">Overtime</button><button id="camera">CCTV</button><button id="effects">Effects</button></div>
+<button id="brief"><span id="briefTitle"></span><span id="briefInfo"></span><span class="track"><i id="briefBar"></i></span></button>
 <div id="below"><div id="match"></div>
 <nav><button data-tab="you">You</button><button data-tab="abilities">Abilities</button><button data-tab="crew">Crew</button><button data-tab="board">Missing</button><button data-tab="gear">Gear</button></nav>
 <div id="desk">
 <section class="panel" id="you"><div id="rankbox"><span id="sample"></span><div><strong id="rankname"></strong><span id="ranknext"></span></div><button id="promote" class="gold" hidden></button></div><div id="many" role="group" aria-label="How many to buy"><span>Buy</span><button data-n="1" class="on">×1</button><button data-n="10">×10</button><button data-n="max">Max</button></div><div id="upgrades"></div><div id="wall" hidden><div class="gearhead"><strong>Photo wall</strong><small>Fight them again and see how far you have come</small></div><div id="photos"></div></div></section>
-<section class="panel" id="abilities"><p>Ability cards come from clearing stages. Finding one again makes it stronger.</p><div id="abilitylist" class="list"></div></section>
+<section class="panel" id="abilities"><p>Zombies drop cards. Recruits bring their ability if you need it. Extra copies level it up.</p><div id="abilitylist" class="list"></div></section>
 <section class="panel" id="crew"><p>Two people can join you on shift. Each one changes how one of your abilities works.</p><div id="crewlist" class="list"></div></section>
 <section class="panel" id="board"><p>Somebody out there needs finding. Pin a poster and the search goes on while you fight, and while you are away.</p><div id="posters"></div></section>
 <section class="panel" id="gear"><div class="gearhead"><strong>Loadout</strong><button id="best" class="green">Better gear</button></div><div id="kit" class="cards"></div><div class="gearhead"><strong>Latest finds</strong><button id="all">Inventory</button></div><div id="finds" class="cards"></div><button id="test" style="width:100%">Testing Grounds: shoot for yourself</button></section>
-</div>
-<footer><span id="save"></span><span>GDS • 0.06 playtest</span></footer></div>
+<footer><span id="save"></span><span>GDS • 0.07 preview</span></footer></div></div>
 </main>
 <dialog id="modal" tabindex="-1"></dialog>
 <script data-cfasync="false" src="art-kit.js"></script>
-<script data-cfasync="false" src="nightshift-050-core.js?v=060"></script>
-<script data-cfasync="false" src="nightshift-050-art.js"></script>
-<script data-cfasync="false" src="nightshift-050-view.js?v=060"></script></body></html>
+<script data-cfasync="false" src="nightshift-050-core.js?v=070"></script>
+<script data-cfasync="false" src="nightshift-050-art.js?v=070"></script>
+<script data-cfasync="false" src="nightshift-050-view.js?v=070"></script></body></html>

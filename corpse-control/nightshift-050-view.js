@@ -1,4 +1,4 @@
-// Night Shift 0.06: everything you see and touch. The rules live in nightshift-050-core.js (NSCore),
+// Night Shift 0.07 preview: everything you see and touch. The rules live in nightshift-050-core.js (NSCore),
 // the recruits' looks in nightshift-050-art.js, and the shared art in art-kit.js.
 // This file never changes the state itself. It sends NSCore.act() and draws what NSCore reports.
 'use strict';
@@ -41,8 +41,8 @@ const button = (parent, text, fn, cls = '') => {
 };
 
 // ---------- Saving ----------
-// v1 is never written. A damaged v2 is kept aside before anything replaces it.
-const KEY = C.key;
+// v1 is never written. Recovery writes only to the current slot.
+const KEY = C.key+'.preview070';
 let lastText = null;
 let stale = false;
 const read = (k) => {
@@ -100,16 +100,33 @@ function begin() {
   return older();
 }
 function older() {
-  const from = read(C.previousKey) === null ? C.legacyKey : C.previousKey;
-  const text = read(from);
+  const sources=[C.key,C.previousKey,C.legacyKey].map(k=>[k,read(k)]);
+  const unchanged=()=>read(KEY)===lastText && sources.every(([k,t])=>read(k)===t);
+  const [from,text]=sources.find(([,t])=>t!==null)||[null,null];
   try {
-    S = NSCore.load(text, now());
-    moved = text !== null;
+    S=NSCore.load(text,now());
+    moved=text!==null;
     return true;
   } catch {
-    // Neither copy is touched, so either can still be recovered
+    let fallback;
+    for(const [,old] of sources.slice(sources.findIndex(([k])=>k===from)+1)){
+      if(old===null)continue;
+      try {fallback=NSCore.load(old,now());break} catch { /* Try the next generation. */ }
+    }
+    if (fallback) {
+      const act = open('An earlier shift is safe', '<p>Your more recent save could not be read. The earlier one reached stage ' + (fallback.cleared + 1) + '. All original saves will stay on this device.</p>');
+      act('Recover earlier shift', () => {
+        if (!unchanged()) return outdated();
+        S = fallback;
+        moved = true;
+        modal.close();
+        start();
+      }, 'green');
+      return false;
+    }
     const act = open('Your save needs checking', '<p>Nothing has been overwritten. You can start a fresh shift and keep the old save for recovery, or leave this page as it is.</p>');
     act('Start fresh', () => {
+      if (!unchanged()) return outdated();
       if (!keepCopy(from, text)) return cannotKeep();
       S = NSCore.load(null, now());
       modal.close();
@@ -194,6 +211,8 @@ function drawOn(node, w, h, fn) {
   return node;
 }
 const abilityArt = {
+  bell(){dot(0,-21,6,'#ffd64b',INK,3);dot(0,19,8,'#f48b3e',INK,4);path('M-25 15Q-16 9 -16 -6Q0 -35 16 -6Q16 9 25 15Z','#ffca3b',INK,4);line('M-8 -5L-10 5','#fff4b4',4)},
+  stamp(){path('M-17 6L-8 -2Q-22 -25 0 -25Q22 -25 8 -2L17 6Z','#ed5982',INK,4);rect(-23,6,46,15,'#ffebc4',INK,4,4);seg(-18,16,18,16,'#cd344c',4)},
   grenade() {
     dot(0, 6, 20, '#5c8f4a', INK, 4);
     oval(-7, 0, 5, 8, '#8ac06f');
@@ -737,6 +756,9 @@ function walkBy(draw, time, from = -140, to = W + 160) {
 const passes = { car: 1.0, geoffrey: 2.0 };
 const passDelay = (id, x) => ((x + 140) / (W + 300)) * passes[id];
 const casts = {
+  bell(){tune([740,990],.12);add(.8,k=>{for(let j=0;j<3;j++)oval(W*(.42+k*.48)-40*j,290,12+20*k,25+125*k,'#ffffee12','#ffdc68',5)})},
+  stamp(){boom();add(.75,k=>local(W*.68,180+110*Math.min(1,k*5),1.8-k,-.2,()=>{rect(-62,-18,124,36,'#fff0c4','#ce355c',4,4);label('DUE NOW',0,7,24,'#ce355c')}))}
+  ,
   grenade(e) {
     beep(300, 0.15, 0.04);
     for (const z of spots(e.targets).slice(0, 1)) lob(HERO.x + 60, 240, z, abilityArt.grenade, (x, y) => (burst(x + 30, y, 120), boom()));
@@ -796,6 +818,8 @@ function swarm(x, y, n) {
   }
 }
 const actArt = {
+  encore(){after(2,()=>casts.bell())},
+  arrears(){for(let i=0;i<5;i++)add(1.2,k=>local(W*(.55+i*.08),100+k*320,1,i+k*4,()=>{rect(-12,-18,24,36,'#ffffed',INK,2,1);seg(-8,-7,8,-7,'#b73559',3)}))},
   recorded_delivery(e) {
     const from = mateAt('alf');
     const zs = line2.filter((z) => !z.gone && z.x < W);
@@ -945,6 +969,7 @@ function show(e) {
       }
       break;
     }
+    case 'signature': signature(e.id); break;
     case 'cast':
       casts[e.id]?.(e);
       break;
@@ -1103,7 +1128,7 @@ function zap(a, b) {
 }
 
 // ---------- The yard behind you ----------
-const yardSpots = { alf: [298, 246, 0.6], dot: [198, 232, 0.6], kit: [30, 232, 0.55], mo: [100, 226, 0.6], nell: [338, 232, 0.62], bea: [262, 244, 0.52] };
+const yardSpots = { pip:[485,249,.69],sid:[550,236,.62], alf: [298, 246, 0.6], dot: [198, 232, 0.6], kit: [30, 232, 0.55], mo: [100, 226, 0.6], nell: [338, 232, 0.62], bea: [262, 244, 0.52] };
 const buildArt = {
   watchtower(t) {
     for (const x of [-22, 22]) rect(x - 4, -96, 8, 98, '#8a5a32', INK, 3.4);
@@ -1266,6 +1291,7 @@ function draw(dt) {
           c.restore();
         }
       oval(HERO.x, HERO.y + 6, 74, 13, '#12203a88', hot ? '#ffcd51' : V.rank ? glowCol : '#76e4da', 4);
+      rankFX(t, hot);
       NS.survivor(HERO.x, HERO.y - hop, { scale: HERO.s, time: t, gun: gunOf, aim: cheer > t ? [HERO.x + 300, -300] : aim, kick: cheer > t ? 0 : 0.09 * (1 - f), outfit });
     }
   });
@@ -1330,6 +1356,7 @@ function open(title, html, wide = false) {
   modal.className = wide ? 'wide' : '';
   modal.innerHTML = '<button class="close" aria-label="Close">✕</button><h2>' + title + '</h2>' + html + '<div class="row" id="actions"></div>';
   modal.querySelector('.close').onclick = shut;
+  if (!S) modal.querySelector('.close').remove(); // Closing before start would leave a frozen screen.
   if (!modal.open) modal.showModal();
   modal.focus();
   modal.scrollTop = 0;
@@ -1675,9 +1702,10 @@ function bout(q, hp) {
 
 // ---------- The panels under the fight ----------
 let current = 'you';
-const wideScreen = () => matchMedia('(min-width: 951px)').matches;
+
 function tab(id) {
   current = id;
+  el('desk').scrollTop = 0;
   document.querySelectorAll('nav button').forEach((b) => b.classList.toggle('on', b.dataset.tab === id));
   document.querySelectorAll('.panel').forEach((p) => p.classList.toggle('on', p.id === id));
   if (modal.open) shut();
@@ -1685,12 +1713,12 @@ function tab(id) {
 }
 let lastPaint = '';
 function paintPanels(force) {
-  const key = JSON.stringify([current, V.coins, V.scrap, V.kit, V.bag.length, V.crew, V.slots, V.training, V.promotion, V.rank, V.cleared, V.level, V.posters.map((p) => [p.clues, p.found, p.pinned, Math.floor(p.progress * 200)]), V.abilities.map((a) => a.level)]);
+  const key = JSON.stringify([current, V.coins, V.scrap, V.kit, V.bag[0]?.id, V.bag.length, V.crew, V.slots, V.training, V.promotion, V.rank, V.cleared, V.level, V.posters.map((p) => [p.clues, p.found, p.pinned, Math.floor(p.progress * 200)]), V.abilities.map((a) => a.level)]);
   if (!force && key === lastPaint) return;
   if (!force && holding) return;
   lastPaint = key;
   paintYou();
-  const open2 = wideScreen() && current === 'you' ? 'board' : current;
+  const open2 = current;
   document.querySelectorAll('.panel').forEach((p) => p.classList.toggle('side', p.id === open2));
   document.querySelectorAll('nav button').forEach((b) => b.classList.toggle('side', b.dataset.tab === open2));
   ({ abilities: paintAbilities, crew: paintCrew, board: paintBoard, gear: paintGear })[open2]?.();
@@ -1765,7 +1793,9 @@ function paintYou() {
     const b = row.querySelector('.buy');
     const q = many === 1 ? { n: 1, cost: t.cost } : NSCore.quote(S, t.id, many);
     b.innerHTML = '$' + fmt(q.cost) + (many === 1 ? '' : '<small>+' + q.n + '</small>');
-    row.querySelector('.val').innerHTML = vals[t.id] + '<em>+' + percent(promised(t.id, q.n).gain) + ' damage</em>';
+    const v=promised(t.id,q.n);
+    const change={damage:small(v.hit),rate:v.shots.toFixed(1),crit:(v.crit*100).toFixed(1)+'%'};
+    row.querySelector('.val').innerHTML=vals[t.id].replace(' a shot','').replace(' / sec','')+' → '+change[t.id]+'<em>+'+percent(v.gain)+' DPS</em>';
     b.disabled = V.coins < t.cost;
   }
   const next = C.ranks[V.rank + 1];
@@ -1806,7 +1836,7 @@ function paintAbilities() {
     const found = byId(V.posters, r.id).found;
     const b = cardButton((on ? 'equipped ' : '') + (v.level ? '' : 'missing'), tones[a.rarity]);
     b.append(abilityIcon(a.id, !v.level));
-    b.append(make('div', '', '<strong>' + (v.level ? a.name : '???') + '</strong><small>' + C.rarities[a.rarity] + (v.level ? ' · Lv ' + v.level + ' · ' + v.copies + '/' + v.needed + ' cards' : '') + '</small><span>' + (v.level ? a.description : 'Not found yet. Ability cards come from patrols and bosses.') + '</span>' + (v.level ? '<span class="act">' + (v.act ? '★ ' + byId(C.acts, v.act).name + ' with ' + r.name : found ? 'Put ' + r.name + ' in your crew for a Double Act' : 'Somebody out there would love this') + '</span>' : '')));
+    b.append(make('div', '', '<strong>' + (v.level ? a.name : '???') + '</strong><small>' + C.rarities[a.rarity] + (v.level ? ' · Lv ' + v.level + ' · ' + v.copies + '/' + v.needed + ' cards' : '') + '</small><span>' + (v.level ? a.description : 'Not found yet. Find this card on a zombie or recruit its partner.') + '</span>' + (v.level ? '<span class="act">' + (v.act ? '★ ' + byId(C.acts, v.act).name + ' with ' + r.name : found ? 'Put ' + r.name + ' in your crew for a Double Act' : 'Somebody out there would love this') + '</span>' : '')));
     if (on) b.append(make('em', 'tag', 'In use'));
     b.disabled = !v.level;
     b.onclick = () => chooseSlot(a);
@@ -1837,7 +1867,7 @@ function paintCrew() {
     const ready = V.slots.includes(r.ability);
     const b = cardButton('tall ' + (on ? 'equipped' : ''), tones[r.rarity]);
     b.append(portrait(r.id));
-    b.append(make('div', '', '<strong>' + r.name + '</strong><small>' + C.rarities[r.rarity] + ' · Lv ' + p.level + '</small><span>' + r.job + ', ' + r.gun.toLowerCase() + '</span><span class="act">' + (on && ready ? '★ ' : '') + byId(C.acts, r.act).name + ' · needs ' + byId(C.abilities, r.ability).name + '</span>' + (V.damage[r.id] ? '<span>' + ((V.damage[r.id] / total) * 100).toFixed(0) + '% of all damage</span>' : '')));
+    b.append(make('div', '', '<strong>' + r.name + '</strong><small>' + C.rarities[r.rarity] + ' · Lv ' + p.level + '</small><span>' + r.job + ', ' + r.gun.toLowerCase() + '</span><span class="act">' + (on && ready ? '★ ' : '') + byId(C.acts, r.act).name + (ready && on ? ' · Active' : ready ? ' · Ready to pair' : ' · needs ' + byId(C.abilities, r.ability).name) + '</span>' + (V.damage[r.id] ? '<span>' + ((V.damage[r.id] / total) * 100).toFixed(0) + '% of all damage</span>' : '')));
     if (on) b.append(make('em', 'tag', 'On shift'));
     b.onclick = () => chooseMate(r);
     box.append(b);
@@ -1862,7 +1892,7 @@ function paintBoard() {
   V.posters.forEach((p, i) => {
     const r = byId(C.recruits, p.id);
     const b = make('button', 'poster' + (p.found ? ' found' : '') + (p.pinned ? ' pinned' : ''));
-    b.style.setProperty('--turn', [-1.4, 1, -0.6, 1.3, -1, 0.7][i] + 'deg');
+    b.style.setProperty('--turn', [-1.4, 1, -0.6, 1.3, -1, 0.7, 1, -0.9][i] + 'deg');
     if (p.found) {
       b.append(photo(p.id, 210, 150), make('em', '', 'Me and ' + r.name));
       b.append(make('span', 'stamp', 'FOUND'));
@@ -1901,13 +1931,17 @@ function gearCard(parent, o, bag) {
   parent.append(b);
   return b;
 }
-const better = () => V.bag.some((o) => {
-  if (o.lock || V.kit[o.s].lock) return false;
-  if (o.s) return o.value > V.kit[o.s].value;
-  const m = V.farm && !V.hold ? V.frontier.match : V.match;
-  const score = (g) => g.value * (g.w === m ? (g.r === 4 ? 1.85 : 1.5) : 1) * (g.r === 4 ? 1.25 : 1);
-  return score(o) > score(V.kit[0]);
-});
+let bestTag='', bestItems=null;
+function better(){
+  const tag=JSON.stringify([V.match,V.frontier.match,V.farm,V.hold,V.kit,V.bag.map(o=>[o.id,o.lock]),V.tuning]);
+  if(bestTag!==tag){
+    bestTag=tag;
+    const twin=structuredClone(S);
+    NSCore.act(twin,'best');
+    bestItems=twin.kit.some((o,i)=>V.kit[i].id!==o.id)?NSCore.view(twin).kit:null;
+  }
+  return !!bestItems;
+}
 function paintGear() {
   const kit = el('kit');
   kit.innerHTML = '';
@@ -1919,7 +1953,7 @@ function paintGear() {
   txt('all', 'Inventory (' + V.bag.length + ')');
   el('best').disabled = !better();
 }
-el('best').onclick = () => act('best');
+el('best').onclick = previewBest;
 el('all').onclick = () => inventory();
 const attr = ['damage', '% protection', '% protection', '% faster firing'];
 function detail(id) {
@@ -1930,6 +1964,7 @@ function detail(id) {
   const w = o.w;
   const go = open(o.name, '<div class="heroitem" id="pic"></div><p class="centre"><b style="color:' + tones[o.r] + '">' + C.rarities[o.r] + '</b> · ' + C.slots[o.s] + ' · Lv ' + o.level + '</p><div class="info"><b>' + (o.s ? '+' + o.value + attr[o.s] : fmt(o.value) + ' damage a second') + '</b>' + (eq ? '' : '<br>You have on: ' + (old.s ? '+' + old.value + attr[old.s] : fmt(old.value))) + '<br>Upgrades ' + o.u + ' / 10 · Quality +' + o.b + '%' + (o.bonus ? '<br><b style="color:#ffe570">Exceptional roll • +' + o.bonus + '% included</b>' : '') + (o.s ? '' : '<br>' + (o.r === 4 ? 85 : 50) + '% more damage to ' + ['runners', 'zombies in single file', 'crowds', 'bosses', 'groups'][w]) + '</div>' + (eq && o.cost ? '<p>Upgrade costs $' + fmt(o.cost.coins) + ' and ' + o.cost.scrap + ' scrap.</p>' : ''));
   el('pic').append(gearIcon(o));
+  showTraits(o,old);
   if (eq) {
     if (o.cost) go('Upgrade to Lv ' + (o.level + 1), () => (act('buy', { id }), detail(id)), 'green').disabled = V.coins < o.cost.coins || V.scrap < o.cost.scrap;
     else go('Fully upgraded', () => {}).disabled = true;
@@ -2095,6 +2130,10 @@ el('boost').onclick = () => {
   }
 };
 function paintTop() {
+  const p=V.posters.find(p=>p.pinned);
+  txt('briefTitle',p?'Looking for '+byId(C.recruits,p.id).name:'Crew register');
+  txt('briefInfo',p?p.clues+' / 4 clues  ·  View poster':V.posters.filter(x=>x.found).length+' / '+V.posters.length+' found  ·  Open board');
+  el('briefBar').style.width=100*(p?p.progress:V.posters.filter(x=>x.found).length/V.posters.length)+'%';
   txt('money', fmt(V.coins));
   txt('scrap', fmt(V.scrap));
   txt('place', 'Stage ' + V.stage);
@@ -2419,6 +2458,10 @@ function frame(t) {
     nextReveal();
   }
   if (modal.open) return;
+  renderShift(dt);
+  drawMonitor(t);
+}
+function renderShift(dt){
   const speed = slow > 0 ? 0.35 : 1;
   slow = Math.max(0, slow - dt);
   clock += dt * speed;
@@ -2481,11 +2524,234 @@ function start() {
   paintTop();
   save();
   if (moved)
-    reveals.unshift(() => open('Something in their pockets', '<p>Your old shift is safe. Your gear, crew, ranks and money came with you.</p><p>Search fallen zombies for gear, clues and sealed catalysts. Even the first one could be carrying a Legendary.</p>')('Let’s go', shut, 'green'));
+    reveals.unshift(() => open('Your preview shift', '<p>We copied your shift for this preview. Your original save is safe. Progress here stays separate.</p><p>Search fallen zombies for gear, clues and sealed catalysts. Even the first one could be carrying a Legendary.</p>')('Let’s go', shut, 'green'));
   setInterval(() => !document.hidden && checkpoint(), 4000);
   document.fonts?.load('italic 700 30px Barlow');
   lastFrame = performance.now();
   requestAnimationFrame(frame);
 }
+// Night Shift 0.07 • desk and archive
+const strokes = [
+ 'M8 8a4 4 0 1 0 8 0a4 4 0 1 0-8 0M4 21v-2a8 6 0 0 1 16 0v2Z',
+ 'M14 2L4 14h7l-1 8 10-13h-7Z',
+ 'M3 8a3 3 0 1 0 6 0a3 3 0 1 0-6 0M15 8a3 3 0 1 0 6 0a3 3 0 1 0-6 0M1 20q5-14 10 0ZM13 20q5-14 10 0Z',
+ 'M4 4h16v17H4ZM9 2h6v5H9ZM8 13h8M8 17h5',
+ 'M8 7V3h8v4M5 7h14l2 14H3ZM7 14h10v5H7Z',
+ 'M3 3h18v18H3ZM3 12h18M10 7h4M10 16h4',
+ 'M3 6h5l2-3h4l2 3h5v14H3ZM8 13a4 4 0 1 0 8 0a4 4 0 1 0-8 0',
+ 'M3 4h18v5a3 3 0 0 0 0 6v5H3v-5a3 3 0 0 0 0-6ZM12 8v8M8 12h8',
+ 'M2 4h20v14H2ZM8 21h8M12 18v3M6 8h3',
+ 'M12 2l3 7 7 3-7 3-3 7-3-7-7-3 7-3Z'
+];
+document.querySelectorAll('nav button,#tools button').forEach((b,i)=>{
+ const k=b.dataset.tab?i-5:i+5;
+ b.insertAdjacentHTML('afterbegin','<svg aria-hidden="true" viewBox="0 0 24 24"><path fill="none" stroke="'+['#91dbff','#ffdc63','#87f1aa','#ffc594','#e5b2ff','#fff','#ffd779','#a8f2d2','#8ce5ff','#e4aaff'][k]+'" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" d="'+strokes[k]+'"/></svg>');
+});
+function fold(on){
+ el('beta').classList.toggle('fold',on);
+ write(KEY+'.fold',on?'1':'0');
+}
+el('fold').onclick=()=>fold(true);
+const badge=el('beta').querySelector('b');
+badge.tabIndex=0;badge.role='button';badge.onclick=()=>fold(!el('beta').classList.contains('fold'));
+badge.onkeydown=e=>{if(['Enter',' '].includes(e.key))badge.click()};
+if(read(KEY+'.fold')==='1')el('beta').classList.add('fold');
+
+function previewBest(){
+ if(!better())return say('Your current gear already wins here.');
+ const next=structuredClone(S);
+ NSCore.act(next,'best');
+ const v=NSCore.view(next);
+ const plan=V.farm&&!V.hold?'frontier':'stats';
+ const rows=v.kit.map((o,i)=>o.id===V.kit[i].id?'':'<p>'+C.slots[i]+' • '+V.kit[i].name+' → <b>'+o.name+'</b><br>'+[o.signature,...o.traits.map(k=>C.traits[k][0])].filter(Boolean).join(' · ')+'</p>').join('');
+ const go=open('Better gear','<div class="info">Stage '+(plan==='frontier'?V.frontier.stage:V.stage)+' • Power '+fmt(V[plan].power)+' → '+fmt(v[plan].power)+'</div>'+rows+'<p>Double Acts stay active. Power excludes situational traits. Your old kit stays in your bag.</p>');
+ const ids=v.kit.map(o=>o.id);
+ go('Equip these',()=>{
+  const check=structuredClone(S);NSCore.act(check,'best');
+  if(check.kit.some((o,i)=>o.id!==ids[i])){shut();return previewBest()}
+  act('best');shut();
+ },'green');go('Cancel',shut);
+}
+function showTraits(o,old){
+ const box=el('modal').querySelector('.info');
+ if(o.signature)box.append(make('p','ledgerStatus',o.signature));
+ if(old.id!==o.id&&old.traits.length)box.append(make('p','','Current • '+old.traits.map(k=>C.traits[k][0]).join(' / ')));
+ o.traits.forEach((k,index)=>{
+  const row=make('div','traitline','<div><b>'+C.traits[k][0]+'</b><br>'+C.traits[k][1]+'</div>');
+  const btn=button(row,o.lock?'Protected':'Reroll · '+o.reroll,()=>{
+   const go=open('Change '+C.traits[k][0]+'?', '<p>Spend '+o.reroll+' scrap to replace just this trait on '+o.name+'. The replacement is random and always different.</p>');
+   go('Spend '+o.reroll+' scrap',()=>{act('reroll',{id:o.id,index});detail(o.id)},'gold');go('Cancel',()=>detail(o.id));
+  });
+  btn.disabled=o.lock||V.scrap<o.reroll;box.append(row);
+ });
+}
+function indexGrid(title){
+ const root=el('modal'),grid=make('div','index');
+ root.insertBefore(make('h3','',title),el('actions'));root.insertBefore(grid,el('actions'));
+ return (name,art,desc,on,col,click)=>{
+  const b=make('button',on?'':'unknown');if(on)b.style.setProperty('--edge',col||'#85dbe9');
+  if(art)b.append(art);
+  b.append(document.createTextNode(on?name:'???'),make('small','',desc));
+  if(click)b.onclick=click;else b.disabled=true;
+  grid.append(b);
+ };
+}
+function album(){
+ const go=open('Photo wall',V.records.length?'<p>Pick a photograph to face that boss again.</p>':'<p>Your first big win goes here. Try the same fight later and see how much faster you are.</p>',true);
+ const card=indexGrid('Then & now');
+ for(const q of V.records)card(bigOne(q.stage).name,mini(q),'Stage '+q.stage+' · '+seconds(q.time)+' → '+seconds(q.best),true,'#ffd779',()=>compare(q.id));
+ go('Back to shift',shut);
+}
+el('album').onclick=album;
+function locker(){
+ const go=open('Evidence locker','<p>Filed for good, even after scrapping. Earlier finds use the equipment still on your save.</p>',true);
+ const item=indexGrid('Equipment • '+Object.keys(V.files).length+' / 16');
+ for(const prefix of ['G','L'])for(let i=0;i<8;i++){
+  const f=V.files[prefix+i],gold=prefix==='L',slot=Math.max(0,i-4);
+  const o={s:slot,w:slot?0:i,r:f?.rarity||0};
+  const name=slot?(gold?['','Thinking Cap','High Vis','Helping Hands']:['','Hard Hat','Work Vest','Gauntlets'])[slot]:(gold?C.legends:C.weapons)[i];
+  item(name,gearIcon(o),f?C.rarities[o.r]+' • '+f.count+' found':(gold?'Legendary ':'')+C.slots[slot],!!f,tones[o.r],f?()=>{
+   const back=open(name,'<div class="heroitem" id="filePic"></div><p class="centre">'+(f.stage?'First found at stage '+f.stage:'Already in your kit')+' · '+f.count+' found</p><p class="centre">'+(slot?'Best rarity • '+C.rarities[o.r]:fmt(f.kills)+' kills credited to your survivor with this weapon')+'</p><div class="info">'+(gold?C.signatures[i]:slot?'“Uniform allowance declined.”':'Strong against '+C.types[i].toLowerCase()+'.')+'</div>');
+   el('filePic').append(gearIcon(o));back('Back to locker',locker);
+  }:null);
+ }
+ const team=indexGrid('Missing persons • '+V.posters.filter(p=>p.found).length+' / '+C.recruits.length);
+ for(const p of V.posters){const r=byId(C.recruits,p.id);team(r.name,portrait(r.id),p.found?r.job:p.clues+' / 4 clues',p.found,tones[r.rarity],()=>openPoster(r.id))}
+ const cards=indexGrid('Abilities');
+ for(const a of V.abilities){const info=byId(C.abilities,a.id);cards(info.name,abilityIcon(a.id),a.level?'Level '+a.level:C.rarities[info.rarity],!!a.level,tones[info.rarity],()=>tab('abilities'))}
+ const acts=indexGrid('Double Acts');
+ for(const a of C.acts){const on=V.discovered.includes(a.id);acts(a.name,null,on?a.description:'Pair '+byId(C.recruits,a.crew).name+' with '+byId(C.abilities,a.ability).name,on,'#ffdb77')}
+ const bossesGrid=indexGrid('Boss files');
+ for(let n=3;n<=Math.min(1000,Math.max(40,V.cleared+5));n=n===3?5:n+5){
+  const who=bigOne(n);bossesGrid(who.name,null,'Stage '+n,V.cleared>=n);
+ }
+ go('Photo wall',album);go('Close',shut);
+}
+el('locker').onclick=locker;
+function options(){
+ const go=open('Rank effects','<p>Switch off any visual effect. All earned abilities stay active.</p>');
+ for(let i=1;i<6;i++){
+  const row=make('div','traitline','<div><b style="color:'+tones[i]+'">'+C.ranks[i].name+'</b><br>'+C.perks[i]+'</div>');
+  button(row,V.visual&(1<<(i-1))?'On':'Off',()=>{act('visual',{index:i-1});options()});
+  el('modal').insertBefore(row,el('actions'));
+ }
+ go('Done',shut);
+}
+el('effects').onclick=options;
+function rankFX(t,hot){
+ const lead=leader(),gunOf=tool(V.kit[0]);
+ const x=HERO.x,y=HERO.y;
+ if(V.rank>=1&&(V.visual&1))oval(x,y,80+Math.sin(t*4)*8,16,'#64ffc614','#61ffac88',3);
+ if(V.rank>=2&&(V.visual&2)&&lead&&cheer<=t){
+  const u=(t*2)%1;
+  seg(x+85+u*(lead.x-x-85),y-93+u*(lead.y-60-y+93),x+85+(u+.1)*(lead.x-x-85),y-93+(u+.1)*(lead.y-60-y+93),'#72dfff',4);
+ }
+ if(V.rank>=3&&(V.visual&4)){
+  for(let i=0;i<3;i++){
+   const a=t*2+i*2.1,r=72;
+   const u=x+Math.cos(a)*r,v=y-77+Math.sin(a)*78;
+   seg(u,v,u+6,v-12,'#de99ff',3);seg(u+6,v-12,u-4,v-8,'#f5dfff',3);
+  }
+ }
+ if(hot&&V.rank>=4&&(V.visual&8))glow(x,y-90,144,'#ffbb4477');
+ if(V.rank>=5&&(V.visual&16)&&V.play%12000<3000){
+  c.save();c.globalAlpha=.48;
+  NS.survivor(x-43,y-33,{scale:HERO.s,time:t,gun:gunOf,aim,kick:.05,outfit});
+  c.restore();seg(x-8,y-112,W*.68,y-93,'#ff617b99',4);
+ }
+}
+let lastSignature=-10;
+function signature(id){
+ const gunOf=tool(V.kit[0]);
+ const bit={'Power shot':2,'Arc charge':4,'Gold rush':8,Afterimage:16}[id];
+ if(bit&&!(V.visual&bit))return;
+ const x=inLineFront(),y=320;
+ if(id==='Special Delivery'||id==='Overdue'){
+  const parcel=id==='Overdue';
+  add(.55,k=>local(x,Math.min(1,k*2)*y,parcel?.67:1,k-.45,()=>{
+   rect(-31,-26,62,52,parcel?'#eea06a':'#73edbd',INK,5,5);rect(-6,-26,12,52,'#ffe997');seg(-31,0,31,0,INK,3);
+  }));after(.26,()=>burst(x,y,80));
+ }else if(['Wrong Number','Annual Leave','Helping Hands'].includes(id)){
+  add(.45,k=>{c.save();c.globalAlpha=.85*(1-k);
+   if(id==='Helping Hands'){for(let j=0;j<2;j++){dot(275,172+j*44,15,'#ffce9d',INK,3);rect(280,160+j*44,43,16,'#97d9ff',INK,3,4)}}
+   else NS.survivor(300,270,{scale:1.1,gun:gunOf,time:clock,aim,outfit});
+   seg(316,176,x,y,'#ffe878',5);c.restore()});
+ }else if(id==='Gold rush'||id==='Last Orders'){
+  for(let i=0;i<3;i++)after(.09*i,()=>burst(x+i*50,y,100));
+ }else if(id==='Arc charge')add(.55,k=>seg(250,277,x,y-100*k,'#ce75ff',6));
+ if(clock-lastSignature>2.2){lastSignature=clock;float(305,165,id.toUpperCase(),22,'#ffe195')}
+}
+
+const caseNames=['Lone worker','Power cut','No overtime authorised'];
+const limits=['Crew stay home.','Abilities disabled.','Overdrive disabled.'];
+function cases(){
+ const unlocked=V.cleared>=100;
+ const go=open('Overtime','<p>'+(unlocked?'Three thirty-second tests. The boss scales with your weapon. Set a personal best. Your regular shift keeps running.':'Clear stage 100 for three challenge fights. Nothing expires.')+'</p>');
+ caseNames.forEach((name,i)=>{
+  const row=make('div','traitline','<div><b>'+name+'</b><br>'+limits[i]+'<br>'+(V.cases[i]?'Best • '+seconds(V.cases[i]):'No time yet')+'</div>');
+  button(row,unlocked?'Fight':'Locked',()=>caseFight(i),'gold').disabled=!unlocked;
+  el('modal').insertBefore(row,el('actions'));
+ });
+ go('Done',shut);
+}
+function caseFight(i){
+ const s=NSCore.overtime(S,i),hero={...today(s.farm),crew:s.crew.filter(Boolean)},max=s.targets[0].max;
+ s.casting=true;
+ const go=open(caseNames[i],'<p class="centre">'+limits[i]+' Auto is on.</p><canvas id="arenaCase" style="width:100%;border-radius:12px"></canvas><h2 class="centre" id="caseTime"></h2>');
+ const node=el('arenaCase'),start=performance.now(),at=s.at;
+ const boost=go(i===2?'No Overdrive':'Overdrive',()=>{NSCore.act(s,'overdrive');boost.disabled=true},'gold');
+ boost.disabled=i===2;
+ go('Back',cases);
+ function step(t){
+  if(!node.isConnected||!modal.open)return;
+  NSCore.advance(s,at+Math.max(0,Math.floor(t-start)));
+  const {won,done,time}=s.replay;
+  drawOn(node,480,330,()=>snapshot(hero,{rise:1,fall:won?1:0,kick:Math.sin(t/50)*.08,flash:0,hp:(s.targets[0]?.hp||0)/max},t/1000));
+  txt('caseTime',done?(won?'Cleared in '+seconds(time):'Time up • Try a different pairing'):seconds(30000-time)+' left • '+Math.ceil(100*(s.targets[0]?.hp||0)/max)+'% health');
+  if(!done)return requestAnimationFrame(step);
+  boost.disabled=true;
+  if(won){act('caseBest',{index:i,time});save();shutter()}
+  go('Again',()=>caseFight(i));
+ }
+ requestAnimationFrame(step);
+}
+el('cases').onclick=cases;
+
+// A single save owner. The monitor receives frames only.
+let monitorWindow=null,monitorCanvas=null,monitorAt=0;
+function drawMonitor(t){
+ if(!monitorWindow||monitorWindow.closed||t-monitorAt<65)return;
+ monitorAt=t;
+ const g=monitorCanvas.getContext('2d');
+ g.fillStyle='#0c1226';g.fillRect(0,0,640,270);
+ const k=Math.min(640/field.width,230/field.height);
+ g.drawImage(field,(640-field.width*k)/2,0,field.width*k,field.height*k);
+ g.font='bold 18px sans-serif';g.fillStyle='#87ffd8';
+ g.fillText('●  CAM 01    /    STAGE '+V.stage+'    ·    '+fmt(V.total)+' KILLS',14,256);
+ g.fillStyle='#ffe178';g.textAlign='right';g.fillText('$'+fmt(V.coins),624,256);g.textAlign='left';
+}
+el('camera').onclick=async()=>{
+ if(monitorWindow&&!monitorWindow.closed){monitorWindow.close();return}
+ let win;
+ try{
+  win=window.documentPictureInPicture?await window.documentPictureInPicture.requestWindow({width:480,height:204}):window.open('','_blank','popup,width=480,height=205');
+ }catch{win=null}
+ if(!win)return say('Allow popups to open the camera.');
+ monitorWindow=win;
+ const doc=win.document;doc.title='Night Shift • CAM 01';
+ monitorCanvas=doc.createElement('canvas');monitorCanvas.width=640;monitorCanvas.height=270;
+ monitorCanvas.style.cssText='width:100%;height:100%;object-fit:contain';
+ doc.body.style.cssText='margin:0;background:#0c1226;height:100vh';doc.body.append(monitorCanvas);
+ const watch=t=>{
+  if(win.closed||win!==monitorWindow)return;
+  if(document.hidden&&!run&&!stale&&V){forward();renderShift(.1)}
+  drawMonitor(performance.now());win.setTimeout(watch,100);
+ };
+ win.addEventListener('pagehide',()=>{if(monitorWindow===win)monitorWindow=null});
+ watch();
+};
+addEventListener('pagehide',()=>monitorWindow?.close());
+
+el('brief').onclick=()=>{const p=V.posters.find(p=>p.pinned);if(p)openPoster(p.id);else tab('board')};
 if (begin()) start();
 })();
