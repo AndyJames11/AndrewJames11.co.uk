@@ -280,11 +280,55 @@ nav button.side:not(.on){background:linear-gradient(#394768,#253250)}
  #desk .buy{font-size:15px;min-width:68px}
  #desk .what strong{font-size:16px}
 }
+
+/* Portrait has one scrolling surface, beneath the live fight and controls. */
+@media(max-width:950px) and (orientation:portrait){
+ #stage:not(.active){overflow:hidden;padding-top:env(safe-area-inset-top)}
+ #stage:not(.active) #arena,#stage:not(.active) #skills,#strip,#tools{flex:none}
+ #stage:not(.active) #field{height:min(68vw,32dvh,max(102px,100dvh - 392px - env(safe-area-inset-top) - env(safe-area-inset-bottom)))}
+ #skills #auto{min-width:46px}
+ #skills .slot .name{line-height:1;white-space:normal}
+ #skills .slot{height:clamp(54px,7.4dvh,64px)}
+ #skills .slot canvas,#skills .slot .pic{width:clamp(25px,3.5dvh,32px);height:clamp(25px,3.5dvh,32px)}
+ #below nav{margin:0}
+ #desk{scroll-padding:60px 0 6px}
+ #desk #you.on{display:flex;flex-direction:column}
+ #desk #you>*{flex:none}
+ #desk #rankbox:not(.ready){order:1;margin:9px 0 0}
+ #desk #wall{order:2}
+ #desk #many{margin:0}
+ #desk .up{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,30%) clamp(82px,23vw,118px);gap:5px}
+ #desk .buy{max-width:none;width:100%;min-width:0;min-height:50px;padding:5px 3px 8px;gap:2px;font-size:18px;line-height:1.05}
+ #desk .buy small{display:block;flex-basis:100%}
+ #desk .val{max-width:none;white-space:normal;line-height:1.12;font-size:15px}
+ #desk .val em{margin-top:3px;font-size:14px}
+ #desk .lvl{font-size:14px}
+ #desk .what strong{margin-right:4px}
+ #desk #many button{min-height:42px;min-width:44px;padding:6px 9px}
+ #desk #many{position:sticky;top:0;background:#202c4d;z-index:2;padding:3px 0}
+}
+@media(max-width:359px) and (orientation:portrait){
+ #desk{padding:0 3px} #desk .panel{padding:5px}
+ #skills .slot{font-size:11px} #skills #boost{min-width:58px;font-size:12px}
+ #desk .val{font-size:14px} #desk .buy{font-size:16px}
+ #desk .goal{font-size:11px} #logo{font-size:15px}
+}
+@media(max-height:680px) and (orientation:portrait){
+ #tools{margin-block:1px} #match{padding-block:3px}
+ #desk #many{position:static}
+ #desk{scroll-padding-top:5px}
+ #desk .up{margin-top:3px;padding:4px}
+ #desk #you{padding-block:3px}
+ #stage:not(.active) #field{height:min(66vw,31dvh,max(94px,100dvh - 428px - env(safe-area-inset-top) - env(safe-area-inset-bottom)))}
+ #beta span{font-size:10px}
+ #tools button{min-height:32px;font-size:13px}
+ #tools svg{width:14px;height:14px}
+}
 </style></head>
 <body>
 <div id="panel" hidden></div>
 <main id="stage">
-<div id="beta"><b>BETA</b><button id="fold">Hide</button><span>Preview • Separate save on this device. Progress may not carry over.</span><a href="./">&lsaquo; Survival</a></div>
+<div id="beta"><b>BETA</b><button id="fold">Hide</button><span>Night Shift may not be permanent. Progress is saved on this device only.</span><a href="./">&lsaquo; Survival</a></div>
 <header><div id="logo"><small>CORPSE CONTROL</small>NIGHT <em>SHIFT</em></div><div class="spacer"></div><span id="pay" title="Double cash drops during active play"><i>On shift</i> <b id="wage">×2 cash</b></span><span class="cash" id="money"></span><span class="cash" id="scrap"></span><button id="sound"></button><button id="help" aria-label="How Night Shift works">?</button></header>
 <div id="arena"><canvas id="field"></canvas>
 <div id="idle"><div id="location"><small id="status"></small><strong id="place"></strong><span id="chapter"></span><span class="track"><i id="progress"></i></span></div><button id="route">Stages</button><button id="toast" hidden></button><div id="log" role="status" hidden></div></div>
@@ -301,10 +345,10 @@ nav button.side:not(.on){background:linear-gradient(#394768,#253250)}
 <section class="panel" id="crew"><p>Two people can join you on shift. Each one changes how one of your abilities works.</p><div id="crewlist" class="list"></div></section>
 <section class="panel" id="board"><p>Somebody out there needs finding. Pin a poster and the search goes on while you fight, and while you are away.</p><div id="posters"></div></section>
 <section class="panel" id="gear"><div class="gearhead"><strong>Loadout</strong><button id="best" class="green">Better gear</button></div><div id="kit" class="cards"></div><div class="gearhead"><strong>Latest finds</strong><button id="all">Inventory</button></div><div id="finds" class="cards"></div><button id="test" style="width:100%">Testing Grounds: shoot for yourself</button></section>
-<footer><span id="save"></span><span>GDS • 0.08 preview</span></footer></div></div>
+<footer><span id="save"></span><span>GDS • 0.08</span></footer></div></div>
 </main>
 <dialog id="modal" tabindex="-1"></dialog>
 <script data-cfasync="false" src="art-kit.js"></script>
-<script data-cfasync="false" src="nightshift-050-core.js?v=080"></script>
-<script data-cfasync="false" src="nightshift-050-art.js?v=080"></script>
-<script data-cfasync="false" src="nightshift-050-view.js?v=080"></script></body></html>
+<script data-cfasync="false" src="nightshift-050-core.js?v=080r1"></script>
+<script data-cfasync="false" src="nightshift-050-art.js?v=080r1"></script>
+<script data-cfasync="false" src="nightshift-050-view.js?v=080r1"></script></body></html>

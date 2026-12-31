@@ -1,8 +1,18 @@
-// Night Shift 0.08 preview: everything you see and touch. The rules live in nightshift-050-core.js (NSCore),
+// Night Shift 0.08: everything you see and touch. The rules live in nightshift-050-core.js (NSCore),
 // the recruits' looks in nightshift-050-art.js, and the shared art in art-kit.js.
 // This file never changes the state itself. It sends NSCore.act() and draws what NSCore reports.
 'use strict';
 (() => {
+// The installed Survival app prefers landscape. Night Shift supports either axis.
+function allowRotation() {
+  try {
+    if (matchMedia('(display-mode: standalone), (display-mode: fullscreen), (display-mode: minimal-ui)').matches || document.referrer.startsWith('android-app://')) {
+      screen.orientation.lock('any').catch(() => {});
+    }
+  } catch { /* This device may not support orientation locking. */ }
+}
+allowRotation();
+addEventListener('pageshow', e => { if (e.persisted) allowRotation(); });
 const el = (id) => document.getElementById(id);
 const C = NSCore.content;
 const now = () => Date.now();
@@ -53,7 +63,7 @@ const button = (parent, text, fn, cls = '') => {
 
 // ---------- Saving ----------
 // v1 is never written. Recovery writes only to the current slot.
-const KEY = C.key+'.preview080';
+const KEY = C.key;
 let lastText = null;
 let stale = false;
 const read = (k) => {
@@ -102,6 +112,8 @@ function begin() {
   if (text !== null) {
     try {
       S = NSCore.load(text, now());
+      // Keep a recovery copy before writing new traits to an existing 0.06 save.
+      if (!JSON.parse(text).files && !keepCopy(KEY, text)) return cannotKeep();
       lastText = text;
       return true;
     } catch {
@@ -111,7 +123,7 @@ function begin() {
   return older();
 }
 function older() {
-  const sources=[C.key+'.preview070',C.key,C.previousKey,C.legacyKey].map(k=>[k,read(k)]);
+  const sources=[C.previousKey,C.legacyKey].map(k=>[k,read(k)]);
   const unchanged=()=>read(KEY)===lastText && sources.every(([k,t])=>read(k)===t);
   const [from,text]=sources.find(([,t])=>t!==null)||[null,null];
   try {
@@ -380,7 +392,9 @@ function scene() {
     return;
   }
   const wide = (el('arena').clientWidth || innerWidth) > 760;
-  W = wide ? 1280 : 800;
+  // Match the canvas to the available portrait space without stretching the art.
+  const phone = matchMedia('(max-width:950px) and (orientation:portrait)').matches;
+  W = phone && field.clientHeight ? clamp(Math.round(H * field.clientWidth / field.clientHeight), 690, 1280) : wide ? 1280 : 800;
   const ratio = Math.min(2, ((field.clientWidth || W) / W) * (devicePixelRatio || 1));
   ctx2 = setup(field, W, H, Math.max(0.6, Math.min(1.5, ratio)));
   dress();
@@ -473,9 +487,10 @@ function newcomer(t, i, held) {
     const who = bigOne(n);
     return { id: t.id, x: W * 0.74, y: 356, k: who.k, name: who.name, size: who.scale, tall: who.boss ? 300 : 116 * who.scale, look: n % 4, step: 3.6, speed: 24, phase: 0, hp: t.hp / t.max, flash: 0, push: 0, b: true, boss: !!who.boss, rise: held ? 1 : 0, wait: 0 };
   }
-  const gap = (W * 0.44) / 7;
+  const front = Math.max(NEAR + 16, W * 0.52);
+  const gap = (W * 0.96 - front) / 7;
   const at = w.x ? w.x(i) / 7.7 * 7 : i;
-  return { id: t.id, x: W * 0.52 + at * gap, y: w.y(i), k: w.k(i, n), look: (i + n + V.chapter.number-1) % 4, size: 1.4, tall: 116, step: w.step, speed: w.speed, phase: w.inStep ? 0 : i * 1.7, hp: t.hp / t.max, flash: 0, push: 0, b: false, rise: held ? 1 : 0, wait: held ? 0 : i * 0.022 };
+  return { id: t.id, x: front + at * gap, y: w.y(i), k: w.k(i, n), look: (i + n + V.chapter.number-1) % 4, size: 1.4, tall: 116, step: w.step, speed: w.speed, phase: w.inStep ? 0 : i * 1.7, hp: t.hp / t.max, flash: 0, push: 0, b: false, rise: held ? 1 : 0, wait: held ? 0 : i * 0.022 };
 }
 function lineUp(dt) {
   const ts = V.targets;
@@ -1572,7 +1587,7 @@ function snapshot(o, b, t = 1.2) {
     NS.zombie(who.k, 0, 0, { time: t, scale: who.scale * top, phase: 0, look: o.stage % 4, hp: 1, flash: b.flash });
     c.restore();
   }
-  NS.survivor(124, 306, { scale: 1.36, gun: tool({ w: o.w }), aim: b.fall > 0.4 ? [300, -300] : [bx, by - 100], time: t, kick: b.kick || 0, outfit: o.look || outfit });
+  NS.survivor(124, 306, { scale: 1.36, gun: tool({ w: o.w }), aim: b.fall > 0.4 ? [300, -300] : [bx, by - 100], time: t, kick: b.kick || 0, outfit: o.look ? { ...outfit, ...o.look } : outfit });
 }
 function picture(node, o, b = { hp: 1, rise: 1, flash: 0, fall: 0 }) {
   return drawOn(node, 480, 330, () => snapshot(o, b));
@@ -1871,8 +1886,29 @@ function paintYou() {
     const display=q.n===1&&V.cashExp&&t.priceLog<V.cashExp-180?fmt(10**(t.priceLog%1),Math.floor(t.priceLog)):fmt(q.cost,V.cashExp);
     b.innerHTML='$'+display+(many===1?'':'<small>+'+q.n+'</small>');
     const v=promised(t.id,q.n);
-    const from=val(t.id,V.panel),to=val(t.id,v);
-    info.innerHTML=(from===to?from:from+' → '+to)+'<em>'+(i===6?'Loot only':i===5?'Carry':(v.gain<.0005?'&lt;0.1%': '+'+percent(v.gain))+' DPS')+'</em>';
+    let from=val(t.id,V.panel),to=val(t.id,v);
+    // Show the smallest useful precision for small fractional changes.
+    const a=V.panel;
+    const pair={
+      rate:[a.shots,v.shots,'','/s'],
+      crit:a.crit<.65?[a.crit*100,v.crit*100,'','%']:[1+a.critExtra,1+v.critExtra,'×',''],
+      impact:[1+a.critExtra,1+v.critExtra,'×',''],
+      spill:[a.carry*100,v.carry*100,'','%'],
+      luck:[a.luck*100,v.luck*100,'','%']
+    }[t.id];
+    if(pair && (t.id==='rate' || from===to || (t.id==='crit' && a.crit<.65 && v.crit===.65))){
+      const [before,after,prefix,suffix]=pair;
+      for(let digits=t.id==='rate' && after-before<.1?2:1;digits<=3;digits++){
+        const l=before.toFixed(digits), r=after.toFixed(digits);
+        if(l!==r){from=prefix+l+suffix;to=prefix+r+suffix;break}
+      }
+      if(from===to && after>before){
+        // Express the actual gain even where both values round identically.
+        from=prefix+before.toFixed(2)+suffix;
+        to='+'+Number((after-before).toPrecision(2))+(suffix==='%'?' pp':suffix);
+      }
+    }
+    info.innerHTML=(from===to?from:from+(to.startsWith('+')?' ':' → ')+to)+'<em>'+(i===6?'Loot only':i===5?'Carry':(v.gain<.0005?'&lt;0.1%': '+'+percent(v.gain))+' DPS')+'</em>';
     b.disabled=V.coins<t.cost;
   }
   const next = C.ranks[V.rank + 1];
@@ -2606,9 +2642,9 @@ function start() {
   paintTop();
   save();
   if (moved)
-    reveals.unshift(() => open('Your preview shift', '<p>We copied your shift for this preview. Your original save is safe. Progress here stays separate.</p><p>Search fallen zombies for gear, clues and sealed catalysts. Even the first one could be carrying a Legendary.</p>')('Let’s go', shut, 'green'));
+    reveals.unshift(() => open('Welcome back', '<p>Your earlier Night Shift progress is here. The original save is still on this device.</p><p>Search fallen zombies for gear, clues and sealed catalysts. Even the first one could be carrying a Legendary.</p>')('Let’s go', shut, 'green'));
   setInterval(() => !document.hidden && checkpoint(), 4000);
-  document.fonts?.load('italic 700 30px Barlow');
+  document.fonts?.load('italic 700 30px Barlow').catch(() => {}); // Navigation can cancel the optional preload.
   lastFrame = performance.now();
   requestAnimationFrame(frame);
 }

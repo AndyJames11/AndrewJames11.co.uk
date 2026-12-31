@@ -463,7 +463,7 @@ function openSaves(store){
  });
  return buttons;
 }
-const {previousKey,legacyKey}=content,key=content.key+'.preview080';
+const {previousKey,legacyKey}=content,key=content.key;
 const oldPair=()=>new Map([[previousKey,'{bad'],[legacyKey,JSON.stringify(legacy())]]);
 test('recover v1 only on request, preserving both sources across reload',()=>{
  const store=oldPair(),original=new Map(store),buttons=openSaves(store);
@@ -493,7 +493,7 @@ test('live 0.06 save migrates with stable traits and original progress',()=>{
  for(const k of ['files','visual','discovered','cases'])delete s[k];
  delete s.search.pip;delete s.search.sid;
  const original=JSON.stringify(s),store=new Map([[content.key,original]]);
- openSaves(store);assert.equal(store.get(content.key),original);
+ openSaves(store);assert.equal(store.get(key+".kept"),original);
  const a=load(store.get(key),0);
  assert.deepEqual([a.cleared,a.coins,a.scrap,a.kit[0].u,a.kit[0].lock],[18,808,432,6,true]);
  assert.equal(a.kit[0].traits.length,2);
@@ -501,8 +501,8 @@ test('live 0.06 save migrates with stable traits and original progress',()=>{
 });
 test('older recovery selects the most recent readable save across three generations',()=>{
  const store=oldPair();store.set(content.key,'{');store.set(previousKey,save(fresh()));
- openSaves(store).get('Recover earlier shift')();
- assert.equal(load(store.get(key),0).cleared,0);assert.equal(store.get(content.key),'{');
+ openSaves(store).get('Go back to my older save')();
+ assert.equal(load(store.get(key),0).cleared,0);assert.equal(store.get(key+'.kept'),'{');
 });
 test('trait reroll is individual, paid once and respects keep safe',()=>{
  const s=fresh();s.scrap=300;const o=s.kit[0];o.r=3;o.traits=[0,1];o.lock=true;
@@ -547,8 +547,8 @@ test('a real 0.07 shaped save receives four new disciplines without losing inves
  const old=JSON.stringify(s),a=load(old,0);
  assert.deepEqual(a.training,{damage:180,rate:165,crit:173,impact:0,multi:0,spill:0,luck:0});
  assert.equal(a.coins,s.coins);assert.equal(save(load(save(a),0)),save(a));
- const store=new Map([[content.key+'.preview070',old]]);
- openSaves(store);assert.equal(store.get(content.key+'.preview070'),old);
+ const store=new Map([[key,old],[key+'.preview070','invalid'],[key+'.preview080','invalid']]);
+ openSaves(store);assert.equal(store.get(key+'.preview070'),'invalid');
  assert.deepEqual(load(store.get(key),0).training,a.training);
 });
 test('advanced training unlocks after the matching stage, upgrades are priced and persistent',()=>{
