@@ -421,10 +421,11 @@ function scene() {
   W = phone ? 800 : wide ? 1280 : 1000;
   const ratio = Math.min(2, ((field.clientWidth || W) / W) * (devicePixelRatio || 1));
   ctx2 = setup(field, W, H, Math.max(0.6, Math.min(1.5, ratio)));
-  makeField(Math.max(0.6, Math.min(1.5, ratio)), W, H);
-  HERO.y = fieldY(0.51);
-  MATES[0][1] = fieldY(0.27);
-  MATES[1][1] = fieldY(0.75);
+  makeField(Math.max(0.6, Math.min(1.5, ratio)), W, H, places[placeOf(V.stage)][0]);
+  HERO.y = fieldY(0.55);
+  // The top one stays clear of the stage box, however short the screen is
+  MATES[0][1] = Math.max(fieldY(0.3), 262);
+  MATES[1][1] = Math.min(fieldY(0.79), H - 104);
   aim = [W * 0.9, HERO.y - 60];
   dress();
   line2 = [];
@@ -437,10 +438,12 @@ const oldBg = document.createElement('canvas');
 let fade = 0;
 function dress() {
   dressed = placeOf(V.stage);
-  // Test version: the graveyard is the only place drawn from above so far
+  const ratio = Math.min(2, ((field.clientWidth || W) / W) * (devicePixelRatio || 1));
+  makeField(Math.max(0.6, Math.min(1.5, ratio)), W, H, places[dressed][0]);
 }
 function moveOn(dt) {
   if (placeOf(V.stage) !== dressed) {
+    fade = 1; // A blink of darkness on the way there
     dress();
   }
   fade = Math.max(0, fade - dt * 1.8);
@@ -563,6 +566,120 @@ function lineUp(dt) {
     }
   }
 }
+// ---------- Trouble from a distance ----------
+// They never get any closer than the line, so they throw things, spit, and lunge at it instead. All of it is for show:
+// the core decides who is hurt, and nothing here tells it anything.
+let nextTrouble = 1;
+const jolts = [-9, -9, -9]; // him, then the two crew: when something last landed in front of them
+const jolt = (i) => {
+  const k = (clock - jolts[i]) / 0.34;
+  return k >= 0 && k < 1 ? -9 * Math.sin(k * PI) * (1 - k * 0.4) : 0;
+};
+const standing = (i) => (i ? MATES[i - 1] : [HERO.x, HERO.y]);
+const junk = [
+  () => { path('M-9 5L-7 -6L2 -9L10 -2L7 7L-3 9Z', '#8792a8', INK, 3.4); line('M-4 -2L2 -5', '#c8d2e0', 2.4); },
+  () => { seg(-9, 0, 9, 0, INK, 10); for (const x of [-10, 10]) for (const y of [-3.5, 3.5]) dot(x, y, 4.6, '#f4ecd6', INK, 2.4); seg(-9, 0, 9, 0, '#f4ecd6', 5.4); },
+  () => { rect(-5, -7, 10, 17, '#5f9d5b', INK, 3.2, 3); rect(-2.6, -14, 5.2, 8, '#5f9d5b', INK, 2.6, 1); },
+  () => { path('M-11 6Q-12 -6 0 -7Q11 -6 13 6Z', '#8d5a3a', INK, 3.4); seg(-12, 7, 14, 7, '#e9dcc0', 3.4); }
+];
+function aimFor() {
+  const who = [0];
+  V.crew.forEach((id, i) => id && !V.down.includes(id) && who.push(i + 1));
+  return who[Math.floor(Math.random() * who.length)];
+}
+function hurl(z, slime) {
+  const i = aimFor();
+  const [X, Y] = standing(i);
+  const s = z.size * depth(z.y);
+  const from = [z.x - 26 * s, z.y - 62 * s];
+  // It always falls a little short of them
+  const to = [X + 46 + Math.random() * 22, Y + 2 + Math.random() * 12];
+  const art = junk[Math.floor(Math.random() * junk.length)];
+  const time = 0.62;
+  add(time, (r) => {
+    const x = from[0] + (to[0] - from[0]) * r;
+    const y = from[1] + (to[1] - from[1]) * r - 96 * Math.sin(r * PI);
+    oval(to[0], to[1] + 3, 4 + 13 * r, 2 + 4 * r, '#0a182955');
+    if (slime) {
+      for (let j = 1; j < 4; j++) dot(x + j * 11, y - j * 5 * Math.cos(r * PI), 6 - j * 1.4, '#9fd94d');
+      dot(x, y, 9, '#a9e455', INK, 3);
+      dot(x - 2.6, y - 2.8, 2.8, '#e5ffab');
+    } else local(x, y, 1.05, r * 11, art);
+  });
+  after(time, () => {
+    jolts[i] = clock;
+    add(0.42, (r) => {
+      c.save();
+      c.globalAlpha = 1 - r;
+      if (slime) oval(to[0], to[1], 16 + 12 * r, 5 + 3 * r, '#9fd94d99', '#4f7d2c', 2);
+      for (let j = 0; j < 5; j++) dot(to[0] + (j - 2) * 13 * r, to[1] - 24 * Math.sin(r * PI) * (1 - Math.abs(j - 2) * 0.28), (slime ? 4.6 : 6) * (1 - r * 0.6), slime ? '#a9e455' : '#d6c9a8aa');
+      c.restore();
+    }, false);
+  });
+}
+function trouble(dt) {
+  nextTrouble -= dt;
+  for (const z of line2) {
+    if (!z.act) continue;
+    z.act.t += dt;
+    if (z.act.t >= z.act.at && !z.act.done) {
+      z.act.done = true;
+      z.act.land?.();
+    }
+    if (z.act.t >= z.act.life || z.cold || z.gone || z.doomed) z.act = null;
+  }
+  if (nextTrouble > 0 || toWalk > 60 || cheer > clock || V.effects.freeze > V.play) return;
+  const ready = line2.filter((z) => z.rise >= 1 && !z.act && !z.gone && !z.doomed && z.x < NEAR() + W * 0.34);
+  if (!ready.length) return void (nextTrouble = 0.25);
+  const big = ready.find((z) => z.b);
+  if (big) {
+    // The less time there is left, the harder and the more often
+    const rage = V.bossLeft === null ? 0.2 : clamp(1 - V.bossLeft / 30000, 0, 1);
+    nextTrouble = 3.2 - 1.9 * rage;
+    big.act = { k: 'slam', t: 0, at: 0.62, life: 1.05, rage, land: () => {
+      shake = Math.max(shake, 3 + 5 * rage);
+      beep(70, 0.3, 0.05 + 0.03 * rage, 'sawtooth', 0, 0.6);
+      const [x, y] = [big.x - 30, big.y];
+      add(0.55, (r) => {
+        c.save();
+        c.globalAlpha = (1 - r) * 0.9;
+        const reach = (x - HERO.x - 60) * r;
+        for (let j = 0; j < 9; j++) {
+          const Y = y + (j - 4) * (12 + 26 * r) * (0.7 + rage * 0.5);
+          dot(x - reach + (j - 4) ** 2 * 5 * r, Y - 16 * Math.sin(r * PI) - (j % 2) * 7, (15 + 9 * rage) * (1 - r * 0.5), j % 2 ? '#d9c9a2' : '#b7a37c', '#3c3026aa', 3);
+        }
+        c.restore();
+      }, false);
+      after(0.5, () => jolts.fill(clock));
+    } };
+    return;
+  }
+  const z = ready[Math.floor(Math.random() * ready.length)];
+  nextTrouble = 0.75 + Math.random() * 0.75;
+  const slime = z.k === 3 || z.k === 4;
+  if (z.bite && Math.random() < 0.45)
+    z.act = { k: 'lunge', t: 0, at: 0.34, life: 0.72, land: () => {
+      // Shot back out of the air
+      z.flash = 0.09;
+      z.push = Math.min(46, z.push + 34);
+      dirt({ x: z.x - 60, y: z.y, b: false });
+    } };
+  else z.act = { k: 'throw', t: 0, at: 0.34, life: 0.6, land: () => hurl(z, slime) };
+}
+// How far somebody is out of place while they are at it: across, up, and how far they lean
+function antics(z) {
+  const a = z.act;
+  if (!a) return [0, 0, 0];
+  const t = a.t;
+  if (a.k === 'lunge') {
+    const k = Math.min(1, t / 0.34);
+    const back = t > 0.34 ? 1 - Math.min(1, (t - 0.34) / 0.38) : 1;
+    return [-74 * (k * k) * back, -46 * Math.sin(k * PI) * (t > 0.34 ? 0 : 1), t > 0.34 ? 0.24 * back : -0.24 * k];
+  }
+  if (a.k === 'throw') return t < 0.34 ? [7 * (t / 0.34), 0, 0.17 * (t / 0.34)] : [-10 * (1 - (t - 0.34) / 0.26), 0, -0.2 * (1 - (t - 0.34) / 0.26)];
+  const k = t / 0.62;
+  return t < 0.62 ? [16 * k, -(38 + 34 * a.rage) * Math.sin(Math.min(1, k * 1.15) * PI * 0.5) * (k > 0.86 ? (1 - k) / 0.14 : 1), 0.13 * k] : [-16 * (1 - (t - 0.62) / 0.43), 0, -0.1 * (1 - (t - 0.62) / 0.43)];
+}
 // Whoever is being fought goes first, however they are standing
 const leader = () => line2.find((z) => !z.gone && !z.doomed) || line2.find((z) => !z.gone);
 function dirt(z) {
@@ -597,8 +714,9 @@ function marcher(z) {
 }
 function drawZombie(z, t) {
   if (z.wait > 0) return;
-  const live = z.b || z.flash > 0.05 || (z.bite && z.x < NEAR() + 12);
+  const live = z.b || z.flash > 0.05 || !!z.act || (z.bite && z.x < NEAR() + 12);
   const up = z.rise < 1;
+  const [ox, oy, lean] = antics(z);
   if (up) {
     // Climbing out: only what is above the ground shows
     c.save();
@@ -607,9 +725,16 @@ function drawZombie(z, t) {
     c.clip();
   }
   const y = z.y + (1 - z.rise) ** 2 * z.tall * 1.1;
-  if (z.rise >= 1) castShade(z.x, z.y, z.size * depth(z.y));
-  oval(z.x, z.y + 2, 34 * z.size, 10 * z.size, '#0a182975');
-  if (live) NS.zombie(z.k, z.x, y, { time: t, scale: z.size * depth(z.y), phase: z.phase, look: z.look, hp: z.b ? 1 : Math.max(0, z.hp), flash: z.flash, biting: z.bite && !z.cold ? 0.25 + 0.25 * Math.sin(t * 7 + z.id) : 0 });
+  if (z.rise >= 1) castShade(z.x + ox, z.y, z.size * depth(z.y));
+  oval(z.x + ox, z.y + 2, 34 * z.size, 10 * z.size, '#0a182975');
+  const acting = ox || oy || lean;
+  if (acting) {
+    c.save();
+    c.translate(z.x + ox, z.y + oy);
+    c.rotate(lean);
+    c.translate(-z.x, -z.y);
+  }
+  if (live) NS.zombie(z.k, z.x, y, { time: t, scale: z.size * depth(z.y), phase: z.phase, look: z.look, hp: z.b ? 1 : Math.max(0, z.hp), flash: z.flash, biting: z.act ? 1 : z.bite && !z.cold ? 0.25 + 0.25 * Math.sin(t * 7 + z.id) : 0 });
   else {
     c.save();
     c.translate(0, y - z.y);
@@ -622,6 +747,7 @@ function drawZombie(z, t) {
       c.fillRect(z.x - 24, z.y - 108, 48 * Math.max(0, z.hp), 5);
     }
   }
+  if (acting) c.restore();
   if (up) c.restore();
   if (z.cold) {
     c.save();
@@ -636,8 +762,9 @@ function drawZombie(z, t) {
 function namePlate(z) {
   const left = V.bossLeft === null ? null : Math.ceil(V.bossLeft / 1000);
   const wide = z.boss ? 300 : 220;
-  const x = clamp(z.x, wide / 2 + 20, W - wide / 2 - 20);
-  const y = Math.max(z.boss ? 34 : 60, z.y - z.tall - 46);
+  // A boss has the top of the picture to himself, between the two boxes
+  const x = z.boss ? W * 0.56 : clamp(z.x, wide / 2 + 20, W - wide / 2 - 20);
+  const y = z.boss ? 38 : Math.max(skyLine() + 44, z.y - z.tall - 40);
   c.save();
   c.globalAlpha = Math.min(1, z.rise * 1.5);
   label(z.name, x, y, z.boss ? 31 : 25, z.boss ? '#ff9c8a' : '#fff7da', INK, 6);
@@ -778,7 +905,8 @@ function drawBanner() {
   const r = (clock - b.at) / b.life;
   if (r >= 1) return banners.pop();
   const k = Math.min(1, r * 9) * Math.min(1, (1 - r) * 7);
-  const y = 118;
+  // Along the bottom, where nobody stands and nothing has to be read
+  const y = run ? 118 : H - 50;
   c.save();
   c.globalAlpha = k;
   const mid = W / 2 + (1 - Math.min(1, r * 7)) * 90;
@@ -787,9 +915,9 @@ function drawBanner() {
   if (b.who) {
     c.save();
     c.beginPath();
-    c.rect(mid - wide - 26, y - 110, 160, 146);
+    c.rect(mid - wide - 26, y - 62, 160, 98);
     c.clip();
-    drawRecruit(b.who, mid - wide + 46, y + 74, { scale: 1.35, aim: [mid + 900, y], time: clock });
+    drawRecruit(b.who, mid - wide + 40, y + 66, { scale: 1.08, aim: [mid + 900, y], time: clock });
     c.restore();
   }
   const x = b.who ? mid + 52 : mid;
@@ -857,13 +985,16 @@ const casts = {
     }, passes.geoffrey);
   }
 };
+let lastRing = -9;
 function iceRing(x) {
+  if (clock - lastRing < 0.8) return;
+  lastRing = clock;
   add(0.7, (r) => {
     c.save();
-    c.globalAlpha = 1 - r;
-    oval(x + 260 * r, HERO.y - 10, 80 + 520 * r, 26 + 90 * r, '#9be9ff33', '#e6fbff', 7);
-    for (let i = 0; i < 12; i++) {
-      const a = i * 0.55 - 0.9;
+    c.globalAlpha = 0.75 * (1 - r);
+    oval(x + 260 * r, HERO.y - 10, 80 + 520 * r, 26 + 90 * r, '#9be9ff22', '#c9f4ff', 5 * (1 - r) + 1);
+    for (let i = 0; i < 6; i++) {
+      const a = i * 1.1 - 0.9;
       dot(x + 260 * r + Math.cos(a) * (80 + 520 * r), HERO.y - 20 + Math.sin(a) * (26 + 90 * r), 6, '#ffffff');
     }
     c.restore();
@@ -1039,7 +1170,7 @@ function show(e) {
         if (clock - lastClear > 3) boom();
         shake = z.boss ? 12 : 6;
         if (z.boss) {
-          banner('SHIFT SAVED', z.name.toUpperCase() + ' IS DOWN', '#ffe570', 1.8);
+          if (newFace) banner('SHIFT SAVED', z.name.toUpperCase() + ' IS DOWN', '#ffe570', 1.8);
           cheer = clock + 2.2;
         }
       }
@@ -1127,7 +1258,9 @@ function show(e) {
       break;
     }
     case 'bossStart':
-      if (clock - lastClear < 5 && e.stage % 10) break;
+      // Only somebody new gets an introduction
+      newFace = e.stage > V.cleared;
+      if (!newFace || (clock - lastClear < 5 && e.stage % 10)) break;
       banner(bigOne(e.stage).name.toUpperCase(), e.stage % 10 ? 'SOMEBODY BIG IS COMING' : 'BOSS • STAGE ' + e.stage, '#ff5f7a', 1.7);
       beep(90, 0.9, 0.1, 'sawtooth', 0, 0.6);
       break;
@@ -1168,6 +1301,7 @@ function show(e) {
       break;
   }
 }
+let newFace = false;
 let lastMulti = -9;
 function overkill(z) {
   const [x, y] = chest(z);
@@ -1368,7 +1502,7 @@ function draw(dt) {
           return;
         }
         const hop = cheer > t ? Math.abs(Math.sin(t * 9 + i)) * 16 : 0;
-        drawRecruit(id, x, y - hop, { scale: size, aim: cheer > t ? [x + 200, y - 500] : aim, time: t + i, kick, step: t * 10 + i * 2, walk: stride });
+        drawRecruit(id, x + jolt(i + 1), y - hop, { scale: size, aim: cheer > t ? [x + 200, y - 500] : aim, time: t + i, kick, step: t * 10 + i * 2, walk: stride });
       }
     });
     if (s && t - s.at < 0.12 && !V.down.includes(id)) add(0.05, () => tracer(x + 54, y - 50, s.x, s.y, tones[r.rarity], 0.55, 2.4));
@@ -1389,9 +1523,10 @@ function draw(dt) {
           dot(HERO.x + Math.sin(i * 2.4 + t) * 62, HERO.y + 8 - k * 160, 3.6, glowCol);
           c.restore();
         }
-      oval(HERO.x, HERO.y + 3, 55, 15, '#12203a88', hot ? '#ffcd51' : V.rank ? glowCol : '#76e4da', 4);
+      const pulse = V.rank && V.visual & 1 ? 4 * Math.sin(t * 4) : 0;
+      oval(HERO.x + jolt(0), HERO.y + 3, 55 + pulse, 15 + pulse * 0.3, '#12203a88', hot ? '#ffcd51' : V.rank ? glowCol : '#76e4da', 4);
       rankFX(t, hot);
-      NS.survivor(HERO.x, HERO.y - hop, { scale: HERO.s, time: t, gun: gunOf, aim: cheer > t ? [HERO.x + 300, -300] : aim, kick: cheer > t ? 0 : 0.09 * (1 - f), step: t * 10, walk: stride, outfit });
+      NS.survivor(HERO.x + jolt(0), HERO.y - hop, { scale: HERO.s, time: t, gun: gunOf, aim: cheer > t ? [HERO.x + 300, -300] : aim, kick: cheer > t ? 0 : 0.09 * (1 - f), step: t * 10, walk: stride, outfit });
     }
   });
   list.sort((a, b) => a.y - b.y).forEach((x) => x.f());
@@ -1402,7 +1537,7 @@ function draw(dt) {
     const col = accents[V.kit[0].w];
     tracer(...muzzle(), ...aim, col, 1 - 3 * f, 4);
     if(V.stats.projectiles>1&&f<.34){
-      for(let j=1;j<=Math.min(3,V.stats.projectiles-1);j++){
+      for(let j=1;j<=Math.min(1,V.stats.projectiles-1);j++){
        const q=line2[j];const end=q?chest(q):[aim[0],aim[1]+(j%2?1:-1)*12*j];
        tracer(...muzzle(),...end,'#7efce5',.75-f*2,3);
       }
@@ -1418,6 +1553,7 @@ function draw(dt) {
   }
   lasting(t);
   drawNear(scroll);
+  if (fade > 0) rect(0, 0, W, H, 'rgba(8,16,32,' + fade.toFixed(2) + ')');
   for (const e of fx) if (e.front) e.draw(clamp((t - e.at) / e.life, 0, 1));
   c.restore();
   drawBanner();
@@ -2598,7 +2734,8 @@ function forward() {
 function frame(t) {
   requestAnimationFrame(frame);
   if (document.hidden) return;
-  const dt = Math.min(0.08, (t - lastFrame) / 1000);
+  // A slow start can put the last frame after this one. Time never runs backwards
+  const dt = clamp((t - lastFrame) / 1000, 0, 0.08);
   lastFrame = t;
   forward();
   if (run) {
@@ -2630,6 +2767,7 @@ function renderShift(dt){
   moveOn(dt);
   walkOn(dt * speed);
   lineUp(dt * speed);
+  trouble(dt * speed);
   draw(dt * speed);
 }
 function checkpoint() {
@@ -2804,7 +2942,6 @@ el('effects').onclick=options;
 function rankFX(t,hot){
  const lead=leader(),gunOf=tool(V.kit[0]);
  const x=HERO.x,y=HERO.y;
- if(V.rank>=1&&(V.visual&1))oval(x,y+3,64+Math.sin(t*4)*6,18,'#64ffc614','#61ffac88',3);
  if(V.rank>=2&&(V.visual&2)&&lead&&cheer<=t){
   const u=(t*2)%1;
   seg(x+70+u*(lead.x-x-70),y-70+u*(lead.y-50-y+70),x+70+(u+.1)*(lead.x-x-70),y-70+(u+.1)*(lead.y-50-y+70),'#72dfff',4);
@@ -2817,10 +2954,11 @@ function rankFX(t,hot){
   }
  }
  if(hot&&V.rank>=4&&(V.visual&8))glow(x,y-66,112,'#ffbb4477');
- if(V.rank>=5&&(V.visual&16)&&V.play%12000<3000){
-  c.save();c.globalAlpha=.48;
-  NS.survivor(x-36,y-26,{scale:HERO.s,time:t,gun:gunOf,aim,kick:.05,outfit});
-  c.restore();seg(x-8,y-90,W*.68,y-70,'#ff617b99',4);
+ if(V.rank>=5&&(V.visual&16)&&V.play%6000<420){
+  const k=V.play%6000/420;
+  c.save();c.globalAlpha=.5*(1-k);
+  NS.survivor(x-14-30*k,y-4,{scale:HERO.s,time:t,gun:gunOf,aim,kick:.05,outfit});
+  c.restore();
  }
 }
 let lastSignature=-10;
