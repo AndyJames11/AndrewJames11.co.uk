@@ -110,7 +110,7 @@ const mutations=[null,
  [['Echo','Every fifth volley is fired twice.'],['Immortal','Once a stage, get back up with a quarter of your health.']]
 ].map(a=>a&&a.map(([name,description])=>({name,description})));
 // The five sorts of gun, in plain words
-const families=['Rifle','Rapid fire','Shotgun','Sniper','Launcher'];
+const families=['Rifle','Machine gun','Shotgun','Sniper','Launcher'];
 // What an ordinary find can look like: [name, drawing]. A number is a gun from Survival.
 const models=[
  [['Staple Diet',null],['Team Player',5],['Old Reliable',4],['Business Casual','aug']],
@@ -1260,8 +1260,16 @@ function overtime(state,index){
 // You against the version of you that did not make it. A throwaway fight, like Overtime.
 function breakthrough(state){
  const s=copy(state),stageNo=Math.max(1,s.cleared);
- s.records=[{id:stageNo,stage:stageNo,hp:stats({...s,boost:0},stageNo).dps*9*(1+stats(s).shield/100)}];
- return rematch(s,stageNo);
+ // Find the health that makes it last about seven seconds with everything you have
+ let best=null,hp=stats({...s,boost:0},stageNo).dps*12*(1+stats(s).shield/100);
+ for(let i=0;i<7;i++){
+  s.records=[{id:stageNo,stage:stageNo,hp}];
+  const go=rematch(s,stageNo);best=copy(go);go.casting=true;
+  for(let t=500;t<=30000&&!go.replay.done;t+=500)advance(go,s.at+t);
+  if(go.replay.won&&go.replay.time>=6000&&go.replay.time<=9000)break;
+  hp*=go.replay.won?Math.min(4,7500/go.replay.time):.4;
+ }
+ return best;
 }
 const api={recipe,breakthrough,shift,chapter,combatExp,cashBand,goal,fileId,overtime,rematch,content,view,examples,load,save,advance,act,quote};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;

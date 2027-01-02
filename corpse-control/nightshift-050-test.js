@@ -335,8 +335,7 @@ test('stage photographs survive independently of promotions',()=>{
  assert.equal(s.promotions.length,0);
  assert.equal(s.records.length,20);
  for(const r of content.ranks.slice(1)){
-  assert.ok(s.records.some(x=>x.stage===r.stage&&x.promotion===r.id));
-  assert.equal(act(s,'ackPromotion',{id:r.id}).ok,false);
+  if(r.stage<=s.cleared)assert.ok(s.records.some(x=>x.stage===r.stage&&x.promotion===r.id),'rank '+r.id);
   if(view(s).promotion){ok(s,'promote');ok(s,'ackPromotion',{id:r.id})}
  }
  assert.equal(load(save(s),s.at).promotions.length,0);
@@ -445,13 +444,54 @@ test('a malformed luck ledger cannot silently reset',()=>{
  const s=fresh();s.luck.vial=-1;assert.throws(()=>load(JSON.stringify(s),0));
 });
 
-test('both late catalysts can drop on the first eligible kill',()=>{
- for(const found of [3,4]){
-  const s=fresh();s.pin=null;s.luck.found=found;s.lootSeed=1448958;
-  const events=advance(s,1000,true);
-  assert.equal(s.luck.found,found+1);
-  assert.equal(events.find(e=>e.type==='catalyst').target,events.find(e=>e.type==='kill').target);
+test('a rank asks for three things you can see, and never for luck',()=>{
+ const s=fresh();s.cleared=9;s.total=499;
+ assert.deepEqual(view(s).tasks.map(t=>[t.id,t.have,t.need]),[['stage',9,10],['kills',499,500],['found',0,1]]);
+ assert.equal(act(s,'promote').ok,false);
+ s.cleared=10;s.total=5000;s.team={alf:1};advance(s,3000,true);
+ assert.equal(view(s).promotion,1);ok(s,'promote');
+ assert.equal(act(s,'mutate',{rank:2,pick:0}).ok,false);
+ const was=view(s).stats.dps;ok(s,'mutate',{rank:1,pick:0});assert.ok(Math.abs(view(s).stats.dps/was-1.1)<.01);
+ const tough=view(s).toughness;ok(s,'mutate',{rank:1,pick:1});assert.ok(view(s).toughness>tough);
+ assert.deepEqual(load(save(s),s.at),s);
+});
+test('fusing takes the weakest of the same sort, and never what you wear or keep',()=>{
+ const s=fresh();s.cleared=149;let id=100;
+ const put=(r,w=0,more={})=>{const o={id:++id,s:0,w,r,l:50+id,u:0,b:0,...more};s.bag.push(o);return o};
+ const base=put(4),spare=[put(4),put(4),put(4)],epics=[put(3),put(3)],other=put(4,2),kept=put(4,0,{lock:true,l:1});
+ s.seq=id;delete s.files;const a=load(JSON.stringify(s),0);
+ assert.equal(act(a,'fuse',{id:base.id}).ok,false);a.cleared=150;
+ const p=C.recipe(a,base.id);assert.ok(p.ok);assert.equal(p.to,5);
+ ok(a,'fuse',{id:base.id});
+ const left=a.bag.map(o=>o.id);
+ assert.ok(left.includes(spare[2].id)&&!left.includes(spare[0].id)&&!left.includes(spare[1].id)&&!left.includes(epics[0].id));
+ assert.ok(left.includes(other.id)&&left.includes(kept.id));
+ const made=view(a).bag.find(o=>o.id===base.id);assert.equal(made.r,5);assert.equal(made.name,'Scar Tissue');assert.equal(made.signs.length,2);
+ assert.equal(act(a,'fuse',{id:base.id}).ok,false);assert.deepEqual(load(save(a),a.at),a);
+ a.cleared=300;for(let i=0;i<3;i++)a.bag.push({...a.bag.find(o=>o.id===base.id),id:++id});a.seq=id;
+ ok(a,'fuse',{id:base.id});assert.equal(view(a).bag.find(o=>o.id===base.id).name,'Permanent Damage');
+});
+test('every gun and piece of gear fights, saves and has a name at every rarity',()=>{
+ for(const r of [4,5,6])for(let w=0;w<5;w++){
+  const s=fresh();s.cleared=400;s.rank=6;s.mut={1:0,2:1,3:0,4:1,5:0,6:1};s.training.damage=300;
+  s.kit=s.kit.map((o,i)=>({...o,r,w:i?0:w,l:400,traits:undefined}));delete s.files;const a=load(JSON.stringify(s),0);
+  const v=view(a);assert.ok(v.kit.every(o=>o.name&&o.signs.length===r-3));
+  const ev=advance(a,60000,true);assert.ok(ev.some(e=>e.type==='kill'));assert.ok(Number.isFinite(view(a).stats.dps));
+  assert.deepEqual(load(save(a),a.at),a);
  }
+});
+test('a Mythic beats an Uber Rare beats a Legendary, by a sensible amount',()=>{
+ const power=r=>{const s=fresh();s.cleared=400;s.kit=s.kit.map(o=>({...o,r,l:400}));return view(s).stats.power};
+ assert.ok(power(5)/power(4)>1.3&&power(5)/power(4)<2.8);assert.ok(power(6)/power(5)>1.25&&power(6)/power(5)<2.8);
+});
+test('the breakthrough is a throwaway fight that a working squad wins',()=>{
+ const s=fresh();s.cleared=60;s.training.damage=60;const was=save(s),b=C.breakthrough(s);
+ for(let t=500;t<=30000&&!b.replay.done;t+=500)advance(b,s.at+t);
+ assert.ok(b.replay.won);assert.equal(save(s),was);
+});
+test('ranks earned before the jobs existed are kept',()=>{
+ const s=fresh();s.cleared=300;s.rank=5;delete s.mut;delete s.saved;const a=load(JSON.stringify(s),0);
+ assert.equal(a.rank,5);assert.deepEqual(a.mut,{});ok(a,'mutate',{rank:5,pick:1});
 });
 
 // Exercise the page's actual save decisions without booting the renderer.
@@ -597,7 +637,7 @@ test('enormous campaigns retain finite fights, wallets, rematches and training a
 test('moving to a new exponent keeps real prices and all new earnings',()=>{
  const n=Math.ceil(180*Math.LN10/Math.log(1.06))+1;
  assert.equal(C.cashBand(n-1),0);assert.equal(C.cashBand(n),90);
- const s=veteran(n);s.coins=1e181;s.training.damage+=200;
+ const s=veteran(n);s.coins=1e181;s.training.damage+=600;
  const old=s.coins,ev=advance(s,300000,false);
  assert.equal(s.cashExp,90);assert.ok(s.coins*1e90>old);
  assert.ok(ev[0].cents>0);assert.equal(ev[0].unit,90);

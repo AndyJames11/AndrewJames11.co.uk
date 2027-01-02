@@ -18,7 +18,7 @@ const C = NSCore.content;
 const now = () => Date.now();
 const modal = el('modal');
 const outfit = NS.look();
-const tones = ['#98accb', '#88ea8a', '#57caff', '#c895ff', '#ffbc48', '#ff5f7a'];
+const tones = ['#98accb', '#88ea8a', '#57caff', '#c895ff', '#ffbc48', '#ff4059', '#dffaff'];
 const byId = (list, id) => list.find((x) => x.id === id);
 const plural = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
 // Presentation only. Each suffix is exactly 1,000 of the last.
@@ -226,11 +226,14 @@ const mags = [14, 44, 9, 6, 8];
 const paints = NS.paint();
 const tools = new Map();
 function tool(o) {
-  if (!tools.has(o.w)) {
+  const key = o.w + ':' + (o.art ?? '');
+  if (!tools.has(key)) {
     const id = guise[o.w];
-    tools.set(o.w, { ...NS.gun(id, { paint: paints[id] }), shift: o.w, length: [64, 72, 86, 104, 78][o.w], reload: 1.3 });
+    const drawn = typeof o.art === 'number';
+    const gun = NS.gun(drawn ? o.art : id, { paint: paints[drawn ? o.art : id] });
+    tools.set(key, drawn ? gun : { ...gun, shift: o.w, art: o.art || null, length: o.art ? muzzleAt[o.art] : [64, 72, 86, 104, 78][o.w], reload: 1.3 });
   }
-  return tools.get(o.w);
+  return tools.get(key);
 }
 function drawOn(node, w, h, fn) {
   const old = c;
@@ -309,6 +312,15 @@ function abilityIcon(id, dim = false) {
   return n;
 }
 function gearIcon(o) {
+  // Guns and gear with a drawing of their own
+  if (o.art !== null && o.art !== undefined && (o.s ? shiftWardrobe[o.art] : true))
+    return drawOn(document.createElement('canvas'), 130, 64, () => {
+      if (o.r > 4) glow(65, 32, 62, tones[o.r] + '66');
+      if (o.s) return local(65, 32, 1, 0, () => shiftWardrobe[o.art](1.2, tones[o.r]));
+      const long = typeof o.art === 'number' ? tool(o).length : muzzleAt[o.art];
+      const size = Math.min(1.05, 118 / (long + 40));
+      local(65 - ((long - 38) / 2) * size, 31, size, -0.1, () => fittedGun(tool(o)));
+    });
   return drawOn(document.createElement('canvas'), 130, 64, () =>
     local(o.s ? 65 : [44, 43, 48, 34, 42][o.w], 31, 1.05, -0.12, () => {
       const a = tones[o.r];
@@ -378,7 +390,7 @@ function drawTool(i, key) {
     }
   });
 }
-fittedGun = (g) => (g.shift === undefined ? original(g) : drawTool(g.shift, g.paint));
+fittedGun = (g) => (g.shift === undefined ? original(g) : g.art ? armoury[g.art](performance.now() / 1000) : drawTool(g.shift, g.paint));
 
 // ---------- The field ----------
 const field = el('field');
@@ -978,7 +990,7 @@ function gearDrop(item, x, y) {
   });
   if (big) {
     slow = Math.max(slow, 0.35);
-    tune(item.r === 4 ? [523, 659, 784, 1047, 1319] : [523, 659, 784]);
+    tune(item.r >= 4 ? [523, 659, 784, 1047, 1319] : [523, 659, 784]);
   } else beep(620, 0.08, 0.03);
 }
 function topple(z, sideways) {
@@ -1303,9 +1315,9 @@ function show(e) {
     }
     case 'catalyst':
       if (!modal.open && !document.hidden && !run) {
-        banner('SEALED CATALYST', C.ranks[e.rank].name.toUpperCase() + ' • CHECK YOUR SURVIVOR', tones[e.rank], 3);
+        banner('BREAKTHROUGH READY', 'ALL THREE JOBS DONE FOR ' + C.ranks[e.rank].name.toUpperCase(), tones[e.rank], 3);
         tune([440, 659, 880, 1319, 1760], .12);
-        toast('Catalyst found', 'Break the seal to change your survivor', tones[e.rank], inspectVial);
+        toast('Breakthrough ready', 'Fight to become ' + C.ranks[e.rank].name, tones[e.rank], inspectVial);
       }
       break;
     case 'coins':
@@ -1336,6 +1348,10 @@ function show(e) {
       tune([392, 330, 262], 0.12);
       break;
     }
+    case 'spared':
+      float(HERO.x + 60, HERO.y - 190, e.id.toUpperCase() + '!', 40, '#ffe570', 1.8);
+      tune([523, 784, 1047], 0.08);
+      break;
     case 'lastStand':
       float(HERO.x + 110, HERO.y - 185, 'LAST STAND!', 40, '#ffe570', 1.8);
       beep(140, 0.5, 0.07, 'sawtooth', 0, 1.8);
@@ -1634,6 +1650,7 @@ function draw(dt) {
           dot(HERO.x + Math.sin(i * 2.4 + t) * 62, HERO.y + 8 - k * 160, 3.6, glowCol);
           c.restore();
         }
+      if (V.rank >= 5 && V.visual & 16) rankAura(HERO.x, HERO.y + 4, V.rank, t);
       const pulse = V.rank && V.visual & 1 ? 4 * Math.sin(t * 4) : 0;
       oval(HERO.x + jolt(0), HERO.y + 3, 55 + pulse, 15 + pulse * 0.3, '#12203a88', hot ? '#ffcd51' : V.rank ? glowCol : '#76e4da', 4);
       rankFX(t, hot);
@@ -1777,11 +1794,11 @@ function photo(id, w = 300, h = 200) {
 // The most useful thing you could do about a boss who keeps winning
 function advice() {
   const cheap = Math.min(...V.training.filter(t=>!t.locked).map((t) => t.cost));
-  if (V.promotion) return 'You found a sealed catalyst.';
+  if (V.promotion) return 'You are ready for a breakthrough.';
   if (better()) return 'There is better gear in your bag.';
   if (V.coins >= cheap * 3) return 'You can afford upgrades right now.';
   const m = V.frontier.match;
-  if (V.kit[0].w !== m && V.bag.some((o) => !o.s && o.w === m)) return 'A ' + C.weapons[m] + ' does 50% more there, and you have one.';
+  if (V.kit[0].w !== m && V.bag.some((o) => !o.s && o.w === m)) return 'A ' + C.families[m].toLowerCase() + ' does 50% more there, and you have one.';
   if (V.slots.slice(0, V.slotCount).some((x) => !x) && V.abilities.some((a) => a.level && !V.slots.includes(a.id))) return 'You have an empty ability slot.';
   if (V.crew.length < 2 && V.posters.some((q) => q.found && !V.crew.includes(q.id))) return 'Somebody is waiting to join your crew.';
   if (!V.auto) return 'Save your abilities for him.';
@@ -1815,8 +1832,9 @@ function learn(id) {
 function rankCard(rank) {
   const go = open(C.ranks[rank].name + ' survivor', '<div class="big hero" id="pic"></div><p class="centre">You are now <b style="color:' + tones[rank] + '">' + C.ranks[rank].name + '</b> for good. All your damage goes up by 35%' + (rank === 1 ? ', and your third ability slot is open.' : '.') + '</p>');
   const n = drawOn(document.createElement('canvas'), 260, 230, () => {
-    glow(120, 120, 120, tones[rank] + '99');
-    NS.survivor(108, 214, { scale: 1.6, gun: tool(V.kit[0]), aim: [900, 90], time: 1.2, outfit });
+    local(20, 0, 1, 0, () => rankFrame(220, 230, rank, 1.3));
+    if (rank >= 5) rankAura(126, 210, rank, 1.3);
+    NS.survivor(118, 212, { scale: 1.45, gun: tool(V.kit[0]), aim: [900, 90], time: 1.2, outfit });
   });
   el('pic').append(n);
   tune([392, 523, 659, 784, 1047, 1319], 0.1);
@@ -1835,7 +1853,7 @@ function report(e, before) {
   const bestFind = V.bag.filter(o => o.id > Math.max(4,...before.bag.concat(before.kit).map(x=>x.id))).sort((a,b)=>b.r-a.r || b.value-a.value)[0];
   const highlight = bestFind ? '<div class="info"><small>Best find</small><b style="color:' + tones[bestFind.r] + '">' + C.rarities[bestFind.r] + ' ' + bestFind.name + '</b> · Lv ' + bestFind.level + '</div>' : '';
   const go = open('Shift report', '<small>While you were away · ' + span(e.elapsed / 1000) + '</small>' + (e.full ? '<p class="centre">That is a full shift. ' + (V.awayHours < 12 ? 'Each new rank lets him work longer, up to 12 hours.' : 'He clocked off after 12 hours.') + '</p>' : '') + '<div class="tallies"><div><b>' + fmt(e.kills) + '</b>zombies</div><div><b>$' + fmt(e.cents / 100,e.unit) + '</b>earned</div><div><b>' + e.drops + '</b>found</div><div><b>' + e.stages + '</b>' + (e.stages === 1 ? 'stage' : 'stages') + '</div></div>' + (posters.length ? '<div class="info"><small>Search update</small><ul>' + posters.join('') + '</ul>' + (pinned && !e.recruits.length ? '<p>Still looking for ' + pinned.name + '.</p>' : '') + '</div>' : pinned ? '<p>The search goes on for ' + pinned.name + '.</p>' : '') + highlight + (V.promotion ? '<p class="centre">A sealed catalyst is waiting.</p>' : ''));
-  if (V.promotion) go('Inspect vial', inspectVial, 'gold');
+  if (V.promotion) go('Breakthrough', breakthrough, 'gold');
   if (bestFind) go('See find', () => detail(bestFind.id));
   go('Continue', shut, 'green');
   for (const id of e.recruits) reveals.push(() => meet(id));
@@ -1876,7 +1894,7 @@ function snapshot(o, b, t = 1.2) {
     NS.zombie(who.k, 0, 0, { time: t, scale: who.scale * top, phase: 0, look: o.stage % 4, hp: 1, flash: b.flash });
     c.restore();
   }
-  NS.survivor(124, 306, { scale: 1.36, gun: tool({ w: o.w }), aim: b.fall > 0.4 ? [300, -300] : [bx, by - 100], time: t, kick: b.kick || 0, outfit: o.look ? { ...outfit, ...o.look } : outfit });
+  NS.survivor(124, 306, { scale: 1.36, gun: tool(o.art === undefined ? { w: o.w } : o), aim: b.fall > 0.4 ? [300, -300] : [bx, by - 100], time: t, kick: b.kick || 0, outfit: o.look ? { ...outfit, ...o.look } : outfit });
 }
 function picture(node, o, b = { hp: 1, rise: 1, flash: 0, fall: 0 }) {
   return drawOn(node, 480, 330, () => snapshot(o, b));
@@ -2206,27 +2224,140 @@ function paintYou() {
   }
   const next = C.ranks[V.rank + 1];
   const r = el('rankbox');
+  const done = V.tasks.filter((t) => t.have >= t.need).length;
   r.style.setProperty('--tone', tones[V.rank]);
   txt('rankname', C.ranks[V.rank].name + ' survivor');
-  txt('ranknext', !next ? 'No further changes detected.' : V.promotion ? next.name + ' catalyst found • +35% damage' : 'Any zombie could drop a catalyst.');
+  txt('ranknext', !next ? 'As far as it goes. For now.' : V.promotion ? 'Ready to become ' + next.name : done + ' of 3 jobs done for ' + next.name);
   r.classList.toggle('ready', !!V.promotion);
   r.style.setProperty('--next', tones[V.promotion || V.rank]);
-  el('sample').innerHTML = vial(V.promotion || 0);
-  el('promote').hidden = !V.promotion;
-  if (V.promotion) txt('promote', 'Inspect vial');
+  if (el('sample').dataset.rank !== String(V.rank)) {
+    el('sample').dataset.rank = V.rank;
+    el('sample').innerHTML = '';
+    el('sample').append(drawOn(document.createElement('canvas'), 50, 66, () => {
+      rankFrame(50, 66, V.rank, 1);
+      NS.survivor(23, 62, { scale: 0.42, gun: tool(V.kit[0]), aim: [400, 30], time: 1.2, outfit });
+    }));
+  }
+  el('promote').hidden = false;
+  el('promote').className = V.promotion || unpicked() ? 'gold' : '';
+  txt('promote', V.promotion ? 'Breakthrough' : unpicked() ? 'Choose' : 'See how');
   paintWall();
 }
-function vial(i) {
-  return '<svg viewBox="0 0 84 96" aria-hidden="true" style="color:' + tones[i] + '"><g transform="rotate(13 42 52)" stroke="#060e21" stroke-width="5" stroke-linejoin="round"><rect x="31" y="6" width="22" height="20" rx="4" fill="#c17c50"/><path d="M23 18H61V30H56V71A14 14 0 0 1 28 71V30H23Z" fill="#304b69"/><path d="M32 45Q40 39 52 44V71A10 10 0 0 1 32 71Z" stroke="none" fill="currentColor"/><path d="M34 33V58M28 23H52" stroke="#e0fcff" stroke-linecap="round" stroke-width="4"/><circle cx="45" cy="53" r="3" fill="white" stroke="none"/></g><path d="M65 41L68 51L77 54L68 57L65 67L62 57L53 54L62 51Z" fill="white"/></svg>';
+const unpicked = () => [1, 2, 3, 4, 5, 6].find((i) => i <= V.rank && V.mutations[i] === undefined) || 0;
+const jobText = (t) => ({ stage: 'Clear stage ' + fmt(t.need), kills: 'Take down ' + fmt(t.need) + ' zombies', found: 'Find ' + (t.need === 1 ? 'a missing person' : t.need + ' missing people'), worn: 'Wear four pieces that are ' + C.rarities[t.rarity] + ' or better' })[t.id];
+const jobHelp = { stage: 'Keep pushing. Damage, Health and Recovery all help.', kills: 'Every zombie counts, also while you are away.', found: 'Pin a poster under Missing. Zombies drop the clues.', worn: 'One in each slot, under Gear. You can fuse them there too.' };
+// The card: who you are, what the next one asks for, and what you get for it
+function survivorCard() {
+  const next = C.ranks[V.rank + 1];
+  const go = open(C.ranks[V.rank].name + ' survivor', '<div class="ranks" aria-hidden="true">' + C.ranks.map((r, i) => '<i class="' + (i < V.rank ? 'past' : i === V.rank ? 'now' : '') + '" style="--tone:' + tones[i] + '"></i>').join('') + '</div><div class="rankcard"><canvas id="portrait"></canvas></div><div id="jobs"></div>');
+  const box = el('jobs');
+  const node = el('portrait');
+  const loop = (t) => {
+    if (!node.isConnected || !modal.open) return;
+    drawOn(node, 220, 290, () => {
+      rankFrame(220, 290, V.rank, t / 1000);
+      if (V.rank >= 5) rankAura(100, 262, V.rank, t / 1000);
+      NS.survivor(88, 262, { scale: 1.55, gun: tool(V.kit[0]), aim: [1200, 120], time: t / 1000, outfit });
+    });
+    requestAnimationFrame(loop);
+  };
+  requestAnimationFrame(loop);
+  if (next) {
+    box.append(make('h3', '', 'To become <b style="color:' + tones[next.id] + '">' + next.name + '</b>'));
+    for (const t of V.tasks) {
+      const ok = t.have >= t.need;
+      box.append(make('div', 'job' + (ok ? ' got' : ''), '<b>' + (ok ? '✓ ' : '') + jobText(t) + '</b><span>' + fmt(Math.floor(t.have)) + ' / ' + fmt(t.need) + '</span><span class="track"><i style="width:' + Math.min(100, (100 * t.have) / t.need) + '%;background:' + tones[next.id] + '"></i></span>' + (ok ? '' : '<small>' + jobHelp[t.id] + '</small>')));
+    }
+    box.append(make('p', '', 'Then beat the version of you that did not make it. You get <b>35% more damage</b>, ' + C.perks[next.id].split(' • ')[1].replace(/^./, (x) => x.toLowerCase()) + ', and one of these:'));
+    const pair = make('div', 'pair2');
+    C.mutations[next.id].forEach((m) => pair.append(make('div', 'mutation', '<b>' + m.name + '</b>' + m.description)));
+    box.append(pair);
+  }
+  if (V.rank) {
+    box.append(make('h3', '', 'Your mutations'), make('p', '', 'Pick one for each rank. Swap whenever you like.'));
+    for (let i = V.rank; i > 0; i--) {
+      const pair = make('div', 'pair2');
+      pair.style.setProperty('--tone', tones[i]);
+      C.mutations[i].forEach((m, pick) => {
+        const b = make('button', 'mutation' + (V.mutations[i] === pick ? ' on' : ''), '<b>' + m.name + '</b>' + m.description);
+        b.onclick = () => {
+          const top = modal.scrollTop;
+          act('mutate', { rank: i, pick });
+          survivorCard();
+          modal.scrollTop = top;
+        };
+        pair.append(b);
+      });
+      box.append(pair);
+    }
+  }
+  if (V.promotion) go('Breakthrough', breakthrough, 'gold');
+  go('Done', shut);
 }
-function inspectVial() {
-  const i = V.promotion;
-  if (!i) return tab('you');
-  const go = open('Unmarked sample', '<div class="sample" style="--next:' + tones[i] + '">' + vial(i) + '</div><h2 class="centre" style="color:' + tones[i] + '">' + C.ranks[i].name + ' catalyst</h2><p class="centre">Permanent +35% damage' + (i === 1 ? ' and a third ability slot' : '') + '.</p><p class="centre">“It was sealed when we found it.”</p>');
-  go('Break the seal', () => { shut(); if (V.promotion === i) act('promote'); }, 'gold');
-  go('Keep for later', shut);
+// One short fight against the one who stayed down
+function breakthrough() {
+  const rank = V.promotion;
+  if (!rank) return survivorCard();
+  const s = NSCore.breakthrough(S);
+  const max = s.targets[0].max;
+  const at = s.at;
+  const start = performance.now();
+  s.casting = true;
+  const go = open('Breakthrough', '<p class="centre">He had the same start as you. Put him down.</p><canvas id="double" style="width:100%;border-radius:12px"></canvas>');
+  const node = el('double');
+  const gunOf = tool(V.kit[0]);
+  let over = 0;
+  go('Not yet', survivorCard);
+  const step = (t) => {
+    if (!node.isConnected || !modal.open) return;
+    NSCore.advance(s, at + Math.max(0, Math.floor(t - start)));
+    const { won, done } = s.replay;
+    if (done && !over) {
+      over = t;
+      tune(won ? [392, 523, 659, 784, 1047] : [392, 330, 262], 0.1);
+    }
+    const hp = won ? 0 : (s.targets[0]?.hp || 0) / max;
+    const fall = won ? Math.min(1, (t - over) / 600) : 0;
+    const k = t / 1000;
+    drawOn(node, 480, 300, () => {
+      const g = c.createLinearGradient(0, 0, 0, 300);
+      g.addColorStop(0, '#10162e');
+      g.addColorStop(0.62, '#2a2350');
+      g.addColorStop(0.63, '#3b3150');
+      g.addColorStop(1, '#1b1730');
+      c.fillStyle = g;
+      c.fillRect(0, 0, 480, 300);
+      glow(345, 190, 170, tones[rank] + '55');
+      const leap = Math.max(0, Math.sin(k * 2.3)) ** 6;
+      oval(112, 262, 58, 12, '#0008');
+      oval(352 - leap * 90, 262, 58, 12, '#0008');
+      local(352 - leap * 90 + fall * 40, 260 - leap * 26, 1, fall * 1.45, () => zombieSelf(0, 0, 1.12, k, rank));
+      NS.survivor(112, 258, { scale: 1.45, gun: gunOf, aim: [330, 170], time: k, kick: done ? 0 : 0.09 * (1 - ((k * 7) % 1)), outfit });
+      if (!done && (k * 7) % 1 < 0.35) line('M' + (118 + gunOf.length * 1.3) + ' 186L330 176', accents[V.kit[0].w], 5);
+      rect(110, 20, 260, 26, '#101830', INK, 4, 9);
+      if (hp > 0.01) rect(114, 24, 252 * hp, 18, tones[rank], null, 0, 6);
+      if (done && !won) label('He is still standing', 240, 150, 30, '#ffffff', INK, 6);
+    });
+    if (won && t - over > 1100) return pickMutation(rank);
+    if (done && !won) return void go('Again', breakthrough, 'gold');
+    requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
 }
-el('promote').onclick = inspectVial;
+function pickMutation(rank) {
+  const go = open('Choose your mutation', '<p class="centre">You are about to be <b style="color:' + tones[rank] + '">' + C.ranks[rank].name + '</b>. You can swap this later.</p><div class="pair2" id="two" style="--tone:' + tones[rank] + '"></div>');
+  C.mutations[rank].forEach((m, pick) => {
+    const b = make('button', 'mutation big', '<b>' + m.name + '</b>' + m.description);
+    b.onclick = () => {
+      shut();
+      if (act('promote').ok) act('mutate', { rank, pick });
+    };
+    el('two').append(b);
+  });
+}
+const inspectVial = () => survivorCard();
+el('promote').onclick = () => (V.promotion ? breakthrough() : survivorCard());
+el('sample').onclick = survivorCard;
 const cardButton = (cls, tone) => {
   const b = make('button', 'card ' + cls);
   b.style.setProperty('--tone', tone);
@@ -2329,7 +2460,7 @@ function openPoster(id) {
 
 // ---------- Gear ----------
 function gearCard(parent, o, bag) {
-  const b = make('button', 'item');
+  const b = make('button', 'item r' + o.r);
   b.style.setProperty('--tone', tones[o.r]);
   const old = V.kit[o.s];
   b.append(gearIcon(o), make('span', '', o.name), make('small', '', (o.lock ? 'Safe · ' : '') + 'Lv ' + o.level + (bag && stronger(o,old) ? ' ▲' : '')));
@@ -2358,6 +2489,9 @@ function paintGear() {
   for (let i = V.bag.length; i < 4; i++) list.append(make('div', 'empty', '?'));
   txt('all', 'Inventory (' + V.bag.length + ')');
   el('best').disabled = !better();
+  const ready = fusable().filter((x) => x.p.ok).length;
+  txt('fuse', ready ? 'Fuse • ready' : 'Fuse');
+  el('fuse').classList.toggle('gold', !!ready);
 }
 el('best').onclick = previewBest;
 el('all').onclick = () => inventory();
@@ -2368,7 +2502,7 @@ function detail(id) {
   if (!o) return shut();
   const old = V.kit[o.s];
   const w = o.w;
-  const go = open(o.name, '<div class="heroitem" id="pic"></div><p class="centre"><b style="color:' + tones[o.r] + '">' + C.rarities[o.r] + '</b> · ' + C.slots[o.s] + ' · Lv ' + o.level + '</p><div class="info"><b>' + (o.s ? '+' + o.value + attr[o.s] : fmt(o.value,o.exp) + ' damage a second') + '</b>' + (eq ? '' : '<br>You have on: ' + (old.s ? '+' + old.value + attr[old.s] : fmt(old.value,old.exp))) + '<br>Upgrades ' + o.u + ' / 10 · Quality +' + o.b + '%' + (o.bonus ? '<br><b style="color:#ffe570">Exceptional roll • +' + o.bonus + '% included</b>' : '') + (o.s ? '' : '<br>' + (o.r === 4 ? 85 : 50) + '% more damage to ' + ['runners', 'zombies in single file', 'crowds', 'bosses', 'groups'][w]) + '</div>' + (eq && o.cost ? '<p>Upgrade costs $' + fmt(o.cost.coins) + ' and ' + o.cost.scrap + ' scrap.</p>' : ''));
+  const go = open(o.name, '<div class="heroitem" id="pic"></div><p class="centre"><b style="color:' + tones[o.r] + '">' + C.rarities[o.r] + '</b> · ' + (o.s ? C.slots[o.s] : C.families[o.w]) + ' · Lv ' + o.level + '</p><div class="info"><b>' + (o.s ? '+' + o.value + attr[o.s] : fmt(o.value,o.exp) + ' damage a second') + '</b>' + (eq ? '' : '<br>You have on: ' + (old.s ? '+' + old.value + attr[old.s] : fmt(old.value,old.exp))) + '<br>Upgrades ' + o.u + ' / 10 · Quality +' + o.b + '%' + (o.bonus ? '<br><b style="color:#ffe570">Exceptional roll • +' + o.bonus + '% included</b>' : '') + (o.s ? '' : '<br>' + (o.r >= 4 ? 85 : 50) + '% more damage to ' + ['runners', 'zombies in single file', 'crowds', 'bosses', 'groups'][w]) + '</div>' + (eq && o.cost ? '<p>Upgrade costs $' + fmt(o.cost.coins) + ' and ' + o.cost.scrap + ' scrap.</p>' : ''));
   el('pic').append(gearIcon(o));
   showTraits(o,old);
   if (eq) {
@@ -2382,12 +2516,63 @@ function detail(id) {
     const k = V.tuning[w];
     if (!k.unlocked) el('modal').querySelector('.info').append(make('div', '', 'Calibration opens after stage 25.'));
     else {
-      el('modal').querySelector('.info').append(make('div', '', '<br><b>Calibration ' + k.level + ' / 10</b> · every ' + C.weapons[w] + ' you own<br>' + (k.level ? 'Extra shot at the next zombie worth ' + Math.round(k.follow * 100) + '% on stages that suit it.' : 'Adds an extra shot at the next zombie on stages that suit it.')));
+      el('modal').querySelector('.info').append(make('div', '', '<br><b>Calibration ' + k.level + ' / 10</b> · every ' + C.families[w].toLowerCase() + ' you own<br>' + (k.level ? 'Extra shot at the next zombie worth ' + Math.round(k.follow * 100) + '% on stages that suit it.' : 'Adds an extra shot at the next zombie on stages that suit it.')));
       if (k.cost) go('Calibrate for ' + fmt(k.cost) + ' scrap', () => (act('calibrate', { w }), detail(id))).disabled = V.scrap < k.cost;
     }
   }
+  if (o.r === 4 || o.r === 5) go('Fuse into ' + C.rarities[o.r + 1], () => fuseCard(id), NSCore.recipe(S, id).ok ? 'gold' : '');
   go(o.lock ? 'Stop keeping safe' : 'Keep safe', () => (act('keep', { id }), detail(id)));
 }
+// Fusing: what goes in, how much of it you have, and what comes out
+const plain = (o) => (o.s ? C.slots[o.s].toLowerCase() : C.families[o.w].toLowerCase());
+const fusable = () => V.kit.concat(V.bag).filter((o) => o.r === 4 || o.r === 5).map((o) => ({ o, p: NSCore.recipe(S, o.id) }));
+function fuseCard(id) {
+  const p = NSCore.recipe(S, id);
+  const o = V.kit.concat(V.bag).find((x) => x.id === id);
+  if (!p || !o) return fuseList();
+  const sort = plain(o);
+  const go = open('Fuse', '<div class="fuse"><div id="from"></div><b>→</b><div id="into"></div></div><p class="centre"><b style="color:' + tones[p.to] + '">' + C.rarities[p.to] + ' ' + p.result.name + '</b></p><div class="info" id="parts"></div>');
+  el('from').append(gearIcon(o));
+  el('into').append(gearIcon(p.result));
+  const box = el('parts');
+  box.append(make('p', '', '1 ' + C.rarities[o.r] + ' ' + sort + ' • ' + o.name + ' ✓'));
+  for (const q of p.parts) box.append(make('p', q.have >= q.need ? 'got' : 'short', 'Plus ' + q.need + ' more ' + C.rarities[q.r] + ' • you have ' + q.have));
+  if (!p.open) box.append(make('p', 'short', 'Opens when you clear stage ' + p.stage));
+  box.append(make('p', '', '<b>You gain</b><br>' + p.result.signs.at(-1)));
+  box.append(make('p', '', 'The weakest are used first. Anything you are wearing or keeping safe is never used.'));
+  const b = go('Fuse', () => {
+    if (!act('fuse', { id }).ok) return fuseCard(id);
+    const made = V.kit.concat(V.bag).find((x) => x.id === id);
+    const done = open(made.name, '<div class="heroitem made r' + made.r + '" id="pic"></div><p class="centre"><b style="color:' + tones[made.r] + '">' + C.rarities[made.r] + '</b></p><div class="info">' + made.signs.map((t) => '<p>' + t + '</p>').join('') + '</div>');
+    el('pic').append(gearIcon(made));
+    tune([392, 523, 659, 784, 1047, 1319, 1568], 0.09);
+    done('Look closer', () => detail(id));
+    done('Back to work', shut, 'gold');
+  }, 'gold');
+  b.disabled = !p.ok;
+  go('All fusing', fuseList);
+  go('Done', shut);
+}
+function fuseList() {
+  // One line for each sort of thing, the nearest to ready first
+  const best = new Map();
+  for (const x of fusable()) {
+    const key = x.o.r + ':' + x.o.s + ':' + (x.o.s ? 0 : x.o.w);
+    const near = x.p.parts.reduce((a, q) => a + Math.min(q.have, q.need) / q.need, 0) / x.p.parts.length + (V.kit.some((k) => k.id === x.o.id) ? 0.01 : 0);
+    if (!best.has(key) || near > best.get(key).near) best.set(key, { ...x, near });
+  }
+  const go = open('Fusing', '<p>Three Legendaries and two Epics of the same sort make an <b style="color:' + tones[5] + '">Uber Rare</b>, from stage 150. Four Uber Rares make a <b style="color:' + tones[6] + '">Mythic</b>, from stage 300.</p>');
+  const rows = [...best.values()].sort((a, b) => b.p.ok - a.p.ok || b.near - a.near);
+  for (const { o, p } of rows) {
+    const row = make('div', 'traitline');
+    row.append(gearIcon(o), make('div', '', '<b style="color:' + tones[p.to] + '">' + p.result.name + '</b><br>' + (o.s ? C.slots[o.s] : C.families[o.w]) + ' • ' + p.parts.map((q) => Math.min(q.have, q.need) + '/' + q.need + ' ' + C.rarities[q.r]).join(', ')));
+    button(row, p.ok ? 'Fuse' : 'See', () => fuseCard(o.id), p.ok ? 'gold' : '');
+    el('modal').insertBefore(row, el('actions'));
+  }
+  if (!rows.length) el('modal').insertBefore(make('div', 'info', 'Find a Legendary first. Zombies drop them, and the last one of a stage is the most likely to.'), el('actions'));
+  go('Done', shut);
+}
+el('fuse').onclick = fuseList;
 let filter = -1;
 let picked = null;
 function inventory() {
@@ -2442,7 +2627,7 @@ function confirmScrap() {
   const list = chosen();
   const good = list.filter((o) => o.r >= 3).length;
   const strong = list.filter((o) => stronger(o,V.kit[o.s])).length;
-  const warn = [good ? plural(good, 'Epic or Legendary item') : '', strong ? plural(strong, 'item') + ' stronger than what you have on' : ''].filter(Boolean).join(' and ');
+  const warn = [good ? plural(good, 'item that is Epic or better') : '', strong ? plural(strong, 'item') + ' stronger than what you have on' : ''].filter(Boolean).join(' and ');
   const get = worth();
   const keep = picked;
   const go = open('Scrap ' + plural(list.length, 'item') + '?', '<p>You get <b>' + get + ' scrap</b>. ' + (list.length === 1 ? 'It' : 'They') + ' will be gone for good.</p>' + (warn ? '<div class="info">This includes <b>' + warn + '</b>.</div>' : ''));
@@ -2459,13 +2644,13 @@ el('trynow').onclick = () => act('push');
 el('route').onclick = () => {
   const n = V.frontier.stage;
 
-  const go = open('Stages', '<div class="chapterLine">Chapter '+V.chapter.number+' • '+V.chapter.name+'</div><p>Next at stage '+V.chapter.next+' • '+NSCore.chapter(V.chapter.next).name+'</p><div class="info"><b>Stage ' + n + ' • ' + C.types[V.frontier.match] + '</b><br>A ' + C.weapons[V.frontier.match] + ' does 50% more damage here.<br>Power needed ' + fmt(V.frontier.goal,V.frontier.unit) + ' · You have ' + fmt(V.frontier.power,V.frontier.unit) + '</div><p>You push on by yourself. If a big zombie beats you, you fight easier zombies until you are stronger. Manual farming far below your best stage reduces drops.</p>' + (V.cleared ? '<p>Or stay on a cleared stage: <input id="farm" type="number" min="1" max="'+V.cleared+'" value="'+(V.farm||V.cleared)+'"></p>' : ''));
+  const go = open('Stages', '<div class="chapterLine">Chapter '+V.chapter.number+' • '+V.chapter.name+'</div><p>Next at stage '+V.chapter.next+' • '+NSCore.chapter(V.chapter.next).name+'</p><div class="info"><b>Stage ' + n + ' • ' + C.types[V.frontier.match] + '</b><br>A ' + C.families[V.frontier.match].toLowerCase() + ' does 50% more damage here.<br>Power needed ' + fmt(V.frontier.goal,V.frontier.unit) + ' · You have ' + fmt(V.frontier.power,V.frontier.unit) + '</div><p>You push on by yourself. If a big zombie beats you, you fight easier zombies until you are stronger. Manual farming far below your best stage reduces drops.</p>' + (V.cleared ? '<p>Or stay on a cleared stage: <input id="farm" type="number" min="1" max="'+V.cleared+'" value="'+(V.farm||V.cleared)+'"></p>' : ''));
   if (V.cleared) go('Farm', () => {if(el('farm').reportValidity()&&act('farm',{stage:+el('farm').value}).ok)shut()});
   if (V.farm) go('Push • ' + n, () => (act('push'), shut()), 'green');
   else go('Done', shut, 'green');
 };
 el('help').onclick = () => {
-  const go = open('How Night Shift works', '<p>Tap Advanced for four more upgrades. Critical damage unlocks double, triple and mega hits at levels 25, 100 and 200. Their colours are orange, red and purple. Loot luck improves Legendary gear rolls, never catalysts.</p><p>Each chapter lasts 100 stages. After trillions come Qa, Qi and larger units. Change notation in Effects.</p><ul class="guide"><li><b>Your survivor fights by himself,</b> also while you are away, for up to ' + V.awayHours + ' hours. Each rank adds more, up to 12.</li><li><b>Spend cash under the fight.</b> Hold a button to keep buying. Every 25 levels is a big jump, and there is no last level.</li><li><b>Every stage</b> is three crowds and one big zombie. Every zombie still standing is after you, and any wave can beat you. Kill them quickly, or freeze them so they cannot hit you. If your health hits zero you lose nothing. You earn on an easier stage until you are ready, or tap Try now.</li><li><b>Health</b> is how much you can take, and better hats and vests add to it. <b>Recovery</b> is how much of it comes back after each wave. It never works during one.</li><li><b>Every kill rolls for loot.</b> Even your first zombie can drop Legendary gear. Long dry spells improve your odds. Much earlier stages have worse odds. Automatic retreats protect your drops.</li><li><b>Photo wall:</b> every big win gets a photograph. Open one to fight him again and see how far you have come.</li><li><b>Pin a missing person</b> on the noticeboard. You find clues, then things of theirs, then them.</li><li><b>Double Acts:</b> each recruit changes how one of your abilities works. Have both in use and it happens by itself.</li><li><b>Catalysts</b> change your survivor permanently. Find one on a zombie and break the seal under Survivor.</li><li><b>Better gear</b> puts on the best things you have found for this stage.</li></ul>');
+  const go = open('How Night Shift works', '<p>Tap Advanced for four more upgrades. Critical damage unlocks double, triple and mega hits at levels 25, 100 and 200. Their colours are orange, red and purple. Loot luck improves Legendary gear rolls.</p><p>Each chapter lasts 100 stages. After trillions come Qa, Qi and larger units. Change notation in Effects.</p><ul class="guide"><li><b>Your survivor fights by himself,</b> also while you are away, for up to ' + V.awayHours + ' hours. Each rank adds more, up to 12.</li><li><b>Spend cash under the fight.</b> Hold a button to keep buying. Every 25 levels is a big jump, and there is no last level.</li><li><b>Every stage</b> is three crowds and one big zombie. Every zombie still standing is after you, and any wave can beat you. Kill them quickly, or freeze them so they cannot hit you. If your health hits zero you lose nothing. You earn on an easier stage until you are ready, or tap Try now.</li><li><b>Health</b> is how much you can take, and better hats and vests add to it. <b>Recovery</b> is how much of it comes back after each wave. It never works during one.</li><li><b>Every kill rolls for loot.</b> Even your first zombie can drop Legendary gear. Long dry spells improve your odds. Much earlier stages have worse odds. Automatic retreats protect your drops.</li><li><b>Photo wall:</b> every big win gets a photograph. Open one to fight him again and see how far you have come.</li><li><b>Pin a missing person</b> on the noticeboard. You find clues, then things of theirs, then them.</li><li><b>Double Acts:</b> each recruit changes how one of your abilities works. Have both in use and it happens by itself.</li><li><b>Your own rarity</b> goes up by doing three jobs, then winning a breakthrough fight. Tap your survivor under You to see them, and to choose your mutations.</li><li><b>Fusing</b> turns Legendary gear into Uber Rare, and Uber Rare into Mythic. Look under Gear.</li><li><b>Better gear</b> puts on the best things you have found for this stage.</li></ul>');
   go('Got it', shut, 'green');
 };
 el('levelbar').onclick = () => {
@@ -2564,9 +2749,9 @@ function paintTop() {
   // Say why you are back on an easier stage, where you are looking
   if (waiting) txt('chapter', 'Stage ' + b.stage + ': ' + Math.min(99, Math.floor((100 * V.might) / V.retryAt)) + '% ready');
   if (waiting) txt('match', (b.step === undefined || b.step === 3 ? bigOne(b.stage).name + ' beat you' : 'Wave ' + (b.step + 1) + ' beat you') + ' on stage ' + b.stage + '. You need to be about ' + enough + '% stronger. Damage, Health and Recovery all count.' + tip);
-  else txt('match', w.w === V.match ? C.types[V.match] + ': your ' + w.name + ' does ' + (w.r === 4 ? 85 : 50) + '% more damage' : C.types[V.match] + ': a ' + C.weapons[V.match] + ' does 50% more damage');
+  else txt('match', w.w === V.match ? C.types[V.match] + ': your ' + w.name + ' does ' + (w.r >= 4 ? 85 : 50) + '% more damage' : C.types[V.match] + ': a ' + C.families[V.match].toLowerCase() + ' does 50% more damage');
   document.querySelector('[data-tab=gear]').classList.toggle('news', better());
-  document.querySelector('[data-tab=you]').classList.toggle('news', !!V.promotion);
+  document.querySelector('[data-tab=you]').classList.toggle('news', !!V.promotion || !!unpicked());
 }
 
 // ---------- Testing Grounds ----------
@@ -2677,7 +2862,7 @@ class Trial extends Run {
   }
   shoot() {
     const i = this.item.w;
-    const l = this.item.r === 4;
+    const l = this.item.r >= 4;
     const power = this.time < this.ult ? 1.65 : 1;
     this.shots++;
     this.kick = 0.115;
@@ -2994,7 +3179,7 @@ function previewBest(){
 }
 function showTraits(o,old){
  const box=el('modal').querySelector('.info');
- if(o.signature)box.append(make('p','ledgerStatus',o.signature));
+ for(const text of o.signs||[])box.append(make('p','ledgerStatus',text));
  if(old.id!==o.id&&old.traits.length)box.append(make('p','','Current • '+old.traits.map(k=>C.traits[k][0]).join(' / ')));
  o.traits.forEach((k,index)=>{
   const row=make('div','traitline','<div><b>'+C.traits[k][0]+'</b><br>'+C.traits[k][1]+'</div>');
@@ -3025,12 +3210,13 @@ function album(){
 el('album').onclick=album;
 function locker(){
  const go=open('Evidence locker','<p>Filed for good, even after scrapping. Earlier finds use the equipment still on your save.</p>',true);
- const item=indexGrid('Equipment • '+Object.keys(V.files).length+' / 16');
- for(const prefix of ['G','L'])for(let i=0;i<8;i++){
-  const f=V.files[prefix+i],gold=prefix==='L',slot=Math.max(0,i-4);
-  const o={s:slot,w:slot?0:i,r:f?.rarity||0};
-  const name=slot?(gold?['','Thinking Cap','High Vis','Helping Hands']:['','Hard Hat','Work Vest','Gauntlets'])[slot]:(gold?C.legends:C.weapons)[i];
-  item(name,gearIcon(o),f?C.rarities[o.r]+' • '+f.count+' found':(gold?'Legendary ':'')+C.slots[slot],!!f,tones[o.r],f?()=>{
+ const item=indexGrid('Equipment • '+Object.keys(V.files).length+' / 32');
+ for(const prefix of ['G','L','U','M'])for(let i=0;i<8;i++){
+  const f=V.files[prefix+i],tier=' LUM'.indexOf(prefix),gold=tier>0,slot=Math.max(0,i-4);
+  const top=C.finest[3+Math.max(0,tier)],made=top&&(slot?top.wear[slot]:top.arms[i]);
+  const o={s:slot,w:slot?0:i,r:tier>1?3+tier:f?.rarity||0,art:made?made[1]:null};
+  const name=made?made[0]:slot?(gold?['','Thinking Cap','High Vis','Helping Hands']:['','Helmet','Chest','Gloves'])[slot]:(gold?C.legends:C.families)[i];
+  item(name,gearIcon(o),f?C.rarities[o.r]+' • '+f.count+' found':(gold?C.rarities[3+tier]+' ':'')+C.slots[slot],!!f,tones[o.r],f?()=>{
    const back=open(name,'<div class="heroitem" id="filePic"></div><p class="centre">'+(f.stage?'First found at stage '+f.stage:'Already in your kit')+' · '+f.count+' found</p><p class="centre">'+(slot?'Best rarity • '+C.rarities[o.r]:fmt(f.kills)+' kills credited to your survivor with this weapon')+'</p><div class="info">'+(gold?C.signatures[i]:slot?'“Uniform allowance declined.”':'Strong against '+C.types[i].toLowerCase()+'.')+'</div>');
    el('filePic').append(gearIcon(o));back('Back to locker',locker);
   }:null);
