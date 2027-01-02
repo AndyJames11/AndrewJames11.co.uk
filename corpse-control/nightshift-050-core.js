@@ -302,7 +302,7 @@ const cost=(id,n,unit=0)=>{
 };
 // Match recurring upgrade growth after the early campaign. A boss at
 // each chapter boundary costs an extra push, then the pressure eases.
-const fuller=n=>1+2.2*n/(n+400);
+const fuller=n=>1+3.2*n/(n+400);
 function goal(n){
  const late=Math.max(0,n-260),unit=combatExp(n);
  const ramp=(1+late/300)**4.4*Math.max(1,n/2100)**.65*(1+late/900)**3.5;

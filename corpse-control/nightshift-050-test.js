@@ -5,6 +5,8 @@ const C=require('./nightshift-050-core.js');
 const {load,save,advance,act,view,content}=C;
 const fresh=()=>load(null,0,32);
 const ok=(s,name,d,t)=>{const r=act(s,name,d,t);assert.ok(r.ok,name+' '+r.reason);return r.events};
+// Gear as it was before the collection: no counts, and some of it kept safe
+const plain=kit=>kit.map(({n,c,lock,...o})=>o);
 function legacy(){
  const s=fresh();
  const {at,kit,bag,seq,best,ready,boost,seed,step,progress,farm,total,drops,eggs}=s;
@@ -22,7 +24,8 @@ test('real examples, snapshot isolation and browser global',()=>{
 test('Andrew-shaped v1, including upgrades, pennies, certificate, no income on read',()=>{
  const x=legacy(),s=load(JSON.stringify(x),5000),v=view(s);
  assert.equal(v.level,7);assert.equal(v.stage,15);assert.equal(v.kit[0].level,17);
- for(const key of ['coins','cents','xp','parts','kit','scrap','cert','at','bag','total'])assert.deepEqual(s[key],x[key]);
+ for(const key of ['coins','cents','xp','parts','scrap','cert','at','total'])assert.deepEqual(s[key],x[key]);
+ assert.deepEqual(plain(s.kit),plain(x.kit));
  assert.equal(v.promotion,1);ok(s,'promote');assert.equal(view(s).promotion,null);
  advance(s,1200000,false);assert.ok(s.team.alf);
  ok(s,'slot',{index:0,id:'grenade'});assert.ok(advance(s,1216000).some(e=>e.type==='firstDoubleAct'));
@@ -34,7 +37,7 @@ test('corrupt data is never treated as a fresh start',()=>{
 test('a v1 stage in progress restarts in its new shape and loses nothing earned',()=>{
  const x=legacy();Object.assign(x,{progress:148/149,step:5,total:148,parked:{step:4,progress:.42}});
  const s=load(JSON.stringify(x),0);
- for(const k of ['xp','scrap','total','cleared','kit'])assert.deepEqual(s[k],x[k]);
+ for(const k of ['xp','scrap','total','cleared'])assert.deepEqual(s[k],x[k]);assert.deepEqual(plain(s.kit),plain(x.kit));
  assert.equal(s.transitionCents,Math.round(900*1.06**14*(5+148/149)/7));
  assert.equal(s.coins*100+s.cents,x.coins*100+x.cents+s.transitionCents);
  assert.equal(s.step,0);assert.equal(s.targets.length,8);assert.equal(view(s).patrols,4);
@@ -138,13 +141,14 @@ test('automatic farming chooses the weapon that breaks the deadlock',()=>{
  const s=load(JSON.stringify(x),0);assert.ok(view(s).frontier.power<view(s).frontier.goal);
  ok(s,'best');assert.equal(s.kit[0].w,3);assert.equal(s.farm,0);
 });
-test('full bag and auto-scrap do not eat locked equipment',()=>{
+test('an old bag becomes one of each, and every piece in it still counts',()=>{
  const x=legacy();
- for(let i=0;i<80;i++)x.bag.push({...x.kit[0],id:++x.seq,lock:i<60,r:0,traits:[],l:1});
- const s=load(JSON.stringify(x),0);advance(s,3600000);
- assert.equal(s.bag.length,80);
- for(const o of x.bag.slice(0,60))assert.ok(s.bag.some(g=>g.id===o.id&&g.lock));
- assert.equal(s.auto,true);assert.ok(s.drops>0);assert.deepEqual(load(save(s),s.at),s);
+ for(let i=0;i<80;i++)x.bag.push({...x.kit[0],id:++x.seq,lock:i<60,r:i%3,w:i%5,traits:undefined,l:1+i,u:i%4});
+ const s=load(JSON.stringify(x),0),all=s.kit.concat(s.bag);
+ assert.equal(new Set(all.map(o=>[o.s,o.r,o.s?0:o.w].join())).size,all.length);
+ assert.equal(all.reduce((a,o)=>a+o.n,0),84);assert.equal(all.reduce((a,o)=>a+o.c,0),84-all.length);
+ const same=s.bag.find(o=>o.r===2&&o.w===4&&!o.s);assert.equal(same.l,75);assert.equal(same.u,3);
+ advance(s,3600000);assert.ok(s.kit.length+s.bag.length<=56);assert.ok(s.drops>0);assert.deepEqual(load(save(s),s.at),s);
 });
 test('24 hours banked once, no backlog, searches and first reveals retained',()=>{
  const s=fresh(),day=21600000;
@@ -404,7 +408,7 @@ test('old stage 19, level 9, Epic remains intact on the first and second load',(
  const old=legacy();Object.assign(old,{cleared:18,xp:3840,step:4,progress:.55});
  const s=load(JSON.stringify(old),0),v=view(s);
  assert.equal(v.stage,19);assert.equal(v.level,9);assert.equal(v.kit[0].r,3);
- assert.deepEqual(s.kit,old.kit);assert.equal(s.scrap,old.scrap);
+ assert.deepEqual(plain(s.kit),plain(old.kit));assert.equal(s.scrap,old.scrap);
  assert.equal(s.promotions[0].record,null);
  const b=load(save(s),0);assert.equal(cash(b),cash(s));
  assert.equal(cash(b)-cash(old),s.transitionCents);
@@ -455,21 +459,28 @@ test('a rank asks for three things you can see, and never for luck',()=>{
  const tough=view(s).toughness;ok(s,'mutate',{rank:1,pick:1});assert.ok(view(s).toughness>tough);
  assert.deepEqual(load(save(s),s.at),s);
 });
-test('fusing takes the weakest of the same sort, and never what you wear or keep',()=>{
- const s=fresh();s.cleared=149;let id=100;
- const put=(r,w=0,more={})=>{const o={id:++id,s:0,w,r,l:50+id,u:0,b:0,...more};s.bag.push(o);return o};
- const base=put(4),spare=[put(4),put(4),put(4)],epics=[put(3),put(3)],other=put(4,2),kept=put(4,0,{lock:true,l:1});
- s.seq=id;delete s.files;const a=load(JSON.stringify(s),0);
- assert.equal(act(a,'fuse',{id:base.id}).ok,false);a.cleared=150;
- const p=C.recipe(a,base.id);assert.ok(p.ok);assert.equal(p.to,5);
- ok(a,'fuse',{id:base.id});
- const left=a.bag.map(o=>o.id);
- assert.ok(left.includes(spare[2].id)&&!left.includes(spare[0].id)&&!left.includes(spare[1].id)&&!left.includes(epics[0].id));
- assert.ok(left.includes(other.id)&&left.includes(kept.id));
- const made=view(a).bag.find(o=>o.id===base.id);assert.equal(made.r,5);assert.equal(made.name,'Scar Tissue');assert.equal(made.signs.length,2);
- assert.equal(act(a,'fuse',{id:base.id}).ok,false);assert.deepEqual(load(save(a),a.at),a);
- a.cleared=300;for(let i=0;i<3;i++)a.bag.push({...a.bag.find(o=>o.id===base.id),id:++id});a.seq=id;
- ok(a,'fuse',{id:base.id});assert.equal(view(a).bag.find(o=>o.id===base.id).name,'Permanent Damage');
+test('fusing uses spares only, so nothing you own ever gets weaker',()=>{
+ const s=fresh();s.cleared=149;const gun=s.kit[0];gun.n=40;gun.c=32;gun.l=30;
+ const was=view(s).owned.damage,star=view(s).kit[0].star;
+ const p=C.recipe(s,gun.id);assert.deepEqual([p.to,p.need,p.have,p.times,p.ok],[1,5,32,6,true]);
+ ok(s,'fuseAll');
+ // 32 spares make 6 Uncommon. One is yours, and its 5 spares make a Rare
+ assert.equal(gun.c,2);assert.equal(gun.n,40);assert.equal(view(s).kit[0].star,star);
+ const kinds=s.bag.filter(o=>!o.s&&o.w===0).map(o=>[o.r,o.n,o.c,o.l]).sort();
+ assert.deepEqual(kinds,[[1,6,0,30],[2,1,0,30]]);assert.ok(view(s).owned.damage>was);
+ assert.equal(act(s,'fuseAll').ok,false);assert.deepEqual(load(save(s),s.at),s);
+ const top=s.bag.find(o=>o.r===2);top.r=4;top.traits=[0,1];top.c=10;
+ assert.equal(act(s,'fuse',{id:top.id}).ok,false);s.cleared=150;ok(s,'fuse',{id:top.id});
+ const red=view(s).bag.find(o=>o.r===5);assert.equal(red.name,'Scar Tissue');assert.equal(red.signs.length,2);
+ const mine=s.bag.find(o=>o.r===5);mine.c=15;s.cleared=300;ok(s,'fuse',{id:mine.id});
+ assert.equal(view(s).bag.find(o=>o.r===6).name,'Permanent Damage');assert.equal(C.recipe(s,s.bag.find(o=>o.r===6).id),null);
+});
+test('finding one again levels it up and never fills a bag',()=>{
+ const s=fresh();s.training.damage=400;s.cleared=200;
+ for(let t=30000;t<=3*3600000;t+=30000)advance(s,t,true);
+ const all=s.kit.concat(s.bag);assert.ok(all.length>15&&all.length<=56);
+ assert.equal(all.reduce((a,o)=>a+o.n,0),s.drops+4);
+ const names=new Set(view(s).kit.concat(view(s).bag).map(o=>o.name));assert.equal(names.size,all.length);
 });
 test('every gun and piece of gear fights, saves and has a name at every rarity',()=>{
  for(const r of [4,5,6])for(let w=0;w<5;w++){
@@ -482,7 +493,7 @@ test('every gun and piece of gear fights, saves and has a name at every rarity',
 });
 test('a Mythic beats an Uber Rare beats a Legendary, by a sensible amount',()=>{
  const power=r=>{const s=fresh();s.cleared=400;s.kit=s.kit.map(o=>({...o,r,l:400}));return view(s).stats.power};
- assert.ok(power(5)/power(4)>1.3&&power(5)/power(4)<2.8);assert.ok(power(6)/power(5)>1.25&&power(6)/power(5)<2.8);
+ assert.ok(power(5)/power(4)>1.3&&power(5)/power(4)<3);assert.ok(power(6)/power(5)>1.25&&power(6)/power(5)<3);
 });
 test('the breakthrough is a throwaway fight that a working squad wins',()=>{
  const s=fresh();s.cleared=60;s.training.damage=60;const was=save(s),b=C.breakthrough(s);
@@ -538,7 +549,7 @@ test('live 0.06 save migrates with stable traits and original progress',()=>{
  const original=JSON.stringify(s),store=new Map([[content.key,original]]);
  openSaves(store);assert.equal(store.get(key+".kept"),original);
  const a=load(store.get(key),0);
- assert.deepEqual([a.cleared,a.coins,a.scrap,a.kit[0].u,a.kit[0].lock],[18,808,432,6,true]);
+ assert.deepEqual([a.cleared,a.coins,a.scrap,a.kit[0].u],[18,808,432,6]);
  assert.equal(a.kit[0].traits.length,2);
  assert.deepEqual(a.kit,load(original,0).kit);
 });
@@ -547,14 +558,14 @@ test('older recovery selects the most recent readable save across three generati
  openSaves(store).get('Go back to my older save')();
  assert.equal(load(store.get(key),0).cleared,0);assert.equal(store.get(key+'.kept'),'{');
 });
-test('trait reroll is individual, paid once and respects keep safe',()=>{
+test('trait reroll is individual and paid once',()=>{
  const s=fresh();s.scrap=300;const o=s.kit[0];o.r=3;o.traits=[0,1];o.lock=true;
  const arg={id:o.id,index:1};
  assert.equal(act(s,'reroll',arg).ok,false);assert.equal(s.scrap,300);o.lock=false;
  const price=view(s).kit[0].reroll;
  ok(s,'reroll',arg);assert.equal(s.scrap,300-price);
  assert.equal(o.traits[0],0);assert.ok(o.traits[1]>1);
- assert.deepEqual(load(save(s),0).kit,s.kit);
+ assert.deepEqual(plain(load(save(s),0).kit),plain(s.kit));
 });
 test('overtime contests pay nothing and isolate combat from patrols',()=>{
  const s=fresh();assert.throws(()=>C.overtime(s,0));s.cleared=100;

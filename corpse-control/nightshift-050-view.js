@@ -112,8 +112,9 @@ function begin() {
   if (text !== null) {
     try {
       S = NSCore.load(text, now());
-      // Keep a recovery copy before writing new traits to an existing 0.06 save.
-      if (!JSON.parse(text).files && !keepCopy(KEY, text)) return cannotKeep();
+      // Keep a copy before changing the shape of an older save: no traits before 0.07, no collection before 0.10
+      const was = JSON.parse(text);
+      if ((!was.files || !was.mut) && !keepCopy(KEY, text)) return cannotKeep();
       lastText = text;
       return true;
     } catch {
@@ -1348,6 +1349,9 @@ function show(e) {
       tune([392, 330, 262], 0.12);
       break;
     }
+    case 'copy':
+      if (e.item.r >= 3) gearDrop({ ...e.item, name: e.up ? e.item.name + ' LV ' + e.item.star : e.item.name }, Math.min(W - 130, inLineFront() + 40), HERO.y + 30);
+      break;
     case 'spared':
       float(HERO.x + 60, HERO.y - 190, e.id.toUpperCase() + '!', 40, '#ffe570', 1.8);
       tune([523, 784, 1047], 0.08);
@@ -1732,7 +1736,6 @@ function open(title, html, wide = false) {
   return (text, fn, cls) => button(el('actions'), text, fn, cls);
 }
 function shut() {
-  picked = null;
   if (run) return run.lost ? switchMode(false) : modal.close();
   modal.close();
   lastFrame = performance.now();
@@ -2459,11 +2462,13 @@ function openPoster(id) {
 }
 
 // ---------- Gear ----------
+const needOf = (o) => (o.r > 5 ? 0 : o.r < 4 ? 5 : o.r < 5 ? 10 : 15);
 function gearCard(parent, o, bag) {
   const b = make('button', 'item r' + o.r);
   b.style.setProperty('--tone', tones[o.r]);
-  const old = V.kit[o.s];
-  b.append(gearIcon(o), make('span', '', o.name), make('small', '', (o.lock ? 'Safe · ' : '') + 'Lv ' + o.level + (bag && stronger(o,old) ? ' ▲' : '')));
+  const need = needOf(o);
+  b.append(gearIcon(o), make('span', '', o.name), make('small', '', 'Lv ' + o.star + (bag && stronger(o, V.kit[o.s]) ? ' ▲' : '')));
+  if (need) b.append(make('span', 'spare' + (o.spare >= need ? ' full' : ''), '<i style="width:' + Math.min(100, (100 * o.spare) / need) + '%"></i><em>' + fmt(o.spare) + '/' + need + '</em>'));
   b.onclick = () => detail(o.id);
   parent.append(b);
   return b;
@@ -2483,18 +2488,16 @@ function paintGear() {
   const kit = el('kit');
   kit.innerHTML = '';
   V.kit.forEach((o) => gearCard(kit, o));
-  const list = el('finds');
-  list.innerHTML = '';
-  V.bag.slice(0, 4).forEach((o) => gearCard(list, o, true));
-  for (let i = V.bag.length; i < 4; i++) list.append(make('div', 'empty', '?'));
-  txt('all', 'Inventory (' + V.bag.length + ')');
+  const all = V.kit.concat(V.bag);
+  txt('all', 'Collection • ' + all.length + ' / 56');
+  el('finds').innerHTML = '<p>Everything you own helps, worn or not: <b>+' + Math.round(V.owned.damage) + '% damage</b> and <b>+' + Math.round(V.owned.health) + '% health</b>. Finding one again makes it stronger.</p>';
   el('best').disabled = !better();
-  const ready = fusable().filter((x) => x.p.ok).length;
-  txt('fuse', ready ? 'Fuse • ready' : 'Fuse');
-  el('fuse').classList.toggle('gold', !!ready);
+  const ready = all.some((o) => NSCore.recipe(S, o.id)?.ok);
+  el('fuse').disabled = !ready;
+  el('fuse').classList.toggle('gold', ready);
 }
 el('best').onclick = previewBest;
-el('all').onclick = () => inventory();
+el('all').onclick = () => collection();
 const attr = ['damage', '% protection', '% protection', '% faster firing'];
 function detail(id) {
   const eq = V.kit.find((o) => o.id === id);
@@ -2502,15 +2505,14 @@ function detail(id) {
   if (!o) return shut();
   const old = V.kit[o.s];
   const w = o.w;
-  const go = open(o.name, '<div class="heroitem" id="pic"></div><p class="centre"><b style="color:' + tones[o.r] + '">' + C.rarities[o.r] + '</b> · ' + (o.s ? C.slots[o.s] : C.families[o.w]) + ' · Lv ' + o.level + '</p><div class="info"><b>' + (o.s ? '+' + o.value + attr[o.s] : fmt(o.value,o.exp) + ' damage a second') + '</b>' + (eq ? '' : '<br>You have on: ' + (old.s ? '+' + old.value + attr[old.s] : fmt(old.value,old.exp))) + '<br>Upgrades ' + o.u + ' / 10 · Quality +' + o.b + '%' + (o.bonus ? '<br><b style="color:#ffe570">Exceptional roll • +' + o.bonus + '% included</b>' : '') + (o.s ? '' : '<br>' + (o.r >= 4 ? 85 : 50) + '% more damage to ' + ['runners', 'zombies in single file', 'crowds', 'bosses', 'groups'][w]) + '</div>' + (eq && o.cost ? '<p>Upgrade costs $' + fmt(o.cost.coins) + ' and ' + o.cost.scrap + ' scrap.</p>' : ''));
+  const go = open(o.name, '<div class="heroitem" id="pic"></div><p class="centre"><b style="color:' + tones[o.r] + '">' + C.rarities[o.r] + '</b> · ' + (o.s ? C.slots[o.s] : C.families[o.w]) + ' · Level ' + o.star + (o.star < 10 ? ' <small>(' + (o.next.needed - o.next.copies) + ' more to level up)</small>' : ' <small>(top level)</small>') + '</p><div class="info"><b>Worn: ' + (o.s ? '+' + o.value + attr[o.s] : fmt(o.value,o.exp) + ' damage a second') + '</b>' + '<br><b>Owned: +' + o.share.toFixed(1) + '% ' + (o.s ? 'health' : 'damage') + '</b>, all the time' + (eq ? '' : '<br>You have on: ' + (old.s ? '+' + old.value + attr[old.s] : fmt(old.value,old.exp))) + '<br>Upgrades ' + o.u + ' / 10 · Quality +' + o.b + '%' + (o.bonus ? '<br><b style="color:#ffe570">Exceptional roll • +' + o.bonus + '% included</b>' : '') + (o.s ? '' : '<br>' + (o.r >= 4 ? 85 : 50) + '% more damage to ' + ['runners', 'zombies in single file', 'crowds', 'bosses', 'groups'][w]) + '</div>' + (eq && o.cost ? '<p>Upgrade costs $' + fmt(o.cost.coins) + ' and ' + o.cost.scrap + ' scrap.</p>' : ''));
   el('pic').append(gearIcon(o));
   showTraits(o,old);
   if (eq) {
-    if (o.cost) go('Upgrade to Lv ' + (o.level + 1), () => (act('buy', { id }), detail(id)), 'green').disabled = (!V.cashExp && V.coins < o.cost.coins) || V.scrap < o.cost.scrap;
+    if (o.cost) go('Upgrade • ' + o.u + ' / 10', () => (act('buy', { id }), detail(id)), 'green').disabled = (!V.cashExp && V.coins < o.cost.coins) || V.scrap < o.cost.scrap;
     else go('Fully upgraded', () => {}).disabled = true;
   } else {
     go('Put on', () => (act('equip', { id }), shut()), 'green');
-    go('Scrap for ' + o.salvage, () => (act('scrap', { ids: [id] }), inventory())).disabled = !!o.lock;
   }
   if (!o.s) {
     const k = V.tuning[w];
@@ -2520,123 +2522,62 @@ function detail(id) {
       if (k.cost) go('Calibrate for ' + fmt(k.cost) + ' scrap', () => (act('calibrate', { w }), detail(id))).disabled = V.scrap < k.cost;
     }
   }
-  if (o.r === 4 || o.r === 5) go('Fuse into ' + C.rarities[o.r + 1], () => fuseCard(id), NSCore.recipe(S, id).ok ? 'gold' : '');
-  go(o.lock ? 'Stop keeping safe' : 'Keep safe', () => (act('keep', { id }), detail(id)));
-}
-// Fusing: what goes in, how much of it you have, and what comes out
-const plain = (o) => (o.s ? C.slots[o.s].toLowerCase() : C.families[o.w].toLowerCase());
-const fusable = () => V.kit.concat(V.bag).filter((o) => o.r === 4 || o.r === 5).map((o) => ({ o, p: NSCore.recipe(S, o.id) }));
-function fuseCard(id) {
   const p = NSCore.recipe(S, id);
-  const o = V.kit.concat(V.bag).find((x) => x.id === id);
-  if (!p || !o) return fuseList();
-  const sort = plain(o);
-  const go = open('Fuse', '<div class="fuse"><div id="from"></div><b>→</b><div id="into"></div></div><p class="centre"><b style="color:' + tones[p.to] + '">' + C.rarities[p.to] + ' ' + p.result.name + '</b></p><div class="info" id="parts"></div>');
-  el('from').append(gearIcon(o));
-  el('into').append(gearIcon(p.result));
-  const box = el('parts');
-  box.append(make('p', '', '1 ' + C.rarities[o.r] + ' ' + sort + ' • ' + o.name + ' ✓'));
-  for (const q of p.parts) box.append(make('p', q.have >= q.need ? 'got' : 'short', 'Plus ' + q.need + ' more ' + C.rarities[q.r] + ' • you have ' + q.have));
-  if (!p.open) box.append(make('p', 'short', 'Opens when you clear stage ' + p.stage));
-  box.append(make('p', '', '<b>You gain</b><br>' + p.result.signs.at(-1)));
-  box.append(make('p', '', 'The weakest are used first. Anything you are wearing or keeping safe is never used.'));
-  const b = go('Fuse', () => {
-    if (!act('fuse', { id }).ok) return fuseCard(id);
-    const made = V.kit.concat(V.bag).find((x) => x.id === id);
-    const done = open(made.name, '<div class="heroitem made r' + made.r + '" id="pic"></div><p class="centre"><b style="color:' + tones[made.r] + '">' + C.rarities[made.r] + '</b></p><div class="info">' + made.signs.map((t) => '<p>' + t + '</p>').join('') + '</div>');
-    el('pic').append(gearIcon(made));
-    tune([392, 523, 659, 784, 1047, 1319, 1568], 0.09);
-    done('Look closer', () => detail(id));
-    done('Back to work', shut, 'gold');
-  }, 'gold');
-  b.disabled = !p.ok;
-  go('All fusing', fuseList);
-  go('Done', shut);
+  if (p) {
+    el('modal').querySelector('.info').append(make('div', '', '<br><b>Next up: <span style="color:' + tones[p.to] + '">' + C.rarities[p.to] + ' ' + p.result.name + '</span></b><br>' + (p.open ? fmt(p.have) + ' of ' + p.need + ' spares' : 'Opens when you clear stage ' + p.stage + ' • ' + fmt(p.have) + ' of ' + p.need + ' spares')));
+    go('Fuse' + (p.times > 1 ? ' ×' + p.times : ''), () => fuseNow('fuse', { id }), p.ok ? 'gold' : '').disabled = !p.ok;
+  }
+  go('Collection', collection);
 }
-function fuseList() {
-  // One line for each sort of thing, the nearest to ready first
-  const best = new Map();
-  for (const x of fusable()) {
-    const key = x.o.r + ':' + x.o.s + ':' + (x.o.s ? 0 : x.o.w);
-    const near = x.p.parts.reduce((a, q) => a + Math.min(q.have, q.need) / q.need, 0) / x.p.parts.length + (V.kit.some((k) => k.id === x.o.id) ? 0.01 : 0);
-    if (!best.has(key) || near > best.get(key).near) best.set(key, { ...x, near });
+// Fusing. Only spares are ever used, so nothing you own goes away or gets weaker
+function fuseNow(name, details) {
+  const { ok, events } = act(name, details);
+  if (!ok) return;
+  const made = events.filter((e) => e.type === 'fused').sort((a, b) => b.item.r - a.item.r || b.fresh - a.fresh);
+  const go = open('Fused', '<div class="cards four" id="made"></div>');
+  const seen = new Set();
+  for (const e of made) {
+    if (seen.has(e.item.id) || seen.size > 11) continue;
+    seen.add(e.item.id);
+    const b = make('button', 'item r' + e.item.r);
+    b.style.setProperty('--tone', tones[e.item.r]);
+    b.append(gearIcon(e.item), make('span', '', e.item.name), make('small', '', e.fresh ? 'NEW!' : '+' + fmt(e.times)));
+    b.onclick = () => detail(e.item.id);
+    el('made').append(b);
   }
-  const go = open('Fusing', '<p>Three Legendaries and two Epics of the same sort make an <b style="color:' + tones[5] + '">Uber Rare</b>, from stage 150. Four Uber Rares make a <b style="color:' + tones[6] + '">Mythic</b>, from stage 300.</p>');
-  const rows = [...best.values()].sort((a, b) => b.p.ok - a.p.ok || b.near - a.near);
-  for (const { o, p } of rows) {
-    const row = make('div', 'traitline');
-    row.append(gearIcon(o), make('div', '', '<b style="color:' + tones[p.to] + '">' + p.result.name + '</b><br>' + (o.s ? C.slots[o.s] : C.families[o.w]) + ' • ' + p.parts.map((q) => Math.min(q.have, q.need) + '/' + q.need + ' ' + C.rarities[q.r]).join(', ')));
-    button(row, p.ok ? 'Fuse' : 'See', () => fuseCard(o.id), p.ok ? 'gold' : '');
-    el('modal').insertBefore(row, el('actions'));
-  }
-  if (!rows.length) el('modal').insertBefore(make('div', 'info', 'Find a Legendary first. Zombies drop them, and the last one of a stage is the most likely to.'), el('actions'));
-  go('Done', shut);
+  tune(made.some((e) => e.item.r > 4) ? [392, 523, 659, 784, 1047, 1319, 1568] : [523, 659, 784, 1047], 0.08);
+  go('Collection', collection);
+  go('Back to work', shut, 'gold');
 }
-el('fuse').onclick = fuseList;
-let filter = -1;
-let picked = null;
-function inventory() {
-  const list = V.bag.filter((o) => filter < 0 || o.s === filter);
-  const go = open(picked ? 'Scrap several' : 'Inventory', '<div class="row top"><select id="filter"><option value="-1">All gear</option>' + C.slots.map((s, i) => '<option value="' + i + '">' + s + '</option>').join('') + '</select><span>' + V.bag.length + ' / 80</span></div><p>' + (picked ? 'Tap everything you want to scrap. Items kept safe can’t be picked.' : 'Newest first. When it is full, the weakest item turns into scrap.') + '</p><div id="bag" class="cards"></div>', true);
-  el('filter').value = filter;
-  el('filter').onchange = (e) => {
-    filter = +e.target.value;
-    inventory();
-  };
-  if (!list.length) el('bag').textContent = 'Nothing here yet.';
-  if (!picked) {
-    list.forEach((o) => gearCard(el('bag'), o, true));
-    go('Select multiple', () => ((picked = new Set()), inventory())).disabled = !list.some((o) => !o.lock);
-    go('Auto-scrap Common: ' + (V.autoScrap ? 'on' : 'off'), () => (act('autoScrap', { on: !V.autoScrap }), inventory()));
-    go('Done', shut, 'green');
-    return;
-  }
-  const free = list.filter((o) => !o.lock);
-  const tiles = new Map();
-  go('Cancel', () => ((picked = null), inventory()));
-  const all = go('', () => {
-    const on = !free.every((o) => picked.has(o.id));
-    for (const o of free) on ? picked.add(o.id) : picked.delete(o.id);
-    paintPicks();
-  });
-  const yes = go('', confirmScrap, 'gold');
-  for (const o of list) {
-    const b = gearCard(el('bag'), o, true);
-    b.disabled = !!o.lock;
-    b.onclick = () => {
-      picked.has(o.id) ? picked.delete(o.id) : picked.add(o.id);
-      paintPicks();
-    };
-    tiles.set(o.id, b);
-  }
-  const paintPicks = () => {
-    for (const [id, b] of tiles) {
-      b.classList.toggle('picked', picked.has(id));
-      b.ariaPressed = picked.has(id);
+el('fuse').onclick = () => fuseNow('fuseAll');
+// Every piece there is, by rarity. What you have not found yet is a shadow
+function collection() {
+  const all = V.kit.concat(V.bag);
+  const go = open('Collection', '<p>Found ' + all.length + ' of 56 • <b>+' + Math.round(V.owned.damage) + '% damage</b> • <b>+' + Math.round(V.owned.health) + '% health</b></p><div id="book"></div>', true);
+  const book = el('book');
+  for (let rank = 0; rank < 7; rank++) {
+    const mine = all.filter((o) => o.r === rank);
+    book.append(make('h3', '', '<span style="color:' + tones[rank] + '">' + C.rarities[rank] + '</span> <small>' + mine.length + ' / 8</small>'));
+    const grid = make('div', 'cards four');
+    for (let i = 0; i < 8; i++) {
+      const slot = Math.max(0, i - 4);
+      const o = mine.find((x) => x.s === slot && (slot || x.w === i));
+      if (o) {
+        const b = gearCard(grid, o, true);
+        if (V.kit.some((k) => k.id === o.id)) b.append(make('b', 'on', 'Worn'));
+        continue;
+      }
+      const top = rank > 4 ? C.finest[rank] : null;
+      const art = top ? (slot ? top.wear[slot] : top.arms[i])[1] : (slot ? C.garb[slot] : C.models[i])[rank][1];
+      const b = make('div', 'item unseen');
+      b.append(gearIcon({ s: slot, w: slot ? 0 : i, r: rank, art }), make('span', '', '???'), make('small', '', slot ? C.slots[slot] : C.families[i]));
+      grid.append(b);
     }
-    all.textContent = free.length && free.every((o) => picked.has(o.id)) ? 'Clear all' : 'Select all';
-    all.disabled = !free.length;
-    yes.textContent = picked.size ? 'Scrap ' + picked.size + ' • Get ' + worth() : 'Scrap';
-    yes.disabled = !picked.size;
-  };
-  paintPicks();
-}
-const chosen = () => V.bag.filter((o) => picked.has(o.id) && !o.lock);
-const worth = () => chosen().reduce((n, o) => n + o.salvage, 0);
-function confirmScrap() {
-  const list = chosen();
-  const good = list.filter((o) => o.r >= 3).length;
-  const strong = list.filter((o) => stronger(o,V.kit[o.s])).length;
-  const warn = [good ? plural(good, 'item that is Epic or better') : '', strong ? plural(strong, 'item') + ' stronger than what you have on' : ''].filter(Boolean).join(' and ');
-  const get = worth();
-  const keep = picked;
-  const go = open('Scrap ' + plural(list.length, 'item') + '?', '<p>You get <b>' + get + ' scrap</b>. ' + (list.length === 1 ? 'It' : 'They') + ' will be gone for good.</p>' + (warn ? '<div class="info">This includes <b>' + warn + '</b>.</div>' : ''));
-  go('Go back', () => ((picked = keep), inventory()));
-  go('Scrap ' + list.length, () => {
-    act('scrap', { ids: list.map((o) => o.id) });
-    picked = null;
-    inventory();
-  }, 'gold');
+    book.append(grid);
+  }
+  const ready = all.some((o) => NSCore.recipe(S, o.id)?.ok);
+  go('Fuse all', () => fuseNow('fuseAll'), ready ? 'gold' : '').disabled = !ready;
+  go('Done', shut, 'green');
 }
 
 // ---------- Stages, help ----------
@@ -2650,7 +2591,7 @@ el('route').onclick = () => {
   else go('Done', shut, 'green');
 };
 el('help').onclick = () => {
-  const go = open('How Night Shift works', '<p>Tap Advanced for four more upgrades. Critical damage unlocks double, triple and mega hits at levels 25, 100 and 200. Their colours are orange, red and purple. Loot luck improves Legendary gear rolls.</p><p>Each chapter lasts 100 stages. After trillions come Qa, Qi and larger units. Change notation in Effects.</p><ul class="guide"><li><b>Your survivor fights by himself,</b> also while you are away, for up to ' + V.awayHours + ' hours. Each rank adds more, up to 12.</li><li><b>Spend cash under the fight.</b> Hold a button to keep buying. Every 25 levels is a big jump, and there is no last level.</li><li><b>Every stage</b> is three crowds and one big zombie. Every zombie still standing is after you, and any wave can beat you. Kill them quickly, or freeze them so they cannot hit you. If your health hits zero you lose nothing. You earn on an easier stage until you are ready, or tap Try now.</li><li><b>Health</b> is how much you can take, and better hats and vests add to it. <b>Recovery</b> is how much of it comes back after each wave. It never works during one.</li><li><b>Every kill rolls for loot.</b> Even your first zombie can drop Legendary gear. Long dry spells improve your odds. Much earlier stages have worse odds. Automatic retreats protect your drops.</li><li><b>Photo wall:</b> every big win gets a photograph. Open one to fight him again and see how far you have come.</li><li><b>Pin a missing person</b> on the noticeboard. You find clues, then things of theirs, then them.</li><li><b>Double Acts:</b> each recruit changes how one of your abilities works. Have both in use and it happens by itself.</li><li><b>Your own rarity</b> goes up by doing three jobs, then winning a breakthrough fight. Tap your survivor under You to see them, and to choose your mutations.</li><li><b>Fusing</b> turns Legendary gear into Uber Rare, and Uber Rare into Mythic. Look under Gear.</li><li><b>Better gear</b> puts on the best things you have found for this stage.</li></ul>');
+  const go = open('How Night Shift works', '<p>Tap Advanced for four more upgrades. Critical damage unlocks double, triple and mega hits at levels 25, 100 and 200. Their colours are orange, red and purple. Loot luck improves Legendary gear rolls.</p><p>Each chapter lasts 100 stages. After trillions come Qa, Qi and larger units. Change notation in Effects.</p><ul class="guide"><li><b>Your survivor fights by himself,</b> also while you are away, for up to ' + V.awayHours + ' hours. Each rank adds more, up to 12.</li><li><b>Spend cash under the fight.</b> Hold a button to keep buying. Every 25 levels is a big jump, and there is no last level.</li><li><b>Every stage</b> is three crowds and one big zombie. Every zombie still standing is after you, and any wave can beat you. Kill them quickly, or freeze them so they cannot hit you. If your health hits zero you lose nothing. You earn on an easier stage until you are ready, or tap Try now.</li><li><b>Health</b> is how much you can take, and better hats and vests add to it. <b>Recovery</b> is how much of it comes back after each wave. It never works during one.</li><li><b>Every kill rolls for loot.</b> Even your first zombie can drop Legendary gear. Long dry spells improve your odds. Much earlier stages have worse odds. Automatic retreats protect your drops.</li><li><b>Photo wall:</b> every big win gets a photograph. Open one to fight him again and see how far you have come.</li><li><b>Pin a missing person</b> on the noticeboard. You find clues, then things of theirs, then them.</li><li><b>Double Acts:</b> each recruit changes how one of your abilities works. Have both in use and it happens by itself.</li><li><b>Your own rarity</b> goes up by doing three jobs, then winning a breakthrough fight. Tap your survivor under You to see them, and to choose your mutations.</li><li><b>Your collection</b> is one of each piece for every rarity. Everything in it helps all the time, worn or not. Find one again and it levels up, and you get a spare.</li><li><b>Fusing</b> turns five spares into the next rarity up. An Uber Rare takes ten, a Mythic takes fifteen. Only spares are ever used.</li><li><b>Better gear</b> puts on the best things you have found for this stage.</li></ul>');
   go('Got it', shut, 'green');
 };
 el('levelbar').onclick = () => {
@@ -2750,7 +2691,7 @@ function paintTop() {
   if (waiting) txt('chapter', 'Stage ' + b.stage + ': ' + Math.min(99, Math.floor((100 * V.might) / V.retryAt)) + '% ready');
   if (waiting) txt('match', (b.step === undefined || b.step === 3 ? bigOne(b.stage).name + ' beat you' : 'Wave ' + (b.step + 1) + ' beat you') + ' on stage ' + b.stage + '. You need to be about ' + enough + '% stronger. Damage, Health and Recovery all count.' + tip);
   else txt('match', w.w === V.match ? C.types[V.match] + ': your ' + w.name + ' does ' + (w.r >= 4 ? 85 : 50) + '% more damage' : C.types[V.match] + ': a ' + C.families[V.match].toLowerCase() + ' does 50% more damage');
-  document.querySelector('[data-tab=gear]').classList.toggle('news', better());
+  document.querySelector('[data-tab=gear]').classList.toggle('news', better() || V.kit.concat(V.bag).some((o) => o.spare >= needOf(o) && NSCore.recipe(S, o.id)?.ok));
   document.querySelector('[data-tab=you]').classList.toggle('news', !!V.promotion || !!unpicked());
 }
 
@@ -3183,11 +3124,11 @@ function showTraits(o,old){
  if(old.id!==o.id&&old.traits.length)box.append(make('p','','Current • '+old.traits.map(k=>C.traits[k][0]).join(' / ')));
  o.traits.forEach((k,index)=>{
   const row=make('div','traitline','<div><b>'+C.traits[k][0]+'</b><br>'+C.traits[k][1]+'</div>');
-  const btn=button(row,o.lock?'Protected':'Reroll · '+o.reroll,()=>{
+  const btn=button(row,'Reroll · '+o.reroll,()=>{
    const go=open('Change '+C.traits[k][0]+'?', '<p>Spend '+o.reroll+' scrap to replace just this trait on '+o.name+'. The replacement is random and always different.</p>');
    go('Spend '+o.reroll+' scrap',()=>{act('reroll',{id:o.id,index});detail(o.id)},'gold');go('Cancel',()=>detail(o.id));
   });
-  btn.disabled=o.lock||V.scrap<o.reroll;box.append(row);
+  btn.disabled=V.scrap<o.reroll;box.append(row);
  });
 }
 function indexGrid(title){
@@ -3210,17 +3151,6 @@ function album(){
 el('album').onclick=album;
 function locker(){
  const go=open('Evidence locker','<p>Filed for good, even after scrapping. Earlier finds use the equipment still on your save.</p>',true);
- const item=indexGrid('Equipment • '+Object.keys(V.files).length+' / 32');
- for(const prefix of ['G','L','U','M'])for(let i=0;i<8;i++){
-  const f=V.files[prefix+i],tier=' LUM'.indexOf(prefix),gold=tier>0,slot=Math.max(0,i-4);
-  const top=C.finest[3+Math.max(0,tier)],made=top&&(slot?top.wear[slot]:top.arms[i]);
-  const o={s:slot,w:slot?0:i,r:tier>1?3+tier:f?.rarity||0,art:made?made[1]:null};
-  const name=made?made[0]:slot?(gold?['','Thinking Cap','High Vis','Helping Hands']:['','Helmet','Chest','Gloves'])[slot]:(gold?C.legends:C.families)[i];
-  item(name,gearIcon(o),f?C.rarities[o.r]+' • '+f.count+' found':(gold?C.rarities[3+tier]+' ':'')+C.slots[slot],!!f,tones[o.r],f?()=>{
-   const back=open(name,'<div class="heroitem" id="filePic"></div><p class="centre">'+(f.stage?'First found at stage '+f.stage:'Already in your kit')+' · '+f.count+' found</p><p class="centre">'+(slot?'Best rarity • '+C.rarities[o.r]:fmt(f.kills)+' kills credited to your survivor with this weapon')+'</p><div class="info">'+(gold?C.signatures[i]:slot?'“Uniform allowance declined.”':'Strong against '+C.types[i].toLowerCase()+'.')+'</div>');
-   el('filePic').append(gearIcon(o));back('Back to locker',locker);
-  }:null);
- }
  const team=indexGrid('Missing persons • '+V.posters.filter(p=>p.found).length+' / '+C.recruits.length);
  for(const p of V.posters){const r=byId(C.recruits,p.id);team(r.name,portrait(r.id),p.found?r.job:p.clues+' / 4 clues',p.found,tones[r.rarity],()=>openPoster(r.id))}
  const cards=indexGrid('Abilities');
