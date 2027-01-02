@@ -42,7 +42,7 @@
 // stage. Damage left over from a kill carries on into the rest of the crowd.
 // Being here pays double: view().pay is 2 live and 1 away. Nothing is ever lost.
 // The squad has health: view().health, 1 to 0. Every zombie on its feet wears it down, unless frozen.
-// Half of what was lost comes back after each wave, all of it at the start of a stage.
+// Part of what was lost (Recovery) comes back after each wave, all of it at the start of a stage.
 // At nothing, on any wave, event 'failed' {stage,step,left,need}: park on a fast cleared stage
 // and retry at about nine tenths of the strength it would have taken. 'push' tries again now.
 // buy {id,n} buys up to n training levels at once. Upgrades never run out.
@@ -101,7 +101,8 @@ const milestones=[
  {id:'multi',name:'Multishot',unlock:25,effect:'A second muzzle trail with each volley.'},
  {id:'spill',name:'Overkill',unlock:40,effect:'Boost the damage left after a kill.'},
  {id:'luck',name:'Loot luck',unlock:60,effect:'Improve your chances of Legendary gear.'},
- {id:'tough',name:'Toughness',effect:'Your squad takes less damage.'}
+ {id:'tough',name:'Health',effect:'Take more hits before you go down.'},
+ {id:'mend',name:'Recovery',effect:'Get more health back after each wave.'}
 ].map(m=>({...m,every:25}));
 const weapons=['Staple Diet','Switchboard','Bell Ringer','Long Weekend','Parcel Post'];
 const legends=['Overdue','Wrong Number','Last Orders','Annual Leave','Special Delivery'];
@@ -158,7 +159,7 @@ function catalogue(s,o,known=true){
 function fileId(o){return (o.r===4?'L':'G')+(o.s?4+o.s:o.w)}
 function extend(s){
  // A save from before there was health starts as tough as it is strong
- s.training.tough??=s.cleared?Math.min(s.training.damage,s.training.rate,s.training.crit):0;
+ for(const id of ['tough','mend'])s.training[id]??=s.cleared?Math.min(s.training.damage,s.training.rate,s.training.crit):0;
  s.health??=1;s.stand??=0;
  for(const m of milestones.slice(3))s.training[m.id]??=0;
  s.cashExp??=0;
@@ -232,7 +233,7 @@ function stats(s,n=stage(s),kit=s.kit,unit=combatExp(n)){
  return {mods,critExtra:critScale,critMean,double,triple,purple,projectiles,unit,
   carry:.60*spill/(spill+180),luck:.8*luck/(luck+200),follow:factor>1?follow(s.tuning[w.w]):0,shots,hit,dps,crit,rate,shield,factor,power:Math.max(1e-225,Math.round(dps*(1+shield/100))||dps*(1+shield/100))};
 }
-const prices={tough:9,damage:12,crit:7,rate:10,impact:18,multi:22,spill:14,luck:25};
+const prices={tough:9,mend:11,damage:12,crit:7,rate:10,impact:18,multi:22,spill:14,luck:25};
 const cost=(id,n,unit=0)=>{
  const x=LC*n-unit*LN;
  if(x>500)return 1e240;
@@ -256,24 +257,27 @@ const BOSS_TIME=30000;
 // How hard they hit, as a share of a brand new squad's health each second. Five of a crowd
 // hurt as much as one big zombie. It grows about as fast as a squad that keeps up does.
 const HURT=.0206,EACH=.2,LAST=.2;
-const fierce=n=>(1+.0085*n)*(1+n/(n+190));
+const fierce=n=>(1+.0085*n)*(1+n/(n+190))*toll(.4)/toll(.4+.4*n/(n+220));
 const toughness=(s,kit=s.kit)=>{const a=value(kit[1])+value(kit[2]);return (1+.01*s.training.tough)*(1+a/(a+200))};
-// What decides a fight is how hard you hit times how long you last.
-const might=(s,n,cache)=>tickStats(s,n,cache).power*toughness(s);
+// The share of what you lost that comes back after each wave. It never works during one.
+const mend=s=>.4+.4*s.training.mend/(s.training.mend+200);
+const toll=q=>{const p=1-q;return 11+7.92*(p+p*p+p*p*p)};
+// What decides a fight is how hard you hit, how long you last and how well you recover.
+const might=(s,n,cache)=>tickStats(s,n,cache).power*toughness(s)*toll(.4)/toll(mend(s));
 // The same fight on paper: how much of a stage a squad gets through at a given strength.
 const WORK=CROWD*1.1,TOTAL=3*WORK;
-function reach(n,r){
+function reach(n,r,q){
  const k=HURT*fierce(n)/r;let h=1;
  for(let w=0;w<3;w++){
   const cost=k*EACH*1.1*CROWD*(CROWD+1)/2;
   if(cost>=h)return WORK*(w+1-Math.sqrt(1-h/cost));
-  h-=cost;h+=(1-h)/2;
+  h-=cost;h+=(1-h)*q;
  }
  return Math.min(TOTAL+h/k,TOTAL+bigOne(n));
 }
-const strengthFor=(n,work)=>{
+const strengthFor=(n,work,q)=>{
  let lo=1e-6,hi=1e6;
- for(let i=0;i<60;i++){const mid=Math.sqrt(lo*hi);if(reach(n,mid)>=work)hi=mid;else lo=mid}
+ for(let i=0;i<60;i++){const mid=Math.sqrt(lo*hi);if(reach(n,mid,q)>=work)hi=mid;else lo=mid}
  return hi;
 };
 // Face value for first clears and the random contents of pockets.
@@ -293,7 +297,7 @@ function view(s){
  const cards=abilities.map((a,i)=>({id:a.id,...copies(s.cards[a.id]||0),remaining:Math.max(0,(s.cool[a.id]||0)-s.at),act:s.crew.includes(recruits[i].id)?acts[i].id:null}));
  return copy({files:s.files,cases:s.cases,discovered:s.discovered,visual:s.visual,at:s.at,started:s.started,play:s.play,stage:n,cleared:s.cleared,farm:s.farm,hold:s.hold,step:s.step,patrols:WAVES,size:size(s),progress:(s.step+s.progress)/WAVES,
  pay:2,awayHours:awayHours(s),chapter:chapter(n),cashExp:s.cashExp,bonus:wage(frontier),transitionCents:s.transitionCents,
- records:s.records,promotions:s.promotions,rematch:s.replay||null,block:s.block||null,health:s.health,standing:s.stand>1,toughness:toughness(s),might:might(s,frontier),retryAt:s.block?retryAt(s.block):0,bossLeft:s.boss||s.step===WAVES-1?Math.max(0,BOSS_TIME-(s.play-s.waveAt)):null,wave:s.wave,
+ records:s.records,promotions:s.promotions,rematch:s.replay||null,block:s.block||null,health:s.health,standing:s.stand>1,toughness:toughness(s),maxHealth:Math.round(1000*toughness(s)),recovery:mend(s),might:might(s,frontier),retryAt:s.block?retryAt(s.block):0,bossLeft:s.boss||s.step===WAVES-1?Math.max(0,BOSS_TIME-(s.play-s.waveAt)):null,wave:s.wave,
  tuning:s.tuning.map((level,w)=>({w,level,cost:price(level),unlocked:s.cleared>=25,follow:follow(level),next:follow(level+1)})),
  type:types[formation(n)],match:formation(n),goal:goal(n),frontier:{stage:frontier,unit:combatExp(frontier),power:stats(s,frontier).power,goal:goal(frontier),match:formation(frontier)},stats:st,targets:s.targets,walkSpeed:1,boss:s.boss,down:s.down,
  level:level(s),xp:s.xp,rank:s.rank,promotion:next?.available&&eligible(s,next)?next.id:null,
@@ -600,7 +604,7 @@ function beaten(s,out){
  // Against the big one, being stronger helps twice: you hit harder, and arrive with more health.
  // In a crowd, compare how far you got with how far that strength gets on paper.
  const need=step===3?Math.max(1.04,Math.pow(1/Math.max(.02,1-alive),.6)):
-  Math.max(1.06,strengthFor(n,TOTAL+bigOne(n)-1e-6)/strengthFor(n,Math.max(.05,WORK*(step+1-alive))));
+  Math.max(1.06,strengthFor(n,TOTAL+bigOne(n)-1e-6,mend(s))/strengthFor(n,Math.max(.05,WORK*(step+1-alive)),mend(s)));
  if(first)s.block={stage:n,power:might(s,n),left:Math.min(1,alive),need,step};
  emit(out,s,'failed',{stage:n,step,left:alive,zombies:s.targets.length,need,first});
  let farm=first?s.cleared:Math.max(1,n-1);
@@ -611,7 +615,7 @@ function beaten(s,out){
 function finish(s,out){
  const n=stage(s),first=n>s.cleared;
  s.progress=0;
- if(++s.step<WAVES){s.health+=(1-s.health)/2;emit(out,s,'wave',{stage:n,step:s.step});spawn(s,out);return}
+ if(++s.step<WAVES){s.health+=(1-s.health)*mend(s);emit(out,s,'wave',{stage:n,step:s.step});spawn(s,out);return}
  s.step=0;s.health=1;s.stand=0;
  if(first){
   const cents=Math.round(100*wage(n))*(s.away?1:2);

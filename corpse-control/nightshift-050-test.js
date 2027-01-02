@@ -548,7 +548,7 @@ function veteran(n){
 test('a real 0.07 shaped save receives four new disciplines without losing investments',()=>{
  const s=fresh();delete s.cashExp;s.training={damage:180,rate:165,crit:173};
  const old=JSON.stringify(s),a=load(old,0);
- assert.deepEqual(a.training,{damage:180,rate:165,crit:173,impact:0,multi:0,spill:0,luck:0,tough:0});
+ assert.deepEqual(a.training,{damage:180,rate:165,crit:173,impact:0,multi:0,spill:0,luck:0,tough:0,mend:0});
  assert.equal(a.coins,s.coins);assert.equal(save(load(save(a),0)),save(a));
  const store=new Map([[key,old],[key+'.preview070','invalid'],[key+'.preview080','invalid']]);
  openSaves(store);assert.equal(store.get(key+'.preview070'),'invalid');
@@ -627,9 +627,10 @@ test('any wave can beat you, freezing stops it, and nothing is lost',()=>{
  }
  const cold=weak(0);cold.effects.freeze=1e9;for(let t=500;t<=30000;t+=500)advance(cold,t);assert.equal(cold.health,1);
 });
-test('half comes back between waves, and toughness makes you last longer',()=>{
+test('recovery works between waves, and health makes you last longer',()=>{
  const a=load(null,0,3);a.cleared=60;a.health=.4;a.targets=a.targets.slice(0,1);a.targets[0].hp=1e-9;
- advance(a,500);assert.equal(a.step,1);assert.ok(Math.abs(a.health-.7)<1e-9);
+ advance(a,500);assert.equal(a.step,1);assert.ok(Math.abs(a.health-.64)<1e-9);
+ const b=load(null,0,3);b.cleared=60;b.training.mend=200;b.health=.4;b.targets=b.targets.slice(0,1);b.targets[0].hp=1e-9;advance(b,500);assert.ok(Math.abs(b.health-.76)<1e-9);
  const time=tough=>{const s=load(null,0,3);s.cleared=60;s.training.tough=tough;s.casting=false;s.step=3;s.targets=[{id:9,hp:1e15,max:1e15,boss:false,big:true}];
   for(let t=500;;t+=500)if(advance(s,t).some(e=>e.type==='failed'))return t};
  assert.ok(time(100)>1.8*time(0));
@@ -638,7 +639,7 @@ test('an unattended squad never keeps dying on the stage it was sent back to',()
  for(const seed of [1,2,3]){
   const s=load(null,0,seed);let farm=0;
   for(let t=30000;t<=4*3600000;t+=30000){
-   if(t<3600000){act(s,'best',{},t);for(const id of ['damage','rate','crit','tough'])act(s,'buy',{id})}
+   if(t<3600000){act(s,'best',{},t);for(const id of ['damage','rate','crit','tough','mend'])act(s,'buy',{id})}
    farm+=advance(s,t,true).filter(e=>e.type==='failed'&&!e.first).length;
   }
   assert.ok(farm===0,'seed '+seed+' '+farm);

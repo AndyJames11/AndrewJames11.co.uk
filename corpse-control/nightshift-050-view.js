@@ -387,7 +387,7 @@ let W = 1280;
 const bg = document.createElement('canvas');
 const fg = document.createElement('canvas');
 const HERO = { x: 207, y: 450, s: 1.3 };
-const MATES = [[111, 299], [116, 602]];
+const MATES = [[111, 299], [98, 602]];
 const WALL = 345; // Only the photographs still have a wall
 // Nobody gets past this line, so there is always open ground in front of him
 const NEAR = () => HERO.x + Math.max(250, W * 0.33);
@@ -582,11 +582,8 @@ const junk = [
   () => { rect(-5, -7, 10, 17, '#5f9d5b', INK, 3.2, 3); rect(-2.6, -14, 5.2, 8, '#5f9d5b', INK, 2.6, 1); },
   () => { path('M-11 6Q-12 -6 0 -7Q11 -6 13 6Z', '#8d5a3a', INK, 3.4); seg(-12, 7, 14, 7, '#e9dcc0', 3.4); }
 ];
-function aimFor() {
-  const who = [0];
-  V.crew.forEach((id, i) => id && !V.down.includes(id) && who.push(i + 1));
-  return who[Math.floor(Math.random() * who.length)];
-}
+// They are all after him. The crew help, and are never touched
+const aimFor = () => 0;
 function hurl(z, slime) {
   const i = aimFor();
   const [X, Y] = standing(i);
@@ -650,7 +647,6 @@ function trouble(dt) {
         c.restore();
       }, false);
       after(0.5, () => {
-        jolts.fill(clock);
         struck(0, true);
       });
     } };
@@ -782,11 +778,11 @@ const squad = { wave: -1, stage: 0, hp: 1, slow: 1, foe: 1, hit: -9, heal: -9, f
 function followSquad() {
   if (squad.wave !== V.wave) {
     const same = squad.stage === V.stage && V.step > 0 && squad.wave >= 0;
-    const gained = same ? Math.round((V.health - squad.hp) * 100) : 0;
+    const gained = same ? Math.round((V.health - squad.hp) * V.maxHealth) : 0;
     squad.from = same ? Math.min(squad.hp, V.health) : V.health;
     if (gained >= 1) {
       squad.heal = clock;
-      float(HERO.x, HERO.y - 172, '+' + gained + '%', 32, '#8dff9a', 1.1);
+      float(HERO.x, HERO.y - 172, '+' + fmt(gained), 32, '#8dff9a', 1.1);
     }
     Object.assign(squad, { wave: V.wave, stage: V.stage, hp: V.health, slow: V.health, foe: 1, start: V.health, hit: clock - 1 });
   }
@@ -805,11 +801,11 @@ function struck(i, heavy = false) {
   });
   beep(heavy ? 62 : 120, heavy ? 0.34 : 0.13, heavy ? 0.1 : 0.05, 'sawtooth', 0, 0.5);
   if (squad.wave !== V.wave) return;
-  const lost = Math.round((squad.hp - V.health) * 100);
+  const lost = Math.round((squad.hp - V.health) * V.maxHealth);
   squad.hit = clock;
   if (lost < 1) return;
   squad.hp = V.health;
-  float(x + 16, y - (i ? 122 : 172), '-' + lost + '%', heavy ? 44 : 32, '#ff5f7a', 0.95);
+  float(x + 16, y - (i ? 122 : 172), '-' + fmt(lost), heavy ? 48 : 34, '#ff5f7a', 0.95);
 }
 function claws(i) {
   const [x, y] = standing(i);
@@ -827,9 +823,6 @@ function claws(i) {
 }
 function versus() {
   followSquad();
-  const big = V.step === 3;
-  const mid = W * 0.535;
-  const wide = 212;
   c.save();
   if (squad.hp <= 0.2) {
     const g = c.createRadialGradient(W / 2, H / 2, H * 0.35, W / 2, H / 2, W * 0.62);
@@ -838,39 +831,50 @@ function versus() {
     c.fillStyle = g;
     c.fillRect(0, 0, W, H);
   }
-  // On easy stages only your own health is worth the room
-  const both = !V.farm;
-  const half = both ? wide + 22 : wide / 2 + 14;
-  rect(mid - half, 6, half * 2, both ? 126 : 86, '#10162bee', '#080f20', 4, 14);
-  const bar = (left, k, late, col, name) => {
-    const jolting = left && clock - squad.hit < 0.25 ? Math.sin(clock * 90) * 4 : 0;
-    const x = (both ? (left ? mid - wide - 8 : mid + 8) : mid - wide / 2) + jolting;
-    label(name, x + wide / 2, 28, name.length > 13 ? 22 : 27, '#fff7da', INK, 5);
-    rect(x, 46, wide, 38, '#1d2745', INK, 3, 9);
-    const fill = (v, colour) => {
-      const w = clamp(v, 0, 1) * (wide - 6);
-      if (w > 4) rect(x + (left ? 3 : wide - 3 - w), 49, w, 32, colour, null, 0, 7);
-    };
-    fill(late, '#ffffff');
-    fill(k, col);
-    // What came back between waves runs along the bar in light green
-    const since = (clock - squad.heal) / 0.9;
-    if (left && since < 1) {
-      fill(k, '#b8ffb0');
-      fill(squad.from + (k - squad.from) * since * since, col);
-    }
-    label(k <= 0 ? '0%' : Math.max(1, Math.ceil(k * 100)) + '%', x + wide / 2, 66, 29, '#ffffff', INK, 5);
+  // His own health stays with him, under his feet
+  const wide = 176;
+  const x = HERO.x - 58 + (clock - squad.hit < 0.25 ? Math.sin(clock * 90) * 4 : 0);
+  const y = HERO.y + 22;
+  const fill = (v, colour) => {
+    const w = clamp(v, 0, 1) * (wide - 8);
+    if (w > 4) rect(x + 4, y + 4, w, 22, colour, null, 0, 6);
   };
-  bar(true, squad.hp, squad.slow, squad.hp > 0.5 ? '#43b85c' : squad.hp > 0.2 ? '#e8a12d' : '#e8505f', 'Your squad');
-  if (both) {
+  const col = V.standing ? '#ffb52e' : squad.hp > 0.5 ? '#43b85c' : squad.hp > 0.2 ? '#e8a12d' : '#e8505f';
+  rect(x, y, wide, 30, '#101830', INK, 4, 9);
+  fill(squad.slow, '#ffffff');
+  fill(squad.hp, col);
+  // What came back between waves runs along the bar in light green
+  const since = (clock - squad.heal) / 0.9;
+  if (since < 1) {
+    fill(squad.hp, '#b8ffb0');
+    fill(squad.from + (squad.hp - squad.from) * since * since, col);
+  }
+  label(fmt(Math.max(1, Math.round(squad.hp * V.maxHealth))), x + wide / 2, y + 16, 24, '#ffffff', INK, 5);
+
+  const mid = W * 0.535;
+  if (V.step === 3 && !V.farm) {
+    // The big one gets the top of the picture
+    const k = V.targets[0] ? clamp(V.targets[0].hp / V.targets[0].max, 0, 1) : 0;
+    squad.foe = Math.max(k, squad.foe - 0.01);
+    label(bigOne(V.stage).name, mid, 30, 32, '#ffb3a6', INK, 6);
+    rect(mid - 190, 50, 380, 36, '#101830', INK, 4, 10);
+    for (const [v, colour] of [[squad.foe, '#ffffff'], [k, '#d8455a']]) if (v * 372 > 4) rect(mid - 186, 54, v * 372, 28, colour, null, 0, 7);
+    label(Math.max(1, Math.ceil(k * 100)) + '%', mid, 69, 27, '#ffffff', INK, 5);
+  } else {
+    // How far through the stage you are, with the big one waiting at the end
+    const long = 300;
+    const x0 = mid - long / 2;
     const left = V.targets.reduce((a, t) => a + t.hp / t.max, 0) / V.size;
-    squad.foe = Math.max(left, squad.foe - 0.01);
-    bar(false, left, squad.foe, '#d8455a', big ? bigOne(V.stage).name : V.targets.length === 1 ? '1 zombie' : V.targets.length + ' zombies');
-    const ahead = left <= V.health / squad.start;
-    const early = left > 0.9 && V.health > squad.start * 0.9;
-    const [word, col] = V.standing ? ['Last stand!', '#ffe570'] : early ? [big ? 'First to zero loses' : 'Wave ' + (V.step + 1) + ' of 4', '#cfd9f5']
-      : ahead ? ['You are winning', '#a8f060'] : ['You are losing', '#ff8d7a'];
-    label(word, mid, 109, 28, col, INK, 4);
+    const done = V.step === 3 ? 1 : clamp((V.step + 1 - left) / 3, 0, 1);
+    rect(x0, 34, long, 20, '#101830', INK, 4, 9);
+    if (done * (long - 8) > 4) rect(x0 + 4, 38, done * (long - 8), 12, '#ffcd51', null, 0, 5);
+    for (let i = 1; i < 3; i++) dot(x0 + (long * i) / 3, 44, 9, done >= i / 3 ? '#ffcd51' : '#33436e', INK, 4);
+    const X = x0 + long + 6;
+    dot(X, 44, 24, V.step === 3 ? '#e8505f' : '#7c3550', INK, 5);
+    // A skull: it says who is waiting without a word
+    oval(X, 40, 13, 11, '#fff3dc');
+    rect(X - 7, 46, 14, 9, '#fff3dc', null, 0, 3);
+    for (const d of [-5, 5]) dot(X + d, 41, 3.6, '#3a1626');
   }
   c.restore();
 }
@@ -1325,10 +1329,10 @@ function show(e) {
       const who = bigOne(e.stage).name;
       const left = Math.max(1, Math.ceil(e.left * 100));
       const many = e.zombies === 1 ? '1 ZOMBIE' : e.zombies + ' ZOMBIES';
-      banner(e.step < 3 ? 'OVERRUN' : left <= 25 ? 'SO CLOSE!' : 'SQUAD DOWN', e.step < 3 ? 'WAVE ' + (e.step + 1) + ' • ' + many + ' LEFT' : who.toUpperCase() + ' HAD ' + left + '% LEFT', '#ffb347', 3.4);
+      banner(e.step < 3 ? 'OVERRUN' : left <= 25 ? 'SO CLOSE!' : 'YOU WENT DOWN', e.step < 3 ? 'WAVE ' + (e.step + 1) + ' • ' + many + ' LEFT' : who.toUpperCase() + ' HAD ' + left + '% LEFT', '#ffb347', 3.4);
       // Once the banner has gone, so they never sit on top of each other
       const need = Math.max(1, Math.ceil((e.need - 1) * 100));
-      after(3.5, () => say(e.first ? 'Your squad ran out of health. About ' + need + '% stronger would have won it. Nothing is lost.' : 'That stage was too much. Back to an easier one. Nothing is lost.'));
+      after(3.5, () => say(e.first ? 'You ran out of health. About ' + need + '% stronger would have won it. Nothing is lost.' : 'That stage was too much. Back to an easier one. Nothing is lost.'));
       tune([392, 330, 262], 0.12);
       break;
     }
@@ -2079,9 +2083,9 @@ let holding = 0;
 const rows = {};
 function buildYou() {
   const [first, ...rest] = C.milestones;
-  const tough = byId(C.milestones, 'tough');
-  for (const m of [first, tough, ...rest.filter((m) => m !== tough)]) {
-    const row = make('div', 'up', '<span class="dot" style="--tone:' + { damage: '#ff8a5c', rate: '#ffe570', crit: '#c895ff', impact:'#ff647a', multi:'#6df7dc', spill:'#5bbcff',luck:'#86ea68', tough:'#43b85c' }[m.id] + '"></span><div class="what"><strong>' + m.name + '</strong><span class="lvl"></span><span class="track"><i></i></span><span class="goal"></span></div><b class="val"></b>');
+  const body = ['tough', 'mend'].map((id) => byId(C.milestones, id));
+  for (const m of [first, ...body, ...rest.filter((m) => !body.includes(m))]) {
+    const row = make('div', 'up', '<span class="dot" style="--tone:' + { damage: '#ff8a5c', rate: '#ffe570', crit: '#c895ff', impact:'#ff647a', multi:'#6df7dc', spill:'#5bbcff',luck:'#86ea68', tough:'#43b85c', mend:'#8dff9a' }[m.id] + '"></span><div class="what"><strong>' + m.name + '</strong><span class="lvl"></span><span class="track"><i></i></span><span class="goal"></span></div><b class="val"></b>');
     const b = button(row, '', null, 'green buy');
     const buy = () => {
       const { ok } = act('buy', { id: m.id, n: many === Infinity ? 100000 : many });
@@ -2138,24 +2142,23 @@ function promised(id, n) {
     twin.training[id] += n;
     const then = NSCore.view(twin);
     const v = then.panel;
-    promise[k] = { ...v, tough: then.toughness, last: then.toughness / V.toughness - 1, gain: (v.dps * (1 + v.shield / 100)) / (V.panel.dps * (1 + V.panel.shield / 100)) - 1 };
+    promise[k] = { ...v, tough: then.toughness, maxHealth: then.maxHealth, recovery: then.recovery, last: then.toughness / V.toughness - 1, gain: (v.dps * (1 + v.shield / 100)) / (V.panel.dps * (1 + V.panel.shield / 100)) - 1 };
   }
   return promise[k];
 }
-const a0 = (x) => x.toFixed(3);
 const percent = (x) => (x < 0.0995 ? (x * 100).toFixed(1) : Math.round(x * 100).toLocaleString('en-GB')) + '%';
 function paintYou() {
 
-  const names=['+40% hit power','+20% fire power','Stronger criticals','Double • triple • mega','Extra projectiles','Carry spare damage','More Legendary rolls','Less damage taken'];
+  const names=['+40% hit power','+20% fire power','Stronger criticals','Double • triple • mega','Extra projectiles','Carry spare damage','More Legendary rolls','Take more hits','Heals after each wave'];
   const val=(id,x)=>({
    damage:small(x.hit,x.unit),rate:x.shots.toFixed(1)+'/s',
    crit:x.crit<.65?(100*x.crit).toFixed(1)+'%':'×'+(1+x.critExtra).toFixed(2),
    impact:'×'+(1+x.critExtra).toFixed(2),multi:'×'+x.projectiles,
-   spill:(100*x.carry).toFixed(1)+'%',luck:(100*x.luck).toFixed(1)+'%',tough:'×'+(x.tough??V.toughness).toFixed(2)
+   spill:(100*x.carry).toFixed(1)+'%',luck:(100*x.luck).toFixed(1)+'%',tough:fmt(x.maxHealth??V.maxHealth),mend:(100*(x.recovery??V.recovery)).toFixed(1)+'%'
   })[id];
   for (const [i,t] of V.training.entries()) {
     const row=rows[t.id],m=C.milestones[i];
-    row.hidden=(i>=3&&t.id!=='tough')!==advanced;
+    row.hidden=(i>=3&&t.id!=='tough'&&t.id!=='mend')!==advanced;
     if(row.hidden)continue;
     const b=row.querySelector('.buy'),info=row.querySelector('.val');
     row.classList.toggle('sealed',t.locked);
@@ -2197,8 +2200,8 @@ function paintYou() {
         to='+'+Number((after-before).toPrecision(2))+(suffix==='%'?' pp':suffix);
       }
     }
-    if(t.id==='tough'&&from===to){from='×'+a0(V.toughness);to='×'+a0(v.tough)}
-    info.innerHTML=(from===to?from:from+(to.startsWith('+')?' ':' → ')+to)+'<em>'+(t.id==='tough'?'+'+percent(v.last)+' survival':i===6?'Loot only':i===5?'Carry':(v.gain<.0005?'&lt;0.1%': '+'+percent(v.gain))+' DPS')+'</em>';
+    if(t.id==='mend'&&from===to){from=(100*V.recovery).toFixed(2)+'%';to=(100*v.recovery).toFixed(2)+'%'}
+    info.innerHTML=(from===to?from:from+(to.startsWith('+')?' ':' → ')+to)+'<em>'+(t.id==='tough'?'+'+percent(v.last)+' health':t.id==='mend'?'After each wave':i===6?'Loot only':i===5?'Carry':(v.gain<.0005?'&lt;0.1%': '+'+percent(v.gain))+' DPS')+'</em>';
     b.disabled=V.coins<t.cost;
   }
   const next = C.ranks[V.rank + 1];
@@ -2462,7 +2465,7 @@ el('route').onclick = () => {
   else go('Done', shut, 'green');
 };
 el('help').onclick = () => {
-  const go = open('How Night Shift works', '<p>Tap Advanced for four more upgrades. Critical damage unlocks double, triple and mega hits at levels 25, 100 and 200. Their colours are orange, red and purple. Loot luck improves Legendary gear rolls, never catalysts.</p><p>Each chapter lasts 100 stages. After trillions come Qa, Qi and larger units. Change notation in Effects.</p><ul class="guide"><li><b>Your survivor fights by himself,</b> also while you are away, for up to ' + V.awayHours + ' hours. Each rank adds more, up to 12.</li><li><b>Spend cash under the fight.</b> Hold a button to keep buying. Every 25 levels is a big jump, and there is no last level.</li><li><b>Every stage</b> is three crowds and one big zombie. Every zombie still standing wears your squad down, and any wave can beat you. Kill them quickly, or freeze them so they cannot hit you. Half of what you lost comes back after each wave. If your squad hits zero you lose nothing. You earn on an easier stage until you are ready, or tap Try now.</li><li><b>Toughness</b> makes your squad last longer. So do better hats and vests.</li><li><b>Every kill rolls for loot.</b> Even your first zombie can drop Legendary gear. Long dry spells improve your odds. Much earlier stages have worse odds. Automatic retreats protect your drops.</li><li><b>Photo wall:</b> every big win gets a photograph. Open one to fight him again and see how far you have come.</li><li><b>Pin a missing person</b> on the noticeboard. You find clues, then things of theirs, then them.</li><li><b>Double Acts:</b> each recruit changes how one of your abilities works. Have both in use and it happens by itself.</li><li><b>Catalysts</b> change your survivor permanently. Find one on a zombie and break the seal under Survivor.</li><li><b>Better gear</b> puts on the best things you have found for this stage.</li></ul>');
+  const go = open('How Night Shift works', '<p>Tap Advanced for four more upgrades. Critical damage unlocks double, triple and mega hits at levels 25, 100 and 200. Their colours are orange, red and purple. Loot luck improves Legendary gear rolls, never catalysts.</p><p>Each chapter lasts 100 stages. After trillions come Qa, Qi and larger units. Change notation in Effects.</p><ul class="guide"><li><b>Your survivor fights by himself,</b> also while you are away, for up to ' + V.awayHours + ' hours. Each rank adds more, up to 12.</li><li><b>Spend cash under the fight.</b> Hold a button to keep buying. Every 25 levels is a big jump, and there is no last level.</li><li><b>Every stage</b> is three crowds and one big zombie. Every zombie still standing is after you, and any wave can beat you. Kill them quickly, or freeze them so they cannot hit you. If your health hits zero you lose nothing. You earn on an easier stage until you are ready, or tap Try now.</li><li><b>Health</b> is how much you can take, and better hats and vests add to it. <b>Recovery</b> is how much of it comes back after each wave. It never works during one.</li><li><b>Every kill rolls for loot.</b> Even your first zombie can drop Legendary gear. Long dry spells improve your odds. Much earlier stages have worse odds. Automatic retreats protect your drops.</li><li><b>Photo wall:</b> every big win gets a photograph. Open one to fight him again and see how far you have come.</li><li><b>Pin a missing person</b> on the noticeboard. You find clues, then things of theirs, then them.</li><li><b>Double Acts:</b> each recruit changes how one of your abilities works. Have both in use and it happens by itself.</li><li><b>Catalysts</b> change your survivor permanently. Find one on a zombie and break the seal under Survivor.</li><li><b>Better gear</b> puts on the best things you have found for this stage.</li></ul>');
   go('Got it', shut, 'green');
 };
 el('levelbar').onclick = () => {
@@ -2560,7 +2563,7 @@ function paintTop() {
   el('trynow').hidden = !waiting;
   // Say why you are back on an easier stage, where you are looking
   if (waiting) txt('chapter', 'Stage ' + b.stage + ': ' + Math.min(99, Math.floor((100 * V.might) / V.retryAt)) + '% ready');
-  if (waiting) txt('match', (b.step === undefined || b.step === 3 ? bigOne(b.stage).name + ' beat you' : 'Wave ' + (b.step + 1) + ' beat you') + ' on stage ' + b.stage + '. You need to be about ' + enough + '% stronger, in damage or toughness.' + tip);
+  if (waiting) txt('match', (b.step === undefined || b.step === 3 ? bigOne(b.stage).name + ' beat you' : 'Wave ' + (b.step + 1) + ' beat you') + ' on stage ' + b.stage + '. You need to be about ' + enough + '% stronger. Damage, Health and Recovery all count.' + tip);
   else txt('match', w.w === V.match ? C.types[V.match] + ': your ' + w.name + ' does ' + (w.r === 4 ? 85 : 50) + '% more damage' : C.types[V.match] + ': a ' + C.weapons[V.match] + ' does 50% more damage');
   document.querySelector('[data-tab=gear]').classList.toggle('news', better());
   document.querySelector('[data-tab=you]').classList.toggle('news', !!V.promotion);
