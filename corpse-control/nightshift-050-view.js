@@ -3129,7 +3129,7 @@ function start() {
   paintTop();
   save();
   if (moved)
-    reveals.unshift(() => open('Welcome back', '<p>Your earlier Night Shift progress is here. The original save is still on this device.</p><p>Search fallen zombies for gear, clues and sealed catalysts. Even the first one could be carrying a Legendary.</p>')('Let’s go', shut, 'green'));
+    reveals.unshift(() => open('Welcome back', '<p>Your earlier Night Shift progress is here. The original save is still on this device.</p><p>Search fallen zombies for gear, clues and ability cards. Even the first one could be carrying a Legendary.</p>')('Let’s go', shut, 'green'));
   setInterval(() => !document.hidden && checkpoint(), 4000);
   document.fonts?.load('italic 700 30px Barlow').catch(() => {}); // Navigation can cancel the optional preload.
   lastFrame = performance.now();
