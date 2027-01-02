@@ -382,14 +382,27 @@ fittedGun = (g) => (g.shift === undefined ? original(g) : drawTool(g.shift, g.pa
 
 // ---------- The field ----------
 const field = el('field');
-const H = 470;
+let H = 760;
 let W = 1280;
 const bg = document.createElement('canvas');
 const fg = document.createElement('canvas');
-const HERO = { x: 205, y: 372, s: 1.72 };
-const MATES = [[74, 268], [70, 366]];
-const WALL = 345;
-const NEAR = 392;
+const HERO = { x: 207, y: 450, s: 1.3 };
+const MATES = [[111, 299], [116, 602]];
+const WALL = 345; // Only the photographs still have a wall
+// Nobody gets past this line, so there is always open ground in front of him
+const NEAR = () => HERO.x + Math.max(250, W * 0.33);
+// The squad walks on with every new crowd. The world slides, they do not.
+let scroll = 0;
+let toWalk = 0;
+let stride = 0;
+function walkOn(dt) {
+  const go = Math.min(toWalk, (90 + toWalk * 3.2) * dt);
+  toWalk -= go;
+  scroll += go;
+  for (const z of line2) z.x -= go;
+  const want = toWalk > 4 ? 1 : 0;
+  stride += (want - stride) * Math.min(1, dt * 9);
+}
 let ctx2 = null;
 function scene() {
   if (run) {
@@ -403,9 +416,16 @@ function scene() {
   const wide = (el('arena').clientWidth || innerWidth) > 760;
   // Match the canvas to the available portrait space without stretching the art.
   const phone = matchMedia('(max-width:950px) and (orientation:portrait)').matches;
-  W = phone && field.clientHeight ? clamp(Math.round(H * field.clientWidth / field.clientHeight), 690, 1280) : wide ? 1280 : 800;
+  // The same size of people on every phone. A shorter one sees less grass, not smaller zombies.
+  H = phone && field.clientHeight ? clamp(Math.round((800 * field.clientHeight) / field.clientWidth), 500, 780) : 620;
+  W = phone ? 800 : wide ? 1280 : 1000;
   const ratio = Math.min(2, ((field.clientWidth || W) / W) * (devicePixelRatio || 1));
   ctx2 = setup(field, W, H, Math.max(0.6, Math.min(1.5, ratio)));
+  makeField(Math.max(0.6, Math.min(1.5, ratio)), W, H);
+  HERO.y = fieldY(0.51);
+  MATES[0][1] = fieldY(0.27);
+  MATES[1][1] = fieldY(0.75);
+  aim = [W * 0.9, HERO.y - 60];
   dress();
   line2 = [];
 }
@@ -417,17 +437,10 @@ const oldBg = document.createElement('canvas');
 let fade = 0;
 function dress() {
   dressed = placeOf(V.stage);
-  const view = { W, H, line: WALL, top: 225, end: 402, row: 26 };
-  const name = places[dressed][0];
-  if (name === 'graveyard') makeScenery(view, bg, fg, 1.25);
-  else makePlace(name, view, bg, fg, 1.25);
+  // Test version: the graveyard is the only place drawn from above so far
 }
 function moveOn(dt) {
   if (placeOf(V.stage) !== dressed) {
-    oldBg.width = bg.width;
-    oldBg.height = bg.height;
-    oldBg.getContext('2d').drawImage(bg, 0, 0);
-    fade = 1;
     dress();
   }
   fade = Math.max(0, fade - dt * 1.8);
@@ -435,6 +448,7 @@ function moveOn(dt) {
 
 function backdrop(h, t) {
   c = ctx2;
+  if (!run) return drawField(scroll, t);
   c.drawImage(bg, 0, 0, W, h);
   if (fade > 0 && !run) {
     c.save();
@@ -492,14 +506,15 @@ const calm = () => (V.boost > 0 ? 1.6 : 1);
 function newcomer(t, i, held) {
   const w = crowds[V.match];
   const n = V.stage;
+  const from = held ? 0 : toWalk;
   if (t.big) {
     const who = bigOne(n);
-    return { id: t.id, x: W * 0.74, y: 356, k: who.k, name: who.name, size: who.scale, tall: who.boss ? 300 : 116 * who.scale, look: n % 4, step: 3.6, speed: 24, phase: 0, hp: t.hp / t.max, flash: 0, push: 0, b: true, boss: !!who.boss, rise: held ? 1 : 0, wait: 0 };
+    return { id: t.id, x: W * 0.8 + from, y: fieldY(0.6), k: who.k, name: who.name, size: who.scale * 0.82, tall: (who.boss ? 300 : 116 * who.scale) * 0.82, look: n % 4, step: 3.6, speed: 24, phase: 0, hp: t.hp / t.max, flash: 0, push: 0, b: true, boss: !!who.boss, rise: held ? 1 : 0, wait: 0 };
   }
-  const front = Math.max(NEAR + 16, W * 0.52);
+  const front = NEAR() + W * 0.06;
   const gap = (W * 0.96 - front) / 7;
   const at = w.x ? w.x(i) / 7.7 * 7 : i;
-  return { id: t.id, x: front + at * gap, y: w.y(i), k: w.k(i, n), look: (i + n + V.chapter.number-1) % 4, size: 1.4, tall: 116, step: w.step, speed: w.speed, phase: w.inStep ? 0 : i * 1.7, hp: t.hp / t.max, flash: 0, push: 0, b: false, rise: held ? 1 : 0, wait: held ? 0 : i * 0.022 };
+  return { id: t.id, x: front + at * gap + from, y: fieldY(0.24 + 0.58 * clamp((w.y(i) - 297) / 87, 0, 1)), k: w.k(i, n), look: (i + n + V.chapter.number-1) % 4, size: 1.1, tall: 92, step: w.step, speed: w.speed, phase: w.inStep ? 0 : i * 1.7, hp: t.hp / t.max, flash: 0, push: 0, b: false, rise: held ? 1 : 0, wait: held ? 0 : i * 0.022 };
 }
 function lineUp(dt) {
   const ts = V.targets;
@@ -508,6 +523,8 @@ function lineUp(dt) {
     const held = waveNow < 0;
     waveNow = V.wave;
     firstId = ts[0].id - (held ? V.size - ts.length : 0);
+    // A strong squad hurries. It never falls behind its own fight
+    if (!held) toWalk = Math.min(420, toWalk + 190);
   }
   const alive = new Map(ts.map((t) => [t.id, t]));
   line2 = line2.filter((z) => alive.has(z.id) || z.doomed);
@@ -532,9 +549,14 @@ function lineUp(dt) {
       z.push -= p;
     }
     z.cold = frozen && !!t;
-    const stop = NEAR + (z.boss ? 60 : 0) + Math.min(spot, 5) * 25;
+    const stop = NEAR() + (z.b ? 70 : 0) + toWalk + Math.min(spot, 7) * 9;
     spot++;
     z.bite = z.x <= stop + 1;
+    // They lean on each other sideways instead of standing in one spot
+    if (!z.b) for (const o of line2) if (o !== z && !o.b && !o.gone) {
+      const ex = z.x - o.x, ey = (z.y - o.y) * 1.5, e = Math.hypot(ex, ey);
+      if (e < 82 && (ex > 0 || (!ex && z.id > o.id))) z.x = Math.min(W - 30 + toWalk, z.x + (82 - e) * Math.min(1, dt * 5));
+    }
     if (!z.cold && z.rise >= 1) {
       if (!z.bite) z.x = Math.max(stop, z.x - z.speed * dt);
       z.phase += z.step * dt * (z.bite ? 0.4 : 1);
@@ -570,11 +592,12 @@ function marcher(z) {
     n = drawOn(document.createElement('canvas'), 220, 280, () => NS.zombie(z.k, 110, 250, { scale: 1.4, phase: (frame * PI) / 8, look: z.look }));
     walks.set(key, n);
   }
-  c.drawImage(n, z.x - 110, z.y - 250, 220, 280);
+  const s = (z.size * depth(z.y)) / 1.4;
+  c.drawImage(n, z.x - 110 * s, z.y - 250 * s, 220 * s, 280 * s);
 }
 function drawZombie(z, t) {
   if (z.wait > 0) return;
-  const live = z.b || z.flash > 0.05 || (z.bite && z.x < NEAR + 30);
+  const live = z.b || z.flash > 0.05 || (z.bite && z.x < NEAR() + 12);
   const up = z.rise < 1;
   if (up) {
     // Climbing out: only what is above the ground shows
@@ -584,7 +607,9 @@ function drawZombie(z, t) {
     c.clip();
   }
   const y = z.y + (1 - z.rise) ** 2 * z.tall * 1.1;
-  if (live) NS.zombie(z.k, z.x, y, { time: t, scale: z.size, phase: z.phase, look: z.look, hp: z.b ? 1 : Math.max(0, z.hp), flash: z.flash, biting: z.bite && !z.cold ? 0.5 + 0.5 * Math.sin(t * 7 + z.id) : 0 });
+  if (z.rise >= 1) castShade(z.x, z.y, z.size * depth(z.y));
+  oval(z.x, z.y + 2, 34 * z.size, 10 * z.size, '#0a182975');
+  if (live) NS.zombie(z.k, z.x, y, { time: t, scale: z.size * depth(z.y), phase: z.phase, look: z.look, hp: z.b ? 1 : Math.max(0, z.hp), flash: z.flash, biting: z.bite && !z.cold ? 0.25 + 0.25 * Math.sin(t * 7 + z.id) : 0 });
   else {
     c.save();
     c.translate(0, y - z.y);
@@ -592,18 +617,18 @@ function drawZombie(z, t) {
     c.restore();
     if (z.hp < 0.985 && !up) {
       c.fillStyle = INK;
-      c.fillRect(z.x - 30, z.y - 134, 60, 10);
+      c.fillRect(z.x - 26, z.y - 110, 52, 9);
       c.fillStyle = '#ff6a6a';
-      c.fillRect(z.x - 28, z.y - 132, 56 * Math.max(0, z.hp), 6);
+      c.fillRect(z.x - 24, z.y - 108, 48 * Math.max(0, z.hp), 5);
     }
   }
   if (up) c.restore();
   if (z.cold) {
     c.save();
     c.globalAlpha = 0.55;
-    path(`M${z.x - 34} ${z.y + 5}L${z.x - 42} ${z.y - 62}L${z.x - 18} ${z.y - 116}L${z.x + 24} ${z.y - 112}L${z.x + 40} ${z.y - 54}L${z.x + 32} ${z.y + 5}Z`, '#9be9ff', '#e6fbff', 3.4);
+    path(`M${z.x - 28} ${z.y + 5}L${z.x - 34} ${z.y - 50}L${z.x - 15} ${z.y - 94}L${z.x + 20} ${z.y - 91}L${z.x + 33} ${z.y - 44}L${z.x + 26} ${z.y + 5}Z`, '#9be9ff', '#e6fbff', 3.4);
     c.restore();
-    line(`M${z.x - 20} ${z.y - 92}L${z.x - 8} ${z.y - 104}M${z.x - 26} ${z.y - 60}L${z.x - 4} ${z.y - 82}`, '#ffffffdd', 4);
+    line(`M${z.x - 16} ${z.y - 75}L${z.x - 6} ${z.y - 85}M${z.x - 21} ${z.y - 49}L${z.x - 3} ${z.y - 67}`, '#ffffffdd', 4);
   }
 }
 
@@ -791,12 +816,12 @@ function walkBy(draw, time, from = -140, to = W + 160) {
 const passes = { car: 1.0, geoffrey: 2.0 };
 const passDelay = (id, x) => ((x + 140) / (W + 300)) * passes[id];
 const casts = {
-  bell(){tune([740,990],.12);add(.8,k=>{for(let j=0;j<3;j++)oval(W*(.42+k*.48)-40*j,290,12+20*k,25+125*k,'#ffffee12','#ffdc68',5)})},
-  stamp(){boom();add(.75,k=>local(W*.68,180+110*Math.min(1,k*5),1.8-k,-.2,()=>{rect(-62,-18,124,36,'#fff0c4','#ce355c',4,4);label('DUE NOW',0,7,24,'#ce355c')}))}
+  bell(){tune([740,990],.12);add(.8,k=>{for(let j=0;j<3;j++)oval(W*(.42+k*.48)-40*j,HERO.y-50,12+20*k,25+125*k,'#ffffee12','#ffdc68',5)})},
+  stamp(){boom();add(.75,k=>local(W*.72,HERO.y-170+110*Math.min(1,k*5),1.8-k,-.2,()=>{rect(-62,-18,124,36,'#fff0c4','#ce355c',4,4);label('DUE NOW',0,7,24,'#ce355c')}))}
   ,
   grenade(e) {
     beep(300, 0.15, 0.04);
-    for (const z of spots(e.targets).slice(0, 1)) lob(HERO.x + 60, 240, z, abilityArt.grenade, (x, y) => (burst(x + 30, y, 120), boom()));
+    for (const z of spots(e.targets).slice(0, 1)) lob(HERO.x + 46, HERO.y - 90, z, abilityArt.grenade, (x, y) => (burst(x + 30, y, 120), boom()));
   },
   freeze() {
     tune([1568, 1319, 1047], 0.05);
@@ -807,26 +832,27 @@ const casts = {
   },
   car() {
     beep(110, 0.9, 0.08, 'sawtooth', 0, 1.7);
-    walkBy((x) => carArt({ foot: () => 372, scale: 1.05, time: clock }, { x, lane: 0 }), passes.car);
+    walkBy((x) => carArt({ foot: () => HERO.y + 34, scale: 0.95, time: clock }, { x, lane: 0 }), passes.car);
     after(0.5, () => (shake = 7));
   },
   flare(e) {
     beep(500, 0.4, 0.05, 'triangle', 0, 2.6);
     const z = inLine(e.target);
-    if (z) lob(HERO.x + 60, 240, z, () => (glow(0, 0, 40, '#ff5a3c'), dot(0, 0, 9, '#fff3b0', '#ff5a3c', 5)), () => {}, 0.3);
+    if (z) lob(HERO.x + 46, HERO.y - 90, z, () => (glow(0, 0, 40, '#ff5a3c'), dot(0, 0, 9, '#fff3b0', '#ff5a3c', 5)), () => {}, 0.3);
   },
   geoffrey(e) {
     tune([392, 330, 392], 0.12);
     const veil = pairOn('geoffrey');
     walkBy((x) => {
-      palSprite('ceo', x, 384, 2.1, clock);
+      const y = HERO.y + 30;
+      palSprite('ceo', x, y, 1.9, clock);
       if (veil) {
         c.save();
         c.globalAlpha = 0.45;
-        path(`M${x + 4} 300Q${x + 34} 288 ${x + 62} 302L${x + 66} 346H${x + 2}Z`, '#ffcf4d', INK, 3);
+        path(`M${x + 4} ${y - 76}Q${x + 31} ${y - 87} ${x + 56} ${y - 74}L${x + 60} ${y - 34}H${x + 2}Z`, '#ffcf4d', INK, 3);
         c.restore();
-        path(`M${x - 8} 304Q${x + 32} 284 ${x + 74} 304Q${x + 32} 316 ${x - 8} 304Z`, '#f7f4ea', INK, 3.6);
-        swarm(x - 70, 300, 12);
+        path(`M${x - 8} ${y - 72}Q${x + 29} ${y - 90} ${x + 67} ${y - 72}Q${x + 29} ${y - 61} ${x - 8} ${y - 72}Z`, '#f7f4ea', INK, 3.6);
+        swarm(x - 70, y - 84, 12);
       }
     }, passes.geoffrey);
   }
@@ -835,10 +861,10 @@ function iceRing(x) {
   add(0.7, (r) => {
     c.save();
     c.globalAlpha = 1 - r;
-    oval(x + 260 * r, 345, 80 + 520 * r, 26 + 90 * r, '#9be9ff33', '#e6fbff', 7);
+    oval(x + 260 * r, HERO.y - 10, 80 + 520 * r, 26 + 90 * r, '#9be9ff33', '#e6fbff', 7);
     for (let i = 0; i < 12; i++) {
       const a = i * 0.55 - 0.9;
-      dot(x + 260 * r + Math.cos(a) * (80 + 520 * r), 335 + Math.sin(a) * (26 + 90 * r), 6, '#ffffff');
+      dot(x + 260 * r + Math.cos(a) * (80 + 520 * r), HERO.y - 20 + Math.sin(a) * (26 + 90 * r), 6, '#ffffff');
     }
     c.restore();
   });
@@ -854,7 +880,7 @@ function swarm(x, y, n) {
 }
 const actArt = {
   encore(){after(2,()=>casts.bell())},
-  arrears(){for(let i=0;i<5;i++)add(1.2,k=>local(W*(.55+i*.08),100+k*320,1,i+k*4,()=>{rect(-12,-18,24,36,'#ffffed',INK,2,1);seg(-8,-7,8,-7,'#b73559',3)}))},
+  arrears(){for(let i=0;i<5;i++)add(1.2,k=>local(W*(.55+i*.08),HERO.y-250+k*300,1,i+k*4,()=>{rect(-12,-18,24,36,'#ffffed',INK,2,1);seg(-8,-7,8,-7,'#b73559',3)}))},
   recorded_delivery(e) {
     const from = mateAt('alf');
     const zs = line2.filter((z) => !z.gone && z.x < W);
@@ -867,7 +893,7 @@ const actArt = {
   live_wire() {},
   roadside_assistance() {
     after(0.9, () => {
-      burst(wreckX(), 330, 90);
+      burst(wreckX(), HERO.y - 20, 90);
       boom();
     });
   },
@@ -883,19 +909,20 @@ function lasting(t) {
   const left = (k) => (f[k] || 0) - V.play;
   const z = line2.find((q) => !q.gone);
   if (left('sentry') > 0) {
-    turretArt({ scale: 1, time: t }, { x: WALL + 62, y: 388, aim: z ? Math.atan2(z.y - 80 - 342, z.x - WALL - 62) : 0, cool: t % 0.2 < 0.08 ? 0.2 : 0, left: 30 });
-    if (z && t % 0.2 < 0.09) tracer(WALL + 105, 338, ...chest(z), '#57caff', 0.9);
+    turretArt({ scale: 0.8, time: t }, { x: HERO.x + 96, y: HERO.y + 62, aim: z ? Math.atan2(z.y - 80 - HERO.y - 25, z.x - HERO.x - 96) : 0, cool: t % 0.2 < 0.08 ? 0.2 : 0, left: 30 });
+    if (z && t % 0.2 < 0.09) tracer(HERO.x + 130, HERO.y + 22, ...chest(z), '#57caff', 0.9);
     if (f.wire) {
       const [x, y] = mateAt('kit');
-      path(`M${x + 30} ${y - 26}Q${(x + WALL) / 2} ${y + 30} ${WALL + 52} 372`, null, INK, 7);
-      path(`M${x + 30} ${y - 26}Q${(x + WALL) / 2} ${y + 30} ${WALL + 52} 372`, null, '#ff8a3c', 3);
+      path(`M${x + 26} ${y - 22}Q${x + 80} ${(y + HERO.y) / 2 + 50} ${HERO.x + 88} ${HERO.y + 50}`, null, INK, 7);
+      path(`M${x + 26} ${y - 22}Q${x + 80} ${(y + HERO.y) / 2 + 50} ${HERO.x + 88} ${HERO.y + 50}`, null, '#ff8a3c', 3);
     }
   }
   if (left('wreck') > 0 && left('wreck') < 3300) {
     const x = wreckX();
-    local(x, 392, 1.15, 0.05, () => yardArt.mo());
-    turretArt({ scale: 0.8, time: t }, { x: x + 34, y: 336, aim: z ? Math.atan2(z.y - 80 - 300, z.x - x - 34) : 0, cool: t % 0.16 < 0.06 ? 0.2 : 0, left: 30 });
-    if (z && t % 0.16 < 0.08) tracer(x + 70, 298, ...chest(z), '#ff8a5c', 0.9);
+    const y = HERO.y + 34;
+    local(x, y, 1, 0.05, () => yardArt.mo());
+    turretArt({ scale: 0.8, time: t }, { x: x + 30, y: y - 50, aim: z ? Math.atan2(z.y - 80 - y + 82, z.x - x - 30) : 0, cool: t % 0.16 < 0.06 ? 0.2 : 0, left: 30 });
+    if (z && t % 0.16 < 0.08) tracer(x + 62, y - 84, ...chest(z), '#ff8a5c', 0.9);
   }
   const marked = left('flare') > 0 && inLine(f.mark);
   if (marked && !marked.gone) {
@@ -1048,16 +1075,16 @@ function show(e) {
       break;
     case 'coins':
     case 'salvage':
-      if (fx.length < 70) loot(Math.min(W - 70, z?.x || inLineFront()), (z?.y || 370) - 40, e.type === 'coins' ? 'money' : 'scrap', e.first ? 9 : z?.b ? 5 : 1);
+      if (fx.length < 70) loot(Math.min(W - 70, z?.x || inLineFront()), (z?.y || HERO.y) - 40, e.type === 'coins' ? 'money' : 'scrap', e.first ? 9 : z?.b ? 5 : 1);
       break;
     case 'drop':
-      gearDrop(e.item, Math.min(W - 130, inLineFront() + 40), 385);
+      gearDrop(e.item, Math.min(W - 130, inLineFront() + 40), HERO.y + 30);
 
       break;
     case 'multi':
       if (e.kills >= 4 && e.source === 'hero' && clock - lastMulti > 1.6) {
         lastMulti = clock;
-        after(0.16, () => float(W * 0.7, 190, e.kills + ' IN ONE GO!', 34, '#ffe570', 0.9));
+        after(0.16, () => float(W * 0.72, HERO.y - 190, e.kills + ' IN ONE GO!', 34, '#ffe570', 0.9));
       }
       break;
     case 'patrol':
@@ -1090,7 +1117,7 @@ function show(e) {
       }
       break;
     case 'levelUp':
-      float(HERO.x + 20, 180, 'LEVEL ' + e.level, 38, '#81f2da', 1.4);
+      float(HERO.x + 20, HERO.y - 170, 'LEVEL ' + e.level, 38, '#81f2da', 1.4);
       tune([659, 880], 0.08);
       break;
     case 'milestone': {
@@ -1271,8 +1298,8 @@ let shot = 0;
 let aim = [900, 260];
 const muzzle = () => {
   const g = tool(V.kit[0]);
-  const a = Math.atan2(aim[1] - 278, aim[0] - HERO.x);
-  return [HERO.x + g.length * HERO.s * Math.cos(a), 281 + g.length * HERO.s * Math.sin(a)];
+  const a = Math.atan2(aim[1] - HERO.y + 54 * HERO.s, aim[0] - HERO.x);
+  return [HERO.x + g.length * HERO.s * Math.cos(a), HERO.y - 53 * HERO.s + g.length * HERO.s * Math.sin(a)];
 };
 function sand(x, y, s) {
   for (let i = 0; i < 3; i++)
@@ -1301,7 +1328,9 @@ function draw(dt) {
     }
     c.restore();
   }
-  yardView(t);
+  // The yard is their camp. They pass it again and again
+  const camp = ((((60 - scroll) % 1920) + 1920 + 900) % 1920) - 900;
+  if (camp < W) local(camp, skyLine() - 96, 0.72, 0, () => yardView(t));
   const gunOf = tool(V.kit[0]);
   const lead = leader();
   if (lead) {
@@ -1313,11 +1342,10 @@ function draw(dt) {
   shot += dt * Math.min(10, V.stats.shots);
   const f = shot % 1;
   if (Math.floor(shot) !== before) beep([460, 300, 125, 195, 100][V.kit[0].w], 0.06, 0.018);
-  sand(WALL, 268, 1.45);
   const hot = V.boost > 0;
   const glowCol = tones[V.rank];
   const list = line2.filter((z) => z.x < W + 100).map((z) => ({ y: z.y, f: () => drawZombie(z, t) }));
-  for (const e of fx) if (!e.front) list.push({ y: 330, f: () => e.draw(clamp((t - e.at) / e.life, 0, 1)) });
+  for (const e of fx) if (!e.front) list.push({ y: HERO.y + 1, f: () => e.draw(clamp((t - e.at) / e.life, 0, 1)) });
   V.crew.forEach((id, i) => {
     if (!id) return;
     const [x, y] = MATES[i];
@@ -1327,44 +1355,49 @@ function draw(dt) {
     list.push({
       y,
       f: () => {
-        oval(x, y + 4, 42, 8, '#12203a88', tones[r.rarity], 3);
+        const size = 0.92 * depth(y);
+        castShade(x, y, size);
+        oval(x, y + 3, 36, 9, '#12203a88', tones[r.rarity], 4);
         if (V.down.includes(id)) {
           c.save();
           c.translate(x + 40, y - 6);
           c.rotate(-1.45);
-          drawRecruit(id, 0, 0, { scale: 0.92, aim: [600, 0], time: t });
+          drawRecruit(id, 0, 0, { scale: size, aim: [600, 0], time: t });
           c.restore();
           for (let k = 0; k < 3; k++) label('★', x - 40 + Math.cos(t * 4 + k * 2.1) * 26, y - 46 + Math.sin(t * 4 + k * 2.1) * 9, 17, '#ffe570', INK, 3);
           return;
         }
         const hop = cheer > t ? Math.abs(Math.sin(t * 9 + i)) * 16 : 0;
-        drawRecruit(id, x, y - hop, { scale: 0.95, aim: cheer > t ? [x + 200, y - 500] : aim, time: t + i, kick });
+        drawRecruit(id, x, y - hop, { scale: size, aim: cheer > t ? [x + 200, y - 500] : aim, time: t + i, kick, step: t * 10 + i * 2, walk: stride });
       }
     });
-    if (s && t - s.at < 0.12 && !V.down.includes(id)) add(0.05, () => tracer(x + 58, y - 52, s.x, s.y, tones[r.rarity], 0.55, 2.4));
+    if (s && t - s.at < 0.12 && !V.down.includes(id)) add(0.05, () => tracer(x + 54, y - 50, s.x, s.y, tones[r.rarity], 0.55, 2.4));
   });
   const hop = cheer > t ? Math.abs(Math.sin(t * 8)) * 14 : 0;
   list.push({
     y: HERO.y,
     f: () => {
-      if (V.rank) glow(HERO.x, 300, 118 + Math.sin(t * 2) * 7, glowCol + '55');
+      // A light of his own, so the eye always finds him
+      castShade(HERO.x, HERO.y, HERO.s);
+      glow(HERO.x, HERO.y - 61, 128, '#53ffe966');
+      if (V.rank) glow(HERO.x, HERO.y - 60, 96 + Math.sin(t * 2) * 7, glowCol + '55');
       if (V.rank > 1)
         for (let i = 0; i < 7; i++) {
           const k = (t * 0.45 + i / 7) % 1;
           c.save();
           c.globalAlpha = 1 - k;
-          dot(HERO.x + Math.sin(i * 2.4 + t) * 74, 380 - k * 190, 3.6, glowCol);
+          dot(HERO.x + Math.sin(i * 2.4 + t) * 62, HERO.y + 8 - k * 160, 3.6, glowCol);
           c.restore();
         }
-      oval(HERO.x, HERO.y + 6, 74, 13, '#12203a88', hot ? '#ffcd51' : V.rank ? glowCol : '#76e4da', 4);
+      oval(HERO.x, HERO.y + 3, 55, 15, '#12203a88', hot ? '#ffcd51' : V.rank ? glowCol : '#76e4da', 4);
       rankFX(t, hot);
-      NS.survivor(HERO.x, HERO.y - hop, { scale: HERO.s, time: t, gun: gunOf, aim: cheer > t ? [HERO.x + 300, -300] : aim, kick: cheer > t ? 0 : 0.09 * (1 - f), outfit });
+      NS.survivor(HERO.x, HERO.y - hop, { scale: HERO.s, time: t, gun: gunOf, aim: cheer > t ? [HERO.x + 300, -300] : aim, kick: cheer > t ? 0 : 0.09 * (1 - f), step: t * 10, walk: stride, outfit });
     }
   });
   list.sort((a, b) => a.y - b.y).forEach((x) => x.f());
   const big = line2.find((z) => z.b && !z.gone);
   if (big) namePlate(big);
-  if (outfit.pal && outfit.pal !== 'none') palSprite(outfit.pal, 300, 398, 1.1, t);
+  if (outfit.pal && outfit.pal !== 'none') palSprite(outfit.pal, HERO.x - 92, HERO.y + 40, 0.95, t);
   if (lead && lead.x < W + 40 && cheer <= t) {
     const col = accents[V.kit[0].w];
     tracer(...muzzle(), ...aim, col, 1 - 3 * f, 4);
@@ -1384,8 +1417,7 @@ function draw(dt) {
     }
   }
   lasting(t);
-  c.drawImage(fg, 0, H - 225, W, 225);
-  fenceFront();
+  drawNear(scroll);
   for (const e of fx) if (e.front) e.draw(clamp((t - e.at) / e.life, 0, 1));
   c.restore();
   drawBanner();
@@ -1569,7 +1601,7 @@ function setting(stage) {
   const i = placeOf(stage);
   if (!sets.has(i)) {
     const a = document.createElement('canvas');
-    const view = { W: 800, H, line: WALL, top: 225, end: 402, row: 26 };
+    const view = { W: 800, H: 470, line: WALL, top: 225, end: 402, row: 26 };
     if (i) makePlace(places[i][0], view, a, document.createElement('canvas'), 1);
     else makeScenery(view, a, document.createElement('canvas'), 1);
     sets.set(i, a);
@@ -1579,7 +1611,7 @@ function setting(stage) {
 // One picture, 480 by 330. b is the big one: {hp, rise, flash, fall}
 function snapshot(o, b, t = 1.2) {
   const who = bigOne(o.stage);
-  c.drawImage(setting(o.stage), 0, 0, 800, H, 0, -8, 480, 345);
+  c.drawImage(setting(o.stage), 0, 0, 800, 470, 0, -8, 480, 345);
   for (let i = 0; i < 6; i++) oval(20 + i * 5, 314 - i * 1.5, 34, 7, '#0a102055');
   const top = who.boss ? 0.86 : 0.78;
   const bx = 366;
@@ -2596,6 +2628,7 @@ function renderShift(dt){
     l.fn();
   }
   moveOn(dt);
+  walkOn(dt * speed);
   lineUp(dt * speed);
   draw(dt * speed);
 }
@@ -2771,23 +2804,23 @@ el('effects').onclick=options;
 function rankFX(t,hot){
  const lead=leader(),gunOf=tool(V.kit[0]);
  const x=HERO.x,y=HERO.y;
- if(V.rank>=1&&(V.visual&1))oval(x,y,80+Math.sin(t*4)*8,16,'#64ffc614','#61ffac88',3);
+ if(V.rank>=1&&(V.visual&1))oval(x,y+3,64+Math.sin(t*4)*6,18,'#64ffc614','#61ffac88',3);
  if(V.rank>=2&&(V.visual&2)&&lead&&cheer<=t){
   const u=(t*2)%1;
-  seg(x+85+u*(lead.x-x-85),y-93+u*(lead.y-60-y+93),x+85+(u+.1)*(lead.x-x-85),y-93+(u+.1)*(lead.y-60-y+93),'#72dfff',4);
+  seg(x+70+u*(lead.x-x-70),y-70+u*(lead.y-50-y+70),x+70+(u+.1)*(lead.x-x-70),y-70+(u+.1)*(lead.y-50-y+70),'#72dfff',4);
  }
  if(V.rank>=3&&(V.visual&4)){
   for(let i=0;i<3;i++){
-   const a=t*2+i*2.1,r=72;
-   const u=x+Math.cos(a)*r,v=y-77+Math.sin(a)*78;
+   const a=t*2+i*2.1,r=58;
+   const u=x+Math.cos(a)*r,v=y-58+Math.sin(a)*60;
    seg(u,v,u+6,v-12,'#de99ff',3);seg(u+6,v-12,u-4,v-8,'#f5dfff',3);
   }
  }
- if(hot&&V.rank>=4&&(V.visual&8))glow(x,y-90,144,'#ffbb4477');
+ if(hot&&V.rank>=4&&(V.visual&8))glow(x,y-66,112,'#ffbb4477');
  if(V.rank>=5&&(V.visual&16)&&V.play%12000<3000){
   c.save();c.globalAlpha=.48;
-  NS.survivor(x-43,y-33,{scale:HERO.s,time:t,gun:gunOf,aim,kick:.05,outfit});
-  c.restore();seg(x-8,y-112,W*.68,y-93,'#ff617b99',4);
+  NS.survivor(x-36,y-26,{scale:HERO.s,time:t,gun:gunOf,aim,kick:.05,outfit});
+  c.restore();seg(x-8,y-90,W*.68,y-70,'#ff617b99',4);
  }
 }
 let lastSignature=-10;
@@ -2795,7 +2828,7 @@ function signature(id){
  const gunOf=tool(V.kit[0]);
  const bit={'Power shot':2,'Arc charge':4,'Gold rush':8,Afterimage:16}[id];
  if(bit&&!(V.visual&bit))return;
- const x=inLineFront(),y=320;
+ const x=inLineFront(),y=HERO.y-40;
  if(id==='Special Delivery'||id==='Overdue'){
   const parcel=id==='Overdue';
   add(.55,k=>local(x,Math.min(1,k*2)*y,parcel?.67:1,k-.45,()=>{
@@ -2803,13 +2836,13 @@ function signature(id){
   }));after(.26,()=>burst(x,y,80));
  }else if(['Wrong Number','Annual Leave','Helping Hands'].includes(id)){
   add(.45,k=>{c.save();c.globalAlpha=.85*(1-k);
-   if(id==='Helping Hands'){for(let j=0;j<2;j++){dot(275,172+j*44,15,'#ffce9d',INK,3);rect(280,160+j*44,43,16,'#97d9ff',INK,3,4)}}
-   else NS.survivor(300,270,{scale:1.1,gun:gunOf,time:clock,aim,outfit});
-   seg(316,176,x,y,'#ffe878',5);c.restore()});
+   if(id==='Helping Hands'){for(let j=0;j<2;j++){dot(275,HERO.y-150+j*44,15,'#ffce9d',INK,3);rect(280,HERO.y-162+j*44,43,16,'#97d9ff',INK,3,4)}}
+   else NS.survivor(HERO.x+70,HERO.y-50,{scale:1,gun:gunOf,time:clock,aim,outfit});
+   seg(HERO.x+90,HERO.y-106,x,y,'#ffe878',5);c.restore()});
  }else if(id==='Gold rush'||id==='Last Orders'){
   for(let i=0;i<3;i++)after(.09*i,()=>burst(x+i*50,y,100));
- }else if(id==='Arc charge')add(.55,k=>seg(250,277,x,y-100*k,'#ce75ff',6));
- if(clock-lastSignature>2.2){lastSignature=clock;float(305,165,id.toUpperCase(),22,'#ffe195')}
+ }else if(id==='Arc charge')add(.55,k=>seg(HERO.x+60,HERO.y-70,x,y-100*k,'#ce75ff',6));
+ if(clock-lastSignature>2.2){lastSignature=clock;float(HERO.x+40,HERO.y-165,id.toUpperCase(),22,'#ffe195')}
 }
 
 const caseNames=['Lone worker','Power cut','No overtime authorised'];

@@ -285,7 +285,7 @@ nav button.side:not(.on){background:linear-gradient(#394768,#253250)}
 @media(max-width:950px) and (orientation:portrait){
  #stage:not(.active){overflow:hidden;padding-top:env(safe-area-inset-top)}
  #stage:not(.active) #arena,#stage:not(.active) #skills,#strip,#tools{flex:none}
- #stage:not(.active) #field{height:min(68vw,32dvh,max(102px,100dvh - 392px - env(safe-area-inset-top) - env(safe-area-inset-bottom)))}
+ #stage:not(.active) #field{height:min(95vw,calc(62dvh - 170px),max(130px,100dvh - 392px - env(safe-area-inset-top) - env(safe-area-inset-bottom)))}
  #skills #auto{min-width:46px}
  #skills .slot .name{line-height:1;white-space:normal}
  #skills .slot{height:clamp(54px,7.4dvh,64px)}
@@ -319,7 +319,7 @@ nav button.side:not(.on){background:linear-gradient(#394768,#253250)}
  #desk{scroll-padding-top:5px}
  #desk .up{margin-top:3px;padding:4px}
  #desk #you{padding-block:3px}
- #stage:not(.active) #field{height:min(66vw,31dvh,max(94px,100dvh - 428px - env(safe-area-inset-top) - env(safe-area-inset-bottom)))}
+ #stage:not(.active) #field{height:min(95vw,calc(62dvh - 170px),max(120px,100dvh - 428px - env(safe-area-inset-top) - env(safe-area-inset-bottom)))}
  #beta span{font-size:10px}
  #tools button{min-height:32px;font-size:13px}
  #tools svg{width:14px;height:14px}
@@ -361,4 +361,5 @@ nav button.side:not(.on){background:linear-gradient(#394768,#253250)}
 <script data-cfasync="false" src="art-kit.js"></script>
 <script data-cfasync="false" src="nightshift-050-core.js?v=081r1"></script>
 <script data-cfasync="false" src="nightshift-050-art.js?v=081r1"></script>
+<script data-cfasync="false" src="nightshift-050-field.js?v=082t1"></script>
 <script data-cfasync="false" src="nightshift-050-view.js?v=081r1"></script></body></html>
