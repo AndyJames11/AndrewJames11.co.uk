@@ -147,7 +147,7 @@ test('full bag and auto-scrap do not eat locked equipment',()=>{
  assert.equal(s.auto,true);assert.ok(s.drops>0);assert.deepEqual(load(save(s),s.at),s);
 });
 test('24 hours banked once, no backlog, searches and first reveals retained',()=>{
- const s=fresh(),day=86400000;
+ const s=fresh(),day=21600000;
  const [report]=advance(s,day*2,false);
  assert.equal(report.elapsed,day);assert.equal(s.play,day);
  assert.deepEqual(report.recruits,Object.keys(s.team));assert.ok(s.team.alf&&s.team.dot);
@@ -601,4 +601,15 @@ test('moving to a new exponent keeps real prices and all new earnings',()=>{
  const before=s.coins,q=C.quote(s,'rate',10);ok(s,'buy',{id:'rate',n:10});
  assert.ok(Math.abs((before-s.coins)/q.cost-1)<1e-5);
  assert.equal(load(save(s),s.at).cashExp,90);
+});
+
+test('he works six hours by himself, and every rank makes the shift longer',()=>{
+ const hours=[6,7,8,9,10,12].map((h,rank)=>{
+  const s=fresh();s.rank=rank;s.grandfather=rank;
+  const [report]=advance(s,3*86400000,false);
+  assert.ok(report.full);assert.equal(view(s).at,3*86400000);
+  return report.elapsed/3600000;
+ });
+ assert.deepEqual(hours,[6,7,8,9,10,12]);
+ const s=fresh();assert.equal(advance(s,3600000,false)[0].full,false);
 });

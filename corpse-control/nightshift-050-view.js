@@ -208,6 +208,15 @@ function wakeSound() {
   audio?.resume();
 }
 document.addEventListener('pointerdown', wakeSound);
+// Quick taps on the upgrades must never zoom the page on an iPhone. Safari asks in three different ways
+for (const kind of ['gesturestart', 'gesturechange', 'dblclick']) document.addEventListener(kind, (e) => e.preventDefault(), { passive: false });
+let lastTap = 0;
+document.addEventListener('touchend', (e) => {
+  const quick = e.timeStamp - lastTap < 350;
+  lastTap = e.timeStamp;
+  // Live buttons look after themselves. It is the gaps and the greyed out ones that zoom
+  if (quick && e.cancelable && !e.target.closest('button:not(:disabled),a,select,input,canvas')) e.preventDefault();
+}, { passive: false });
 
 // ---------- Small pictures ----------
 const original = fittedGun;
@@ -1545,7 +1554,7 @@ function report(e, before) {
   const pinned = byId(C.recruits, V.pin);
   const bestFind = V.bag.filter(o => o.id > Math.max(4,...before.bag.concat(before.kit).map(x=>x.id))).sort((a,b)=>b.r-a.r || b.value-a.value)[0];
   const highlight = bestFind ? '<div class="info"><small>Best find</small><b style="color:' + tones[bestFind.r] + '">' + C.rarities[bestFind.r] + ' ' + bestFind.name + '</b> · Lv ' + bestFind.level + '</div>' : '';
-  const go = open('Shift report', '<small>While you were away · ' + span(e.elapsed / 1000) + '</small><div class="tallies"><div><b>' + fmt(e.kills) + '</b>zombies</div><div><b>$' + fmt(e.cents / 100,e.unit) + '</b>earned</div><div><b>' + e.drops + '</b>found</div><div><b>' + e.stages + '</b>' + (e.stages === 1 ? 'stage' : 'stages') + '</div></div>' + (posters.length ? '<div class="info"><small>Search update</small><ul>' + posters.join('') + '</ul>' + (pinned && !e.recruits.length ? '<p>Still looking for ' + pinned.name + '.</p>' : '') + '</div>' : pinned ? '<p>The search goes on for ' + pinned.name + '.</p>' : '') + highlight + (V.promotion ? '<p class="centre">A sealed catalyst is waiting.</p>' : ''));
+  const go = open('Shift report', '<small>While you were away · ' + span(e.elapsed / 1000) + '</small>' + (e.full ? '<p class="centre">That is a full shift. ' + (V.awayHours < 12 ? 'Each new rank lets him work longer, up to 12 hours.' : 'He clocked off after 12 hours.') + '</p>' : '') + '<div class="tallies"><div><b>' + fmt(e.kills) + '</b>zombies</div><div><b>$' + fmt(e.cents / 100,e.unit) + '</b>earned</div><div><b>' + e.drops + '</b>found</div><div><b>' + e.stages + '</b>' + (e.stages === 1 ? 'stage' : 'stages') + '</div></div>' + (posters.length ? '<div class="info"><small>Search update</small><ul>' + posters.join('') + '</ul>' + (pinned && !e.recruits.length ? '<p>Still looking for ' + pinned.name + '.</p>' : '') + '</div>' : pinned ? '<p>The search goes on for ' + pinned.name + '.</p>' : '') + highlight + (V.promotion ? '<p class="centre">A sealed catalyst is waiting.</p>' : ''));
   if (V.promotion) go('Inspect vial', inspectVial, 'gold');
   if (bestFind) go('See find', () => detail(bestFind.id));
   go('Continue', shut, 'green');
@@ -2171,7 +2180,7 @@ el('route').onclick = () => {
   else go('Done', shut, 'green');
 };
 el('help').onclick = () => {
-  const go = open('How Night Shift works', '<p>Tap Advanced for four more upgrades. Critical damage unlocks double, triple and mega hits at levels 25, 100 and 200. Their colours are orange, red and purple. Loot luck improves Legendary gear rolls, never catalysts.</p><p>Each chapter lasts 100 stages. After trillions come Qa, Qi and larger units. Change notation in Effects.</p><ul class="guide"><li><b>Your survivor fights by himself,</b> also while you are away, for up to 24 hours.</li><li><b>Spend cash under the fight.</b> Hold a button to keep buying. Every 25 levels is a big jump, and there is no last level.</li><li><b>Every stage</b> is three crowds and one big zombie. Beat him within 30 seconds. If he wins you lose nothing, and you go back for him when you are stronger.</li><li><b>Every kill rolls for loot.</b> Even your first zombie can drop Legendary gear. Long dry spells improve your odds. Much earlier stages have worse odds. Automatic retreats protect your drops.</li><li><b>Photo wall:</b> every big win gets a photograph. Open one to fight him again and see how far you have come.</li><li><b>Pin a missing person</b> on the noticeboard. You find clues, then things of theirs, then them.</li><li><b>Double Acts:</b> each recruit changes how one of your abilities works. Have both in use and it happens by itself.</li><li><b>Catalysts</b> change your survivor permanently. Find one on a zombie and break the seal under Survivor.</li><li><b>Better gear</b> puts on the best things you have found for this stage.</li></ul>');
+  const go = open('How Night Shift works', '<p>Tap Advanced for four more upgrades. Critical damage unlocks double, triple and mega hits at levels 25, 100 and 200. Their colours are orange, red and purple. Loot luck improves Legendary gear rolls, never catalysts.</p><p>Each chapter lasts 100 stages. After trillions come Qa, Qi and larger units. Change notation in Effects.</p><ul class="guide"><li><b>Your survivor fights by himself,</b> also while you are away, for up to ' + V.awayHours + ' hours. Each rank adds more, up to 12.</li><li><b>Spend cash under the fight.</b> Hold a button to keep buying. Every 25 levels is a big jump, and there is no last level.</li><li><b>Every stage</b> is three crowds and one big zombie. Beat him within 30 seconds. If he wins you lose nothing, and you go back for him when you are stronger.</li><li><b>Every kill rolls for loot.</b> Even your first zombie can drop Legendary gear. Long dry spells improve your odds. Much earlier stages have worse odds. Automatic retreats protect your drops.</li><li><b>Photo wall:</b> every big win gets a photograph. Open one to fight him again and see how far you have come.</li><li><b>Pin a missing person</b> on the noticeboard. You find clues, then things of theirs, then them.</li><li><b>Double Acts:</b> each recruit changes how one of your abilities works. Have both in use and it happens by itself.</li><li><b>Catalysts</b> change your survivor permanently. Find one on a zombie and break the seal under Survivor.</li><li><b>Better gear</b> puts on the best things you have found for this stage.</li></ul>');
   go('Got it', shut, 'green');
 };
 el('levelbar').onclick = () => {

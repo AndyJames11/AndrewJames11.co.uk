@@ -22,7 +22,7 @@
 // Render hits from damage.amount (already capped to HP), not a second roll.
 // Targets have id, hp, max, boss. IDs can leave and return when parking a stage.
 // advance(s, now, false) on initial load. Pass true for subsequent heartbeats.
-// Trust five minutes per gap. Bank 24h. Long gaps return one summary.
+// Trust five minutes per gap. Bank awayHours(s): 6 to start, up to 12 by rank. Long gaps return one summary.
 // view.hourly is base cash/hr. coins events distribute income already earned.
 // view.promotions queues ceremonies. act('ackPromotion',{id:rank}) after presenting.
 // Each fight stores falls [{id,time}] in ms after arrival. Pre-camera ranks
@@ -241,6 +241,8 @@ function goal(n){
  return 39*(!unit?1.13**(n-1):exp((n-1)*LG-unit*LN))*wall*ramp;
 }
 const WAVES=4,CROWD=8;
+// How long he keeps going by himself. Every rank buys a longer shift.
+const awayHours=s=>[6,7,8,9,10,12][s.rank]||6;
 const isBoss=n=>n===3||n%5===0;
 // Fair fight lengths: about a second for each zombie, then the big one.
 const bigOne=n=>n%10===0?15:n%5===0?11:n===3?8:6;
@@ -261,7 +263,7 @@ function view(s){
  const posters=recruits.map(r=>({id:r.id,progress:s.search[r.id]/r.search,clues:Math.floor(4*s.search[r.id]/r.search),found:!!s.team[r.id],level:s.team[r.id]||0,pinned:s.pin===r.id,ready:s.search[r.id]>=r.search&&!s.team[r.id]}));
  const cards=abilities.map((a,i)=>({id:a.id,...copies(s.cards[a.id]||0),remaining:Math.max(0,(s.cool[a.id]||0)-s.at),act:s.crew.includes(recruits[i].id)?acts[i].id:null}));
  return copy({files:s.files,cases:s.cases,discovered:s.discovered,visual:s.visual,at:s.at,started:s.started,play:s.play,stage:n,cleared:s.cleared,farm:s.farm,hold:s.hold,step:s.step,patrols:WAVES,size:size(s),progress:(s.step+s.progress)/WAVES,
- pay:2,chapter:chapter(n),cashExp:s.cashExp,bonus:wage(frontier),transitionCents:s.transitionCents,
+ pay:2,awayHours:awayHours(s),chapter:chapter(n),cashExp:s.cashExp,bonus:wage(frontier),transitionCents:s.transitionCents,
  records:s.records,promotions:s.promotions,rematch:s.replay||null,block:s.block||null,bossLeft:s.boss||s.step===WAVES-1?Math.max(0,BOSS_TIME-(s.play-s.waveAt)):null,wave:s.wave,
  tuning:s.tuning.map((level,w)=>({w,level,cost:price(level),unlocked:s.cleared>=25,follow:follow(level),next:follow(level+1)})),
  type:types[formation(n)],match:formation(n),goal:goal(n),frontier:{stage:frontier,unit:combatExp(frontier),power:stats(s,frontier).power,goal:goal(frontier),match:formation(frontier)},stats:st,targets:s.targets,walkSpeed:1,boss:s.boss,down:s.down,
@@ -898,7 +900,7 @@ function advance(s,now,open,quiet=false){
   return out;
  }
  if(!s.started){s.at=now;return []}
- const delta=now-s.at,elapsed=Math.min(delta,86400000);
+ const delta=now-s.at,most=awayHours(s)*3600000,elapsed=Math.min(delta,most);
  const live=open===true?Math.min(delta,300000):open===false||delta>130000?0:delta;
  const summary=delta>130000||open===false,out=summary||quiet?null:[];
  const beforeUnit=s.cashExp;
@@ -910,7 +912,7 @@ function advance(s,now,open,quiet=false){
  s.rem=budget%500;s.at=now;s.away=false;
  if(!summary)return out||[];
  s.displayCash=s.displayXp=0;
- return [{type:'returned',at:now,source:'hero',target:null,elapsed,live,unit:s.cashExp,cents:s.coins*100+s.cents-shift(before[0],beforeUnit-s.cashExp),kills:s.total-before[1],drops:s.drops-before[2],scrap:s.scrap-before[3],stages:s.cleared-before[4],recruits:Object.keys(s.team).filter(id=>!before[5].includes(id))}];
+ return [{type:'returned',at:now,source:'hero',target:null,elapsed,full:delta>=most,live,unit:s.cashExp,cents:s.coins*100+s.cents-shift(before[0],beforeUnit-s.cashExp),kills:s.total-before[1],drops:s.drops-before[2],scrap:s.scrap-before[3],stages:s.cleared-before[4],recruits:Object.keys(s.team).filter(id=>!before[5].includes(id))}];
 }
 function act(s,name,details={},now=s.at){
  const events=advance(s,now),{id,index,on,ids,w,wave}=details;
