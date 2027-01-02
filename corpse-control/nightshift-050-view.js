@@ -758,9 +758,12 @@ function drawZombie(z, t) {
   }
 }
 
-// Name, health and how long you have
+// Only the big zombie at the end of a stage you have not cleared can beat you, by lasting 30 seconds
+const FIGHT = 30000;
+const canLose = () => !!V.cleared && V.stage > V.cleared && V.bossLeft !== null && !!V.targets[0]?.big;
+const toWin = (left) => Math.max(1, Math.ceil((1 / (1 - Math.min(0.99, left)) - 1) * 100));
 function namePlate(z) {
-  const left = V.bossLeft === null ? null : Math.ceil(V.bossLeft / 1000);
+  if (canLose()) return deadline(z);
   const wide = z.boss ? 300 : 220;
   // A boss has the top of the picture to himself, between the two boxes
   const x = z.boss ? W * 0.56 : clamp(z.x, wide / 2 + 20, W - wide / 2 - 20);
@@ -771,7 +774,31 @@ function namePlate(z) {
   rect(x - wide / 2, y + 10, wide, 15, '#101830', INK, 4, 7);
   const w = (wide - 6) * clamp(z.hp, 0, 1);
   if (w > 3) rect(x - wide / 2 + 3, y + 13, w, 9, z.hp > 0.5 ? '#ff8a5c' : z.hp > 0.2 ? '#ffb347' : '#ff5f7a', null, 0, 4);
-  if (left !== null && left <= 20 && V.targets[0]?.big) label(left + 's', x + wide / 2 + 24, y + 27, left <= 10 ? 28 : 22, left <= 10 ? '#ff5f7a' : '#cfd9f5', INK, 5);
+  c.restore();
+}
+// Two bars the same length. His has to run out before yours does, so whichever is shorter is winning.
+function deadline(z) {
+  const time = clamp(V.bossLeft / FIGHT, 0, 1);
+  const hp = clamp(z.hp, 0, 1);
+  const secs = Math.ceil(V.bossLeft / 1000);
+  const ahead = hp <= time;
+  const wide = 400;
+  const x = W * 0.535;
+  const from = x - wide / 2;
+  c.save();
+  c.globalAlpha = Math.min(1, z.rise * 1.5);
+  rect(from - 16, 6, wide + 32, 158, '#10162be8', '#080f20', 4, 14);
+  label(z.name, x, 28, 31, z.boss ? '#ff9c8a' : '#fff7da', INK, 5);
+  const bar = (y, k, col, words) => {
+    rect(from, y, wide, 34, '#1d2745', INK, 3, 9);
+    if (k * (wide - 6) > 4) rect(from + 3, y + 3, k * (wide - 6), 28, col, null, 0, 7);
+    label(words, x, y + 18, 27, '#ffffff', INK, 5);
+  };
+  bar(49, hp, '#e8505f', 'Health ' + Math.max(1, Math.ceil(hp * 100)) + '%');
+  bar(89, time, secs <= 10 ? '#e88a25' : '#3c86d8', 'Time ' + secs + 's');
+  // The opening seconds say nothing about how it will end
+  const word = time > 0.9 ? 'Beat it before time runs out' : ahead ? 'You are winning' : 'Too slow';
+  label(word, x, 144, 28, time > 0.9 ? '#cfd9f5' : ahead ? '#a8f060' : '#ff8d7a', INK, 4);
   c.restore();
 }
 
@@ -1224,8 +1251,10 @@ function show(e) {
     case 'failed': {
       const who = bigOne(e.stage).name;
       const left = Math.max(1, Math.ceil(e.left * 100));
-      banner(left <= 25 ? 'SO CLOSE!' : who.toUpperCase() + ' GOT AWAY', left <= 25 ? 'HE HAD ' + left + '% LEFT' : left + '% HEALTH LEFT', '#ffb347', 2.4);
-      say('Nothing lost. You fight easier zombies and go back for ' + who + ' when you are stronger.');
+      banner(left <= 25 ? 'SO CLOSE!' : 'OUT OF TIME', who.toUpperCase() + ' HAD ' + left + '% HEALTH LEFT', '#ffb347', 3.4);
+      // Once the banner has gone, so they never sit on top of each other
+      const need = toWin(e.left);
+      after(3.5, () => say('You get 30 seconds for the last zombie of a new stage. About ' + need + '% more damage would have won it. Nothing is lost.'));
       tune([392, 330, 262], 0.12);
       break;
     }
@@ -2348,7 +2377,7 @@ el('route').onclick = () => {
   else go('Done', shut, 'green');
 };
 el('help').onclick = () => {
-  const go = open('How Night Shift works', '<p>Tap Advanced for four more upgrades. Critical damage unlocks double, triple and mega hits at levels 25, 100 and 200. Their colours are orange, red and purple. Loot luck improves Legendary gear rolls, never catalysts.</p><p>Each chapter lasts 100 stages. After trillions come Qa, Qi and larger units. Change notation in Effects.</p><ul class="guide"><li><b>Your survivor fights by himself,</b> also while you are away, for up to ' + V.awayHours + ' hours. Each rank adds more, up to 12.</li><li><b>Spend cash under the fight.</b> Hold a button to keep buying. Every 25 levels is a big jump, and there is no last level.</li><li><b>Every stage</b> is three crowds and one big zombie. Beat him within 30 seconds. If he wins you lose nothing, and you go back for him when you are stronger.</li><li><b>Every kill rolls for loot.</b> Even your first zombie can drop Legendary gear. Long dry spells improve your odds. Much earlier stages have worse odds. Automatic retreats protect your drops.</li><li><b>Photo wall:</b> every big win gets a photograph. Open one to fight him again and see how far you have come.</li><li><b>Pin a missing person</b> on the noticeboard. You find clues, then things of theirs, then them.</li><li><b>Double Acts:</b> each recruit changes how one of your abilities works. Have both in use and it happens by itself.</li><li><b>Catalysts</b> change your survivor permanently. Find one on a zombie and break the seal under Survivor.</li><li><b>Better gear</b> puts on the best things you have found for this stage.</li></ul>');
+  const go = open('How Night Shift works', '<p>Tap Advanced for four more upgrades. Critical damage unlocks double, triple and mega hits at levels 25, 100 and 200. Their colours are orange, red and purple. Loot luck improves Legendary gear rolls, never catalysts.</p><p>Each chapter lasts 100 stages. After trillions come Qa, Qi and larger units. Change notation in Effects.</p><ul class="guide"><li><b>Your survivor fights by himself,</b> also while you are away, for up to ' + V.awayHours + ' hours. Each rank adds more, up to 12.</li><li><b>Spend cash under the fight.</b> Hold a button to keep buying. Every 25 levels is a big jump, and there is no last level.</li><li><b>Every stage</b> is three crowds and one big zombie. The crowds cannot beat you. On a new stage you have 30 seconds to beat the big one, and two bars show his health against your time. If time runs out you lose nothing, and you go back when you are stronger.</li><li><b>Every kill rolls for loot.</b> Even your first zombie can drop Legendary gear. Long dry spells improve your odds. Much earlier stages have worse odds. Automatic retreats protect your drops.</li><li><b>Photo wall:</b> every big win gets a photograph. Open one to fight him again and see how far you have come.</li><li><b>Pin a missing person</b> on the noticeboard. You find clues, then things of theirs, then them.</li><li><b>Double Acts:</b> each recruit changes how one of your abilities works. Have both in use and it happens by itself.</li><li><b>Catalysts</b> change your survivor permanently. Find one on a zombie and break the seal under Survivor.</li><li><b>Better gear</b> puts on the best things you have found for this stage.</li></ul>');
   go('Got it', shut, 'green');
 };
 el('levelbar').onclick = () => {
@@ -2441,7 +2470,11 @@ function paintTop() {
   const w = V.kit[0];
   const b = V.block;
   const tip = b && V.farm && !V.hold ? ' ' + advice() : '';
-  if (b && V.farm && !V.hold) txt('match', bigOne(b.stage).name + ' beat you with ' + Math.max(1, Math.ceil(b.left * 100)) + '% health left. Get ' + Math.max(1, Math.ceil((Math.min(V.frontier.goal, b.power * 1.1) / V.frontier.power - 1) * 100)) + '% stronger and you go back for more.' + tip);
+  const again = b ? Math.max(1, Math.ceil((Math.min(V.frontier.goal, b.power * 1.1) / V.frontier.power - 1) * 100)) : 0;
+  const enough = b ? Math.max(1, Math.ceil((b.power / (1 - Math.min(0.99, b.left)) / V.frontier.power - 1) * 100)) : 0;
+  // Say why you are back on an easier stage, where you are looking
+  if (b && V.farm && !V.hold) txt('chapter', 'Next try at stage ' + b.stage + ': +' + again + '% power');
+  if (b && V.farm && !V.hold) txt('match', 'Time ran out on stage ' + b.stage + ' with ' + bigOne(b.stage).name + ' on ' + Math.max(1, Math.ceil(b.left * 100)) + '% health. You need about ' + enough + '% more power to win. You have another go every time you gain 10%.' + tip);
   else txt('match', w.w === V.match ? C.types[V.match] + ': your ' + w.name + ' does ' + (w.r === 4 ? 85 : 50) + '% more damage' : C.types[V.match] + ': a ' + C.weapons[V.match] + ' does 50% more damage');
   document.querySelector('[data-tab=gear]').classList.toggle('news', better());
   document.querySelector('[data-tab=you]').classList.toggle('news', !!V.promotion);
