@@ -15,8 +15,15 @@ const muzzleAt = {
   aug: 72,
   ninety: 55,
   single: 66,
+  tube: 59,
+  overdue: 79,
+  wrong: 83,
+  orders: 70,
+  leave: 87,
+  special: 72,
 };
 const shiftInk = {
+  gold: '#ffc444',
   steel: '#434b66',
   silver: '#a7b8ce',
   ice: '#eeffff',
@@ -78,6 +85,99 @@ const shiftInk = {
   },
 };
 const armoury = {
+  tube(t = 0) {
+    const { box, grip, steel } = shiftInk;
+    grip();
+    box(21, 4, 10, 16, steel);
+    line('M3 -10V-22H15V-10M38 -12V-19', INK, 4);
+    box(-35, -13, 89, 22, '#627343', 4);
+    path('M-30 -12L-42 -19V15L-30 8Z', steel);
+    box(-21, -14, 14, 24, '#373c4b');
+    box(45, -17, 14, 30, steel, 3);
+    seg(51, -12, 51, 8, '#c599ff', 4);
+    seg(0, -8, 36, -8, '#b8ca7a', 3);
+    line('M3 4L8 -3M13 4L18 -3', '#323a29', 4);
+  },
+  overdue(t = 0) {
+    const { box, grip, steel, gold } = shiftInk;
+    grip();
+    path('M-37 -9H-11L-5 -4V3L-21 5L-35 14Z', '#824327');
+    line('M-33 7L-23 0H-12', gold, 4);
+    path('M14 4L30 3L34 23L17 24Z', steel);
+    seg(20, 19, 30, 18, gold, 4);
+    box(46, -5, 29, 6, steel);
+    box(69, -7, 10, 10, gold);
+    path('M-13 -11H28L37 -8H55V4H29L26 9H13L9 4H-13Z', gold);
+    box(29, -9, 24, 13, '#914923');
+    line('M-6 -11V-16H1M52 -9V-18L57 -10', INK, 4);
+    seg(-6, -5, 16, -5, INK, 4);
+    seg(-6, -6, 0, -6, '#fff7bf', 2);
+    for (let i = 0; i < 3; i++) seg(34 + i * 6, 0, 36 + i * 6, -5, '#ffcc63', 3);
+  },
+  wrong(t = 0) {
+    const { box, grip, hinge, gold, steel } = shiftInk;
+    hinge();
+    grip();
+    box(37, -6, 44, 8, steel);
+    box(71, -9, 12, 13, gold);
+    line('M28 -12L33 -22H49L53 -11M53 3L69 16M53 4L61 19', INK, 4);
+    box(12, 3, 25, 21, '#615134', 4);
+    box(-12, -13, 48, 20, gold);
+    box(30, -11, 29, 17, steel);
+    for (let x = 35; x < 58; x += 7) seg(x, -6, x, -1, gold, 3);
+    seg(-6, -7, 22, -7, '#fff0a2', 3);
+    for (let i = 0; i < 5; i++)
+      local(7 + i * 5, 3 + i * i * 0.88, 1, -0.64 + i * 0.45, () => {
+        box(-3, -6, 6, 13, '#ed8f2e', 1);
+        seg(0, -4, 0, 0, '#fff398', 3);
+      });
+  },
+  orders(t = 0) {
+    const { box, gold } = shiftInk;
+    path('M-39 -6L-20 -8L3 -4L7 4L-3 17L-12 13L-10 7L-36 16Z', '#89422c');
+    line('M-35 -3L-34 10', gold, 4);
+    line('M0 9Q10 20 17 5', INK, 3);
+    box(4, -13, 66, 11, gold);
+    box(4, -2, 66, 10, '#df8b26');
+    seg(22, -9, 64, -9, '#fff2a7', 3);
+    box(-7, -11, 25, 19, gold);
+    dot(4, -2, 4, '#b35f19', INK, 2);
+    box(22, 6, 22, 7, '#884524');
+    local(49, 7, 1, 0.14 * Math.sin(3 * t), () => {
+      dot(0, 17, 4, gold, INK, 2);
+      path('M-12 15Q-7 12 -7 6Q0 -5 7 6Q7 12 12 15Z', gold, INK, 2.5);
+      seg(-3, 7, -4, 11, '#fff8bf', 3);
+    });
+  },
+  leave(t = 0) {
+    const { box, gold, steel } = shiftInk;
+    path('M-33 -7H-13L-3 -3H49L44 4H12L5 7L-4 17L-12 13L-8 5L-31 12Z', '#83432a');
+    line('M-29 5L-14 0M-2 9Q7 16 14 4', INK, 3);
+    box(20, -5, 67, 6, gold);
+    box(-9, -9, 41, 12, gold);
+    line('M0 -10V-16M20 -10V-16', INK, 5);
+    box(-11, -23, 43, 9, steel);
+    box(-13, -25, 9, 13, gold);
+    path('M24 -23L39 -28V-9L24 -14Z', gold);
+    seg(34, -22, 34, -15, '#fff3be', 3);
+    seg(-5, -4, -12, 4, INK, 4);
+    dot(-13, 5, 4, gold, INK, 2);
+    seg(82, -6, 82, -10, INK, 3);
+  },
+  special(t = 0) {
+    const { box, grip, gold, steel } = shiftInk;
+    shiftInk.hinge();
+    grip();
+    box(-10, -13, 65, 21, steel);
+    box(34, -16, 33, 28, gold, 5);
+    box(60, -19, 12, 34, steel);
+    seg(65, -14, 65, 10, gold, 4);
+    box(8, -23, 26, 10, gold);
+    box(9, -4, 35, 28, '#a65d26', 3);
+    line('M14 0L39 19M39 0L14 19', gold, 4);
+    for (const x of [10, 39]) rect(x, -2, 4, 24, '#ffdf78');
+    seg(-4, -8, 24, -8, gold, 3);
+  },
   scar(t = 0) {
     shiftInk.rifle(t, false);
   },
@@ -270,6 +370,80 @@ function shiftFist(base, edge) {
 }
 // art-kit.js already declares wardrobe for the survivor customiser.
 const shiftWardrobe = {
+  sunday(t = 0, tone = '#57caff') {
+    line('M-22 3L-3 23L14 3M-2 22H8', INK, 4);
+    path('M-30 -3Q-25 -25 1 -23Q23 -21 27 -4L31 3L14 1L-14 11L-26 9Z', '#e2e7ef', INK, 4);
+    path('M-28 -2L-11 0L13 -7L25 -4L29 1L14 0L-14 10L-25 9Z', tone, INK, 2);
+    line('M-20 -8L-9 -14M-5 -9L5 -16M10 -10L15 -13', INK, 5);
+    rect(-7, 18, 10, 7, tone, INK, 2, 2);
+  },
+  puffer(t = 0, tone = '#88ea8a') {
+    path('M-17 -14L-20 -21Q0 -30 20 -21L17 -14L11 -8L-11 -8Z', tone);
+    for (const d of [-1, 1])
+      local(0, 0, 1, 0, () => {
+        c.scale(d, 1);
+        path('M1 -10L13 -21L20 -17Q14 -7 24 -2L25 22H1Z', '#324564');
+        for (let i = 0; i < 3; i++) {
+          rect(1, -5 + i * 10, 24, 11, i === 0 ? tone : '#436489', INK, 2.4, 5);
+          seg(6, -2 + i * 10, 17, -2 + i * 10, '#ffffff66', 2);
+        }
+      });
+    seg(0, -9, 0, 23, '#c7dfed', 2);
+    rect(-2, -6, 5, 7, INK);
+  },
+  oven(t = 0, tone = '#ffbc48') {
+    for (const d of [1, -1])
+      local(d * 13, d * 2, 0.91, d * 0.17, () => {
+        c.scale(d, 1);
+        path(
+          'M-12 18L-20 3Q-23 -9 -12 -5L-12 -15Q-10 -31 6 -25Q15 -23 14 -7L11 18Z',
+          d === 1 ? '#a42d39' : '#e34c42',
+          INK,
+          3.5,
+        );
+        line('M-9 -13L10 6M-8 -1L4 11M8 -17L-10 1M9 -5L-5 9', '#ffb886', 2.4);
+        rect(-14, 12, 28, 13, tone, INK, 3.5, 3);
+      });
+  },
+  cap(t = 0) {
+    const { gold } = shiftInk;
+    path('M-25 13Q-25 -9 0 -10Q24 -10 24 11L30 16L28 20H-24Z', gold, INK, 4);
+    path('M-23 14H6L-4 24H-24Z', '#794729');
+    seg(-18, 8, 17, 8, '#fff0a3', 3);
+    glow(0, -14, 23 + 2 * Math.sin(t * 4), '#ffe560aa');
+    path('M-6 0Q-6 -4 -11 -9A14 14 0 1 1 11 -9Q6 -4 6 0Z', '#fff384', INK, 3);
+    line('M-3 -2L-6 -14L0 -10L6 -14L3 -2', '#e79719', 2.5);
+    seg(-8, -18, -5, -22, '#fff', 4);
+    rect(-8, -3, 16, 7, '#8c8195', INK, 2.5, 2);
+    for (const d of [-1, 1]) seg(d * 20, -15, d * 26, -19, gold, 3.5);
+  },
+  vis(t = 0) {
+    const { gold } = shiftInk;
+    path('M-26 20L-23 -6L-28 -12L-11 -24L0 -10L11 -24L28 -12L23 -6L26 20L0 25Z', gold, INK, 4);
+    for (const d of [-1, 1]) {
+      seg(d * 15, -15, d * 10, 6, '#866339', 9);
+      seg(d * 15, -15, d * 10, 6, '#efffff', 6);
+    }
+    for (const y of [4, 14]) {
+      seg(-21, y, 21, y, '#946433', 8);
+      seg(-21, y, 21, y, '#efffff', 5);
+    }
+    line('M-9 -20L0 -7L9 -20M0 -7V23', INK, 3);
+  },
+  helping(t = 0) {
+    const { gold } = shiftInk;
+    shiftFist('#b2681d', gold);
+    for (let i = 0; i < 4; i++) seg(-15 + i * 10, -17 - i, -12 + i * 10, -17 - i, '#fff8ba', 3);
+    rect(-23, -3, 47, 13, '#73431e', INK, 3, 3);
+    for (const d of [-1, 1])
+      local(d * 17, 4, 0.78, d * 0.53, () => {
+        c.scale(d, 1);
+        path('M-10 10L-16 0Q-18 -6 -10 -4V-12Q-8 -16 -3 -13Q1 -17 5 -13Q13 -15 12 -7L10 10Z', gold, INK, 3.5);
+        line('M-3 -12V-6M5 -12V-6', '#9c5315', 2);
+        rect(-11, 7, 22, 7, '#fff1a0', INK, 3, 2);
+      });
+    seg(-8, 18, 8, 18, '#fff6bc', 3);
+  },
   night(t = 0, tone = '#ffbc48') {
     path('M-26 4Q-29 -25 -2 -25Q25 -26 26 0L18 14H-13L-23 21Z', '#273955', INK, 4);
     line('M-19 -9Q-14 -20 4 -19', '#597395', 4);
