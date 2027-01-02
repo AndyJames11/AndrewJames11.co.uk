@@ -650,6 +650,7 @@ function trouble(dt) {
         }
         c.restore();
       }, false);
+      after(0.42, () => struck(big));
       after(0.5, () => jolts.fill(clock));
     } };
     return;
@@ -776,29 +777,58 @@ function namePlate(z) {
   if (w > 3) rect(x - wide / 2 + 3, y + 13, w, 9, z.hp > 0.5 ? '#ff8a5c' : z.hp > 0.2 ? '#ffb347' : '#ff5f7a', null, 0, 4);
   c.restore();
 }
-// Two bars the same length. His has to run out before yours does, so whichever is shorter is winning.
+// LOOK ONLY. The squad's health is the 30 seconds in disguise, taken off in lumps as the blows land.
+// The real rule goes in the core once Andrew likes how this reads.
+const squad = { wave: -1, hp: 1, slow: 1, foe: 1, hit: -9, last: false };
+function struck(z) {
+  if (!canLose() || squad.wave !== V.wave) return;
+  const now = clamp(V.bossLeft / FIGHT, 0.01, 1);
+  const lost = Math.round((squad.hp - now) * 100);
+  if (lost < 1) return;
+  squad.hp = now;
+  squad.hit = clock;
+  float(HERO.x + 30, HERO.y - 120, '-' + lost + '%', 40, '#ff5f7a', 1);
+  if (now <= 0.2 && !squad.last) {
+    squad.last = true;
+    float(HERO.x + 110, HERO.y - 175, 'HOLD THE LINE!', 36, '#ffe570', 1.8);
+    beep(140, 0.5, 0.07, 'sawtooth', 0, 1.8);
+  }
+}
 function deadline(z) {
-  const time = clamp(V.bossLeft / FIGHT, 0, 1);
+  if (squad.wave !== V.wave) Object.assign(squad, { wave: V.wave, hp: 1, slow: 1, foe: 1, hit: -9, last: false });
   const hp = clamp(z.hp, 0, 1);
-  const secs = Math.ceil(V.bossLeft / 1000);
-  const ahead = hp <= time;
-  const wide = 400;
-  const x = W * 0.535;
-  const from = x - wide / 2;
+  // What was just knocked off stays white for a moment
+  if (clock - squad.hit > 0.35) squad.slow = Math.max(squad.hp, squad.slow - 0.012);
+  squad.foe = Math.max(hp, squad.foe - 0.006);
+  const mid = W * 0.535;
+  const wide = 212;
   c.save();
   c.globalAlpha = Math.min(1, z.rise * 1.5);
-  rect(from - 16, 6, wide + 32, 158, '#10162be8', '#080f20', 4, 14);
-  label(z.name, x, 28, 31, z.boss ? '#ff9c8a' : '#fff7da', INK, 5);
-  const bar = (y, k, col, words) => {
-    rect(from, y, wide, 34, '#1d2745', INK, 3, 9);
-    if (k * (wide - 6) > 4) rect(from + 3, y + 3, k * (wide - 6), 28, col, null, 0, 7);
-    label(words, x, y + 18, 27, '#ffffff', INK, 5);
+  if (squad.hp <= 0.2) {
+    const g = c.createRadialGradient(W / 2, H / 2, H * 0.35, W / 2, H / 2, W * 0.62);
+    g.addColorStop(0, '#ff203000');
+    g.addColorStop(1, '#ff203050');
+    c.fillStyle = g;
+    c.fillRect(0, 0, W, H);
+  }
+  rect(mid - wide - 22, 6, wide * 2 + 44, 126, '#10162bee', '#080f20', 4, 14);
+  // Both drain towards the middle, like two people leaning on the same door
+  const bar = (left, k, late, col, name) => {
+    const x = left ? mid - wide - 8 : mid + 8;
+    const jolt = left && clock - squad.hit < 0.25 ? Math.sin(clock * 90) * 4 : 0;
+    label(name, x + wide / 2 + jolt, 29, name.length > 13 ? 22 : 27, '#fff7da', INK, 5);
+    rect(x + jolt, 47, wide, 38, '#1d2745', INK, 3, 9);
+    for (const [v, colour] of [[late, '#ffffff'], [k, col]]) {
+      const w = v * (wide - 6);
+      if (w > 4) rect(x + jolt + (left ? 3 : wide - 3 - w), 50, w, 32, colour, null, 0, 7);
+    }
+    label(Math.max(1, Math.ceil(k * 100)) + '%', x + wide / 2 + jolt, 67, 29, '#ffffff', INK, 5);
   };
-  bar(49, hp, '#e8505f', 'Health ' + Math.max(1, Math.ceil(hp * 100)) + '%');
-  bar(89, time, secs <= 10 ? '#e88a25' : '#3c86d8', 'Time ' + secs + 's');
-  // The opening seconds say nothing about how it will end
-  const word = time > 0.9 ? 'Beat it before time runs out' : ahead ? 'You are winning' : 'Too slow';
-  label(word, x, 144, 28, time > 0.9 ? '#cfd9f5' : ahead ? '#a8f060' : '#ff8d7a', INK, 4);
+  bar(true, squad.hp, squad.slow, squad.hp > 0.5 ? '#43b85c' : squad.hp > 0.2 ? '#e8a12d' : '#e8505f', 'Your squad');
+  bar(false, hp, squad.foe, '#d8455a', z.name);
+  const early = V.bossLeft > FIGHT * 0.88;
+  const ahead = hp <= V.bossLeft / FIGHT;
+  label(early ? 'First to hit zero loses' : ahead ? 'You are winning' : 'You are losing', mid, 110, 28, early ? '#cfd9f5' : ahead ? '#a8f060' : '#ff8d7a', INK, 4);
   c.restore();
 }
 
@@ -1251,10 +1281,10 @@ function show(e) {
     case 'failed': {
       const who = bigOne(e.stage).name;
       const left = Math.max(1, Math.ceil(e.left * 100));
-      banner(left <= 25 ? 'SO CLOSE!' : 'OUT OF TIME', who.toUpperCase() + ' HAD ' + left + '% HEALTH LEFT', '#ffb347', 3.4);
+      banner(left <= 25 ? 'SO CLOSE!' : 'SQUAD DOWN', who.toUpperCase() + ' HAD ' + left + '% HEALTH LEFT', '#ffb347', 3.4);
       // Once the banner has gone, so they never sit on top of each other
       const need = toWin(e.left);
-      after(3.5, () => say('You get 30 seconds for the last zombie of a new stage. About ' + need + '% more damage would have won it. Nothing is lost.'));
+      after(3.5, () => say('Your squad ran out of health first. About ' + need + '% more damage would have won it. Nothing is lost.'));
       tune([392, 330, 262], 0.12);
       break;
     }
@@ -2474,7 +2504,7 @@ function paintTop() {
   const enough = b ? Math.max(1, Math.ceil((b.power / (1 - Math.min(0.99, b.left)) / V.frontier.power - 1) * 100)) : 0;
   // Say why you are back on an easier stage, where you are looking
   if (b && V.farm && !V.hold) txt('chapter', 'Next try at stage ' + b.stage + ': +' + again + '% power');
-  if (b && V.farm && !V.hold) txt('match', 'Time ran out on stage ' + b.stage + ' with ' + bigOne(b.stage).name + ' on ' + Math.max(1, Math.ceil(b.left * 100)) + '% health. You need about ' + enough + '% more power to win. You have another go every time you gain 10%.' + tip);
+  if (b && V.farm && !V.hold) txt('match', 'Your squad went down on stage ' + b.stage + ' with ' + bigOne(b.stage).name + ' on ' + Math.max(1, Math.ceil(b.left * 100)) + '% health. You need about ' + enough + '% more power to win. You have another go every time you gain 10%.' + tip);
   else txt('match', w.w === V.match ? C.types[V.match] + ': your ' + w.name + ' does ' + (w.r === 4 ? 85 : 50) + '% more damage' : C.types[V.match] + ': a ' + C.weapons[V.match] + ' does 50% more damage');
   document.querySelector('[data-tab=gear]').classList.toggle('news', better());
   document.querySelector('[data-tab=you]').classList.toggle('news', !!V.promotion);
