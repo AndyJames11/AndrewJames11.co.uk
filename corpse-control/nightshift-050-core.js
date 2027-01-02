@@ -41,8 +41,10 @@
 // zombie, for ever. Only health grows, by about 13% a stage, and there is no last
 // stage. Damage left over from a kill carries on into the rest of the crowd.
 // Being here pays double: view().pay is 2 live and 1 away. Nothing is ever lost.
-// The big zombie gives you 30 seconds. If he wins, event 'failed' {stage,left},
-// park on a fast cleared stage and retry when stronger.
+// The squad has health: view().health, 1 to 0. Every zombie on its feet wears it down, unless frozen.
+// Half of what was lost comes back after each wave, all of it at the start of a stage.
+// At nothing, on any wave, event 'failed' {stage,step,left,need}: park on a fast cleared stage
+// and retry at about nine tenths of the strength it would have taken. 'push' tries again now.
 // buy {id,n} buys up to n training levels at once. Upgrades never run out.
 (function(root){
 'use strict';
@@ -98,7 +100,8 @@ const milestones=[
  {id:'impact',name:'Critical damage',unlock:10,effect:'Unlock orange double criticals.'},
  {id:'multi',name:'Multishot',unlock:25,effect:'A second muzzle trail with each volley.'},
  {id:'spill',name:'Overkill',unlock:40,effect:'Boost the damage left after a kill.'},
- {id:'luck',name:'Loot luck',unlock:60,effect:'Improve your chances of Legendary gear.'}
+ {id:'luck',name:'Loot luck',unlock:60,effect:'Improve your chances of Legendary gear.'},
+ {id:'tough',name:'Toughness',effect:'Your squad takes less damage.'}
 ].map(m=>({...m,every:25}));
 const weapons=['Staple Diet','Switchboard','Bell Ringer','Long Weekend','Parcel Post'];
 const legends=['Overdue','Wrong Number','Last Orders','Annual Leave','Special Delivery'];
@@ -154,6 +157,9 @@ function catalogue(s,o,known=true){
 }
 function fileId(o){return (o.r===4?'L':'G')+(o.s?4+o.s:o.w)}
 function extend(s){
+ // A save from before there was health starts as tough as it is strong
+ s.training.tough??=s.cleared?Math.min(s.training.damage,s.training.rate,s.training.crit):0;
+ s.health??=1;s.stand??=0;
  for(const m of milestones.slice(3))s.training[m.id]??=0;
  s.cashExp??=0;
 }
@@ -226,7 +232,7 @@ function stats(s,n=stage(s),kit=s.kit,unit=combatExp(n)){
  return {mods,critExtra:critScale,critMean,double,triple,purple,projectiles,unit,
   carry:.60*spill/(spill+180),luck:.8*luck/(luck+200),follow:factor>1?follow(s.tuning[w.w]):0,shots,hit,dps,crit,rate,shield,factor,power:Math.max(1e-225,Math.round(dps*(1+shield/100))||dps*(1+shield/100))};
 }
-const prices={damage:12,crit:7,rate:10,impact:18,multi:22,spill:14,luck:25};
+const prices={tough:9,damage:12,crit:7,rate:10,impact:18,multi:22,spill:14,luck:25};
 const cost=(id,n,unit=0)=>{
  const x=LC*n-unit*LN;
  if(x>500)return 1e240;
@@ -247,6 +253,29 @@ const isBoss=n=>n===3||n%5===0;
 // Fair fight lengths: about a second for each zombie, then the big one.
 const bigOne=n=>n%10===0?15:n%5===0?11:n===3?8:6;
 const BOSS_TIME=30000;
+// How hard they hit, as a share of a brand new squad's health each second. Five of a crowd
+// hurt as much as one big zombie. It grows about as fast as a squad that keeps up does.
+const HURT=.0206,EACH=.2,LAST=.2;
+const fierce=n=>(1+.0085*n)*(1+n/(n+190));
+const toughness=(s,kit=s.kit)=>{const a=value(kit[1])+value(kit[2]);return (1+.01*s.training.tough)*(1+a/(a+200))};
+// What decides a fight is how hard you hit times how long you last.
+const might=(s,n,cache)=>tickStats(s,n,cache).power*toughness(s);
+// The same fight on paper: how much of a stage a squad gets through at a given strength.
+const WORK=CROWD*1.1,TOTAL=3*WORK;
+function reach(n,r){
+ const k=HURT*fierce(n)/r;let h=1;
+ for(let w=0;w<3;w++){
+  const cost=k*EACH*1.1*CROWD*(CROWD+1)/2;
+  if(cost>=h)return WORK*(w+1-Math.sqrt(1-h/cost));
+  h-=cost;h+=(1-h)/2;
+ }
+ return Math.min(TOTAL+h/k,TOTAL+bigOne(n));
+}
+const strengthFor=(n,work)=>{
+ let lo=1e-6,hi=1e6;
+ for(let i=0;i<60;i++){const mid=Math.sqrt(lo*hi);if(reach(n,mid)>=work)hi=mid;else lo=mid}
+ return hi;
+};
 // Face value for first clears and the random contents of pockets.
 const wage=n=>9*(cashBand(n)?exp((n-1)*LW-cashBand(n)*LN):1.06**(n-1));
 const openSlots=s=>s.rank?3:1+(s.luck.extraSlot||Object.keys(s.cards).length>=2);
@@ -264,7 +293,7 @@ function view(s){
  const cards=abilities.map((a,i)=>({id:a.id,...copies(s.cards[a.id]||0),remaining:Math.max(0,(s.cool[a.id]||0)-s.at),act:s.crew.includes(recruits[i].id)?acts[i].id:null}));
  return copy({files:s.files,cases:s.cases,discovered:s.discovered,visual:s.visual,at:s.at,started:s.started,play:s.play,stage:n,cleared:s.cleared,farm:s.farm,hold:s.hold,step:s.step,patrols:WAVES,size:size(s),progress:(s.step+s.progress)/WAVES,
  pay:2,awayHours:awayHours(s),chapter:chapter(n),cashExp:s.cashExp,bonus:wage(frontier),transitionCents:s.transitionCents,
- records:s.records,promotions:s.promotions,rematch:s.replay||null,block:s.block||null,bossLeft:s.boss||s.step===WAVES-1?Math.max(0,BOSS_TIME-(s.play-s.waveAt)):null,wave:s.wave,
+ records:s.records,promotions:s.promotions,rematch:s.replay||null,block:s.block||null,health:s.health,standing:s.stand>1,toughness:toughness(s),might:might(s,frontier),retryAt:s.block?retryAt(s.block):0,bossLeft:s.boss||s.step===WAVES-1?Math.max(0,BOSS_TIME-(s.play-s.waveAt)):null,wave:s.wave,
  tuning:s.tuning.map((level,w)=>({w,level,cost:price(level),unlocked:s.cleared>=25,follow:follow(level),next:follow(level+1)})),
  type:types[formation(n)],match:formation(n),goal:goal(n),frontier:{stage:frontier,unit:combatExp(frontier),power:stats(s,frontier).power,goal:goal(frontier),match:formation(frontier)},stats:st,targets:s.targets,walkSpeed:1,boss:s.boss,down:s.down,
  level:level(s),xp:s.xp,rank:s.rank,promotion:next?.available&&eligible(s,next)?next.id:null,
@@ -333,6 +362,7 @@ function check(s){
  const validTargets=ts=>Array.isArray(ts)&&ts.length<=CROWD&&ts.every(t=>t&&integer(t.id)&&t.hp>0&&t.hp<=t.max&&Number.isFinite(t.max));
  if(!laneOK(s)||!validTargets(s.targets)||s.parked&&(!laneOK(s.parked)||(s.parked.targets&&!validTargets(s.parked.targets))))fail();
  if(!Number.isFinite(s.damage?.hero)||!Number.isFinite(s.assist??0)||!Number.isFinite(s.rounds??0))fail();
+ if(!(s.health>0&&s.health<=1)||!integer(s.stand,3001))fail();
  if(!integer(s.play)||!integer(s.serial)||!integer(s.rank,5)||!integer(s.rem,499)||
  !s.targets.length||
  ![s.seen,s.down,s.cert,s.crew,s.slots].every(Array.isArray)||!s.effects||!s.damage||
@@ -553,21 +583,27 @@ function spawn(s,out){
  if(s.boss)emit(out,s,'bossStart',{stage:n});
 }
 function go(s,farm,out){
- s.farm=farm;s.step=0;s.progress=0;s.targets=[];spawn(s,out);
+ s.farm=farm;s.step=0;s.progress=0;s.targets=[];s.health=1;s.stand=0;spawn(s,out);
 }
-// Pushing is the default. Only a big zombie can stop you, and only until you are stronger.
+// Pushing is the default. Losing only sends you back until you have a real chance.
 function route(s,out,cache){
  if(!s.farm||s.hold)return;
  const n=s.cleared+1,b=s.block;
- if(!b||b.stage!==n||tickStats(s,n,cache).power>=Math.min(goal(n),b.power*1.1)){
+ if(!b||b.stage!==n||might(s,n,cache)>=retryAt(b)){
   go(s,0,out);emit(out,s,'stage',{stage:n});
  }
 }
+const retryAt=b=>b.power*(b.need?Math.max(1.05,.9*b.need):1.1);
 function beaten(s,out){
- const n=stage(s),t=s.targets[0],left=t.hp/t.max;
- s.block={stage:n,power:stats(s,n).power,left:Math.min(left,s.block?.stage===n?s.block.left:1)};
- emit(out,s,'failed',{stage:n,left,best:s.block.left});
- let farm=s.cleared;
+ const n=stage(s),alive=s.targets.reduce((a,t)=>a+t.hp/t.max,0)/size(s);
+ const first=n>s.cleared,step=s.step;
+ // Against the big one, being stronger helps twice: you hit harder, and arrive with more health.
+ // In a crowd, compare how far you got with how far that strength gets on paper.
+ const need=step===3?Math.max(1.04,Math.pow(1/Math.max(.02,1-alive),.6)):
+  Math.max(1.06,strengthFor(n,TOTAL+bigOne(n)-1e-6)/strengthFor(n,Math.max(.05,WORK*(step+1-alive))));
+ if(first)s.block={stage:n,power:might(s,n),left:Math.min(1,alive),need,step};
+ emit(out,s,'failed',{stage:n,step,left:alive,zombies:s.targets.length,need,first});
+ let farm=first?s.cleared:Math.max(1,n-1);
  // Highest cleared fight estimated to take about 12 seconds, including the big zombie.
  while(farm>1&&goal(farm)*(26.4+bigOne(farm))>12*stats(s,farm).power)farm--;
  go(s,farm,out);
@@ -575,8 +611,8 @@ function beaten(s,out){
 function finish(s,out){
  const n=stage(s),first=n>s.cleared;
  s.progress=0;
- if(++s.step<WAVES){emit(out,s,'wave',{stage:n,step:s.step});spawn(s,out);return}
- s.step=0;
+ if(++s.step<WAVES){s.health+=(1-s.health)/2;emit(out,s,'wave',{stage:n,step:s.step});spawn(s,out);return}
+ s.step=0;s.health=1;s.stand=0;
  if(first){
   const cents=Math.round(100*wage(n))*(s.away?1:2);
   deposit(s,cents,0,out,cashBand(n));if(!s.cashExp)s.displayCash-=cents;
@@ -808,9 +844,8 @@ function tickStats(s,n,cache){
 function tick(s,out,away,cache){
  s.away=away;s.play+=500;
  if(s.play%1000===0)route(s,out,cache?.front);
- if(s.step===WAVES-1&&s.play-s.waveAt>BOSS_TIME&&stage(s)>s.cleared&&s.cleared)beaten(s,out);
  const st=tickStats(s,stage(s),cache),f=s.effects;
- const d=st.dps/2;
+ const d=st.dps/2*(s.stand>1?1.25:1);
  s.fastTrack=st.mods[2];
  function extra(id,mult,src='hero'){
   if(!s.targets.length||s.replay?.done)return;
@@ -884,6 +919,16 @@ function tick(s,out,away,cache){
  for(const id of s.slots)if(id){
   if(s.cool[id]>s.at-500&&s.cool[id]<=s.at)emit(out,s,'abilityReady',{id});
   if((s.casting||away)&&!(s.cool[id]>s.at))cast(s,id,st,out);
+ }
+ // Everybody still standing has a go at the squad. They need a second to walk in first.
+ if(!s.replay&&s.targets.length&&!(f.freeze>s.play)&&s.play-s.waveAt>1000){
+  s.health-=.5*HURT*fierce(stage(s))*(s.step===WAVES-1?1:EACH*s.targets.length)/toughness(s);
+  // Last Stand, once a stage. What is left of it waits for the next wave.
+  if(s.stand>1)s.stand-=500;
+  if(s.health<=LAST&&!s.stand){s.stand=3001;emit(out,s,'lastStand')}
+  // Nobody loses before they have won once
+  if(!s.cleared)s.health=Math.max(.05,s.health);
+  else if(s.health<=0)beaten(s,out);
  }
 }
 // Three arguments make presence explicit. Legacy short calls stay compatible.
@@ -1038,7 +1083,7 @@ function act(s,name,details={},now=s.at){
   s.bag=s.bag.filter(o=>!set.has(o.id));break;
  }
  case 'push':
-  s.hold=false;s.block=null;
+  s.hold=false;
   if(s.farm)go(s,0,events);break;
  case 'farm':
   if(!integer(details.stage,s.cleared)||!details.stage)return result('Clear that stage first');

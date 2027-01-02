@@ -185,7 +185,10 @@ test('a big zombie who wins costs nothing, and you try again when stronger',()=>
  assert.equal(lost.stage,61);assert.ok(lost.left>.9);const quick=a.farm;assert.ok(quick>0&&quick<60);assert.ok(a.coins>=cash);
  assert.equal(view(a).block.stage,61);assert.deepEqual(load(save(a),a.at),a);
  for(let t=31500;t<=40000;t+=500)advance(a,t);assert.equal(a.farm,quick);
- a.training.damage=30;advance(a,42000);assert.equal(a.farm,0);assert.equal(view(a).stage,61);
+ // A little stronger is not a real chance. A lot stronger is, and so is asking
+ a.training.damage=30;advance(a,42000);assert.equal(a.farm,quick);
+ const b=load(save(a),a.at);ok(b,"push");assert.equal(b.farm,0);
+ a.training.damage=150;advance(a,44000);assert.equal(a.farm,0);assert.equal(view(a).stage,61);
 });
 test('the first big zombie can never trap a new player',()=>{
  for(let seed=1;seed<=40;seed++){const s=load(null,0,seed);for(let t=500;t<=600000;t+=500)advance(s,t);assert.ok(s.cleared>=8,'seed '+seed+' '+s.cleared)}
@@ -545,14 +548,14 @@ function veteran(n){
 test('a real 0.07 shaped save receives four new disciplines without losing investments',()=>{
  const s=fresh();delete s.cashExp;s.training={damage:180,rate:165,crit:173};
  const old=JSON.stringify(s),a=load(old,0);
- assert.deepEqual(a.training,{damage:180,rate:165,crit:173,impact:0,multi:0,spill:0,luck:0});
+ assert.deepEqual(a.training,{damage:180,rate:165,crit:173,impact:0,multi:0,spill:0,luck:0,tough:0});
  assert.equal(a.coins,s.coins);assert.equal(save(load(save(a),0)),save(a));
  const store=new Map([[key,old],[key+'.preview070','invalid'],[key+'.preview080','invalid']]);
  openSaves(store);assert.equal(store.get(key+'.preview070'),'invalid');
  assert.deepEqual(load(store.get(key),0).training,a.training);
 });
 test('advanced training unlocks after the matching stage, upgrades are priced and persistent',()=>{
- for(const {id,unlock} of content.milestones.slice(3)){
+ for(const {id,unlock} of content.milestones.slice(3).filter(m=>m.unlock)){
   const s=fresh();s.cleared=unlock-1;s.coins=1e8;
   assert.equal(act(s,'buy',{id}).ok,false);
   s.cleared++;const q=C.quote(s,id,10);
@@ -612,4 +615,36 @@ test('he works six hours by himself, and every rank makes the shift longer',()=>
  });
  assert.deepEqual(hours,[6,7,8,9,10,12]);
  const s=fresh();assert.equal(advance(s,3600000,false)[0].full,false);
+});
+test('any wave can beat you, freezing stops it, and nothing is lost',()=>{
+ const weak=(step)=>{const s=load(null,0,3);s.cleared=60;s.farm=0;s.casting=false;
+  s.step=step;s.targets=Array.from({length:step<3?8:1},(_,i)=>({id:900+i,hp:1e12,max:1e12,boss:false,big:step===3}));return s};
+ for(const step of [0,1,2,3]){
+  const a=weak(step),cash=a.coins;let lost;
+  for(let t=500;t<=240000&&!lost;t+=500)lost=advance(a,t).find(e=>e.type==='failed');
+  assert.ok(lost,'wave '+step);assert.equal(lost.step,step);assert.ok(lost.need>1);assert.equal(view(a).health,1);
+  assert.ok(a.coins>=cash);assert.equal(a.cleared,60);assert.equal(view(a).block.step,step);assert.deepEqual(load(save(a),a.at),a);
+ }
+ const cold=weak(0);cold.effects.freeze=1e9;for(let t=500;t<=30000;t+=500)advance(cold,t);assert.equal(cold.health,1);
+});
+test('half comes back between waves, and toughness makes you last longer',()=>{
+ const a=load(null,0,3);a.cleared=60;a.health=.4;a.targets=a.targets.slice(0,1);a.targets[0].hp=1e-9;
+ advance(a,500);assert.equal(a.step,1);assert.ok(Math.abs(a.health-.7)<1e-9);
+ const time=tough=>{const s=load(null,0,3);s.cleared=60;s.training.tough=tough;s.casting=false;s.step=3;s.targets=[{id:9,hp:1e15,max:1e15,boss:false,big:true}];
+  for(let t=500;;t+=500)if(advance(s,t).some(e=>e.type==='failed'))return t};
+ assert.ok(time(100)>1.8*time(0));
+});
+test('an unattended squad never keeps dying on the stage it was sent back to',()=>{
+ for(const seed of [1,2,3]){
+  const s=load(null,0,seed);let farm=0;
+  for(let t=30000;t<=4*3600000;t+=30000){
+   if(t<3600000){act(s,'best',{},t);for(const id of ['damage','rate','crit','tough'])act(s,'buy',{id})}
+   farm+=advance(s,t,true).filter(e=>e.type==='failed'&&!e.first).length;
+  }
+  assert.ok(farm===0,'seed '+seed+' '+farm);
+ }
+});
+test('a save from before there was health keeps its strength',()=>{
+ const s=fresh();s.cleared=80;s.training={...s.training,damage:60,rate:55,crit:58};delete s.training.tough;delete s.health;delete s.stand;
+ const a=load(JSON.stringify(s),0);assert.equal(a.training.tough,55);assert.equal(a.health,1);
 });

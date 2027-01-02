@@ -424,7 +424,7 @@ function scene() {
   makeField(Math.max(0.6, Math.min(1.5, ratio)), W, H, places[placeOf(V.stage)][0]);
   HERO.y = fieldY(0.55);
   // The top one stays clear of the stage box, however short the screen is
-  MATES[0][1] = Math.max(fieldY(0.3), 262);
+  MATES[0][1] = Math.max(fieldY(0.3), 288);
   MATES[1][1] = Math.min(fieldY(0.79), H - 104);
   aim = [W * 0.9, HERO.y - 60];
   dress();
@@ -552,7 +552,7 @@ function lineUp(dt) {
       z.push -= p;
     }
     z.cold = frozen && !!t;
-    const stop = NEAR() + (z.b ? 70 : 0) + toWalk + Math.min(spot, 7) * 9;
+    const stop = NEAR() + (z.b ? 70 : 0) + toWalk + Math.min(spot, 7) * 9 + (z.b ? 0 : (spot % 2) * 46);
     spot++;
     z.bite = z.x <= stop + 1;
     // They lean on each other sideways instead of standing in one spot
@@ -567,8 +567,8 @@ function lineUp(dt) {
   }
 }
 // ---------- Trouble from a distance ----------
-// They never get any closer than the line, so they throw things, spit, and lunge at it instead. All of it is for show:
-// the core decides who is hurt, and nothing here tells it anything.
+// They stop at the line, and throw things, spit, or leap across it. The core decides how much it hurts.
+// What lands here only decides when you see it.
 let nextTrouble = 1;
 const jolts = [-9, -9, -9]; // him, then the two crew: when something last landed in front of them
 const jolt = (i) => {
@@ -592,14 +592,13 @@ function hurl(z, slime) {
   const [X, Y] = standing(i);
   const s = z.size * depth(z.y);
   const from = [z.x - 26 * s, z.y - 62 * s];
-  // It always falls a little short of them
-  const to = [X + 46 + Math.random() * 22, Y + 2 + Math.random() * 12];
+  const to = [X + 14 + Math.random() * 14, Y - 44 - Math.random() * 16];
   const art = junk[Math.floor(Math.random() * junk.length)];
   const time = 0.62;
   add(time, (r) => {
     const x = from[0] + (to[0] - from[0]) * r;
     const y = from[1] + (to[1] - from[1]) * r - 96 * Math.sin(r * PI);
-    oval(to[0], to[1] + 3, 4 + 13 * r, 2 + 4 * r, '#0a182955');
+    oval(to[0], Y + 3, 4 + 13 * r, 2 + 4 * r, '#0a182955');
     if (slime) {
       for (let j = 1; j < 4; j++) dot(x + j * 11, y - j * 5 * Math.cos(r * PI), 6 - j * 1.4, '#9fd94d');
       dot(x, y, 9, '#a9e455', INK, 3);
@@ -607,7 +606,7 @@ function hurl(z, slime) {
     } else local(x, y, 1.05, r * 11, art);
   });
   after(time, () => {
-    jolts[i] = clock;
+    struck(i);
     add(0.42, (r) => {
       c.save();
       c.globalAlpha = 1 - r;
@@ -633,8 +632,8 @@ function trouble(dt) {
   if (!ready.length) return void (nextTrouble = 0.25);
   const big = ready.find((z) => z.b);
   if (big) {
-    // The less time there is left, the harder and the more often
-    const rage = V.bossLeft === null ? 0.2 : clamp(1 - V.bossLeft / 30000, 0, 1);
+      // The less health you have left, the harder and the more often
+    const rage = clamp(1 - V.health, 0, 1);
     nextTrouble = 3.2 - 1.9 * rage;
     big.act = { k: 'slam', t: 0, at: 0.62, life: 1.05, rage, land: () => {
       shake = Math.max(shake, 3 + 5 * rage);
@@ -650,21 +649,25 @@ function trouble(dt) {
         }
         c.restore();
       }, false);
-      after(0.42, () => struck(big));
-      after(0.5, () => jolts.fill(clock));
+      after(0.5, () => {
+        jolts.fill(clock);
+        struck(0, true);
+      });
     } };
     return;
   }
   const z = ready[Math.floor(Math.random() * ready.length)];
-  nextTrouble = 0.75 + Math.random() * 0.75;
+  nextTrouble = (0.55 + Math.random() * 0.6) * (ready.length > 4 ? 0.75 : 1);
   const slime = z.k === 3 || z.k === 4;
-  if (z.bite && Math.random() < 0.45)
-    z.act = { k: 'lunge', t: 0, at: 0.34, life: 0.72, land: () => {
-      // Shot back out of the air
-      z.flash = 0.09;
-      z.push = Math.min(46, z.push + 34);
-      dirt({ x: z.x - 60, y: z.y, b: false });
+  if (z.bite && Math.random() < 0.55) {
+    // A leap right up to somebody, a swipe, and back to the line
+    const i = aimFor();
+    const [X, Y] = standing(i);
+    z.act = { k: 'lunge', t: 0, at: 0.34, life: 0.78, reach: clamp(z.x - X - 92, 74, 330), fall: Y + 4 - z.y, land: () => {
+      claws(i);
+      struck(i);
     } };
+  }
   else z.act = { k: 'throw', t: 0, at: 0.34, life: 0.6, land: () => hurl(z, slime) };
 }
 // How far somebody is out of place while they are at it: across, up, and how far they lean
@@ -675,7 +678,7 @@ function antics(z) {
   if (a.k === 'lunge') {
     const k = Math.min(1, t / 0.34);
     const back = t > 0.34 ? 1 - Math.min(1, (t - 0.34) / 0.38) : 1;
-    return [-74 * (k * k) * back, -46 * Math.sin(k * PI) * (t > 0.34 ? 0 : 1), t > 0.34 ? 0.24 * back : -0.24 * k];
+    return [-a.reach * (k * k) * back, a.fall * k * k * back - 46 * Math.sin(k * PI) * (t > 0.34 ? 0 : 1), t > 0.34 ? 0.24 * back : -0.24 * k];
   }
   if (a.k === 'throw') return t < 0.34 ? [7 * (t / 0.34), 0, 0.17 * (t / 0.34)] : [-10 * (1 - (t - 0.34) / 0.26), 0, -0.2 * (1 - (t - 0.34) / 0.26)];
   const k = t / 0.62;
@@ -759,51 +762,75 @@ function drawZombie(z, t) {
   }
 }
 
-// Only the big zombie at the end of a stage you have not cleared can beat you, by lasting 30 seconds
-const FIGHT = 30000;
-const canLose = () => !!V.cleared && V.stage > V.cleared && V.bossLeft !== null && !!V.targets[0]?.big;
-const toWin = (left) => Math.max(1, Math.ceil((1 / (1 - Math.min(0.99, left)) - 1) * 100));
 function namePlate(z) {
-  if (canLose()) return deadline(z);
+  if (!V.farm) return; // the two bars at the top have it
   const wide = z.boss ? 300 : 220;
-  // A boss has the top of the picture to himself, between the two boxes
-  const x = z.boss ? W * 0.56 : clamp(z.x, wide / 2 + 20, W - wide / 2 - 20);
-  const y = z.boss ? 38 : Math.max(skyLine() + 44, z.y - z.tall - 40);
+  const x = clamp(z.x, wide / 2 + 20, W - wide / 2 - 20);
+  const y = Math.max(skyLine() + 64, z.y - z.tall - 40);
   c.save();
   c.globalAlpha = Math.min(1, z.rise * 1.5);
-  label(z.name, x, y, z.boss ? 31 : 25, z.boss ? '#ff9c8a' : '#fff7da', INK, 6);
+  label(z.name, x, y, 25, z.boss ? '#ff9c8a' : '#fff7da', INK, 6);
   rect(x - wide / 2, y + 10, wide, 15, '#101830', INK, 4, 7);
   const w = (wide - 6) * clamp(z.hp, 0, 1);
   if (w > 3) rect(x - wide / 2 + 3, y + 13, w, 9, z.hp > 0.5 ? '#ff8a5c' : z.hp > 0.2 ? '#ffb347' : '#ff5f7a', null, 0, 4);
   c.restore();
 }
-// LOOK ONLY. The squad's health is the 30 seconds in disguise, taken off in lumps as the blows land.
-// The real rule goes in the core once Andrew likes how this reads.
-const squad = { wave: -1, hp: 1, slow: 1, foe: 1, hit: -9, last: false };
-function struck(z) {
-  if (!canLose() || squad.wave !== V.wave) return;
-  const now = clamp(V.bossLeft / FIGHT, 0.01, 1);
-  const lost = Math.round((squad.hp - now) * 100);
-  if (lost < 1) return;
-  squad.hp = now;
-  squad.hit = clock;
-  float(HERO.x + 30, HERO.y - 120, '-' + lost + '%', 40, '#ff5f7a', 1);
-  if (now <= 0.2 && !squad.last) {
-    squad.last = true;
-    float(HERO.x + 110, HERO.y - 175, 'HOLD THE LINE!', 36, '#ffe570', 1.8);
-    beep(140, 0.5, 0.07, 'sawtooth', 0, 1.8);
+// ---------- Your health against theirs ----------
+// The core wears the squad down a little at a time. Here it is saved up and comes off when something lands,
+// so nobody ever loses health without seeing what did it.
+const squad = { wave: -1, stage: 0, hp: 1, slow: 1, foe: 1, hit: -9, heal: -9, from: 1, start: 1 };
+function followSquad() {
+  if (squad.wave !== V.wave) {
+    const same = squad.stage === V.stage && V.step > 0 && squad.wave >= 0;
+    const gained = same ? Math.round((V.health - squad.hp) * 100) : 0;
+    squad.from = same ? Math.min(squad.hp, V.health) : V.health;
+    if (gained >= 1) {
+      squad.heal = clock;
+      float(HERO.x, HERO.y - 172, '+' + gained + '%', 32, '#8dff9a', 1.1);
+    }
+    Object.assign(squad, { wave: V.wave, stage: V.stage, hp: V.health, slow: V.health, foe: 1, start: V.health, hit: clock - 1 });
   }
-}
-function deadline(z) {
-  if (squad.wave !== V.wave) Object.assign(squad, { wave: V.wave, hp: 1, slow: 1, foe: 1, hit: -9, last: false });
-  const hp = clamp(z.hp, 0, 1);
-  // What was just knocked off stays white for a moment
+  // Everybody was busy. Somebody gets a hit in anyway
+  if (squad.hp - V.health > 0.07 && clock - squad.hit > 1.5) struck(0);
   if (clock - squad.hit > 0.35) squad.slow = Math.max(squad.hp, squad.slow - 0.012);
-  squad.foe = Math.max(hp, squad.foe - 0.006);
+}
+function struck(i, heavy = false) {
+  jolts[i] = clock;
+  const [x, y] = standing(i);
+  add(0.16, (r) => {
+    c.save();
+    c.globalAlpha = 0.85 * (1 - r);
+    dot(x + 6, y - 58, (heavy ? 62 : 44) * (0.6 + r * 0.6), '#ffffff');
+    c.restore();
+  });
+  beep(heavy ? 62 : 120, heavy ? 0.34 : 0.13, heavy ? 0.1 : 0.05, 'sawtooth', 0, 0.5);
+  if (squad.wave !== V.wave) return;
+  const lost = Math.round((squad.hp - V.health) * 100);
+  squad.hit = clock;
+  if (lost < 1) return;
+  squad.hp = V.health;
+  float(x + 16, y - (i ? 122 : 172), '-' + lost + '%', heavy ? 44 : 32, '#ff5f7a', 0.95);
+}
+function claws(i) {
+  const [x, y] = standing(i);
+  add(0.3, (r) => {
+    c.save();
+    c.globalAlpha = 1 - r * r;
+    const k = Math.min(1, r * 3);
+    for (const j of [-1, 0, 1]) {
+      const X = x + 30 + j * 19, Y = y - 96 + Math.abs(j) * 7;
+      line(`M${X} ${Y}Q${X - 6 - 20 * k} ${Y + 34 * k} ${X - 40 * k} ${Y + 72 * k}`, INK, 11);
+      line(`M${X} ${Y}Q${X - 6 - 20 * k} ${Y + 34 * k} ${X - 40 * k} ${Y + 72 * k}`, '#ff8a92', 5);
+    }
+    c.restore();
+  });
+}
+function versus() {
+  followSquad();
+  const big = V.step === 3;
   const mid = W * 0.535;
   const wide = 212;
   c.save();
-  c.globalAlpha = Math.min(1, z.rise * 1.5);
   if (squad.hp <= 0.2) {
     const g = c.createRadialGradient(W / 2, H / 2, H * 0.35, W / 2, H / 2, W * 0.62);
     g.addColorStop(0, '#ff203000');
@@ -811,24 +838,40 @@ function deadline(z) {
     c.fillStyle = g;
     c.fillRect(0, 0, W, H);
   }
-  rect(mid - wide - 22, 6, wide * 2 + 44, 126, '#10162bee', '#080f20', 4, 14);
-  // Both drain towards the middle, like two people leaning on the same door
+  // On easy stages only your own health is worth the room
+  const both = !V.farm;
+  const half = both ? wide + 22 : wide / 2 + 14;
+  rect(mid - half, 6, half * 2, both ? 126 : 86, '#10162bee', '#080f20', 4, 14);
   const bar = (left, k, late, col, name) => {
-    const x = left ? mid - wide - 8 : mid + 8;
-    const jolt = left && clock - squad.hit < 0.25 ? Math.sin(clock * 90) * 4 : 0;
-    label(name, x + wide / 2 + jolt, 29, name.length > 13 ? 22 : 27, '#fff7da', INK, 5);
-    rect(x + jolt, 47, wide, 38, '#1d2745', INK, 3, 9);
-    for (const [v, colour] of [[late, '#ffffff'], [k, col]]) {
-      const w = v * (wide - 6);
-      if (w > 4) rect(x + jolt + (left ? 3 : wide - 3 - w), 50, w, 32, colour, null, 0, 7);
+    const jolting = left && clock - squad.hit < 0.25 ? Math.sin(clock * 90) * 4 : 0;
+    const x = (both ? (left ? mid - wide - 8 : mid + 8) : mid - wide / 2) + jolting;
+    label(name, x + wide / 2, 28, name.length > 13 ? 22 : 27, '#fff7da', INK, 5);
+    rect(x, 46, wide, 38, '#1d2745', INK, 3, 9);
+    const fill = (v, colour) => {
+      const w = clamp(v, 0, 1) * (wide - 6);
+      if (w > 4) rect(x + (left ? 3 : wide - 3 - w), 49, w, 32, colour, null, 0, 7);
+    };
+    fill(late, '#ffffff');
+    fill(k, col);
+    // What came back between waves runs along the bar in light green
+    const since = (clock - squad.heal) / 0.9;
+    if (left && since < 1) {
+      fill(k, '#b8ffb0');
+      fill(squad.from + (k - squad.from) * since * since, col);
     }
-    label(Math.max(1, Math.ceil(k * 100)) + '%', x + wide / 2 + jolt, 67, 29, '#ffffff', INK, 5);
+    label(k <= 0 ? '0%' : Math.max(1, Math.ceil(k * 100)) + '%', x + wide / 2, 66, 29, '#ffffff', INK, 5);
   };
   bar(true, squad.hp, squad.slow, squad.hp > 0.5 ? '#43b85c' : squad.hp > 0.2 ? '#e8a12d' : '#e8505f', 'Your squad');
-  bar(false, hp, squad.foe, '#d8455a', z.name);
-  const early = V.bossLeft > FIGHT * 0.88;
-  const ahead = hp <= V.bossLeft / FIGHT;
-  label(early ? 'First to hit zero loses' : ahead ? 'You are winning' : 'You are losing', mid, 110, 28, early ? '#cfd9f5' : ahead ? '#a8f060' : '#ff8d7a', INK, 4);
+  if (both) {
+    const left = V.targets.reduce((a, t) => a + t.hp / t.max, 0) / V.size;
+    squad.foe = Math.max(left, squad.foe - 0.01);
+    bar(false, left, squad.foe, '#d8455a', big ? bigOne(V.stage).name : V.targets.length === 1 ? '1 zombie' : V.targets.length + ' zombies');
+    const ahead = left <= V.health / squad.start;
+    const early = left > 0.9 && V.health > squad.start * 0.9;
+    const [word, col] = V.standing ? ['Last stand!', '#ffe570'] : early ? [big ? 'First to zero loses' : 'Wave ' + (V.step + 1) + ' of 4', '#cfd9f5']
+      : ahead ? ['You are winning', '#a8f060'] : ['You are losing', '#ff8d7a'];
+    label(word, mid, 109, 28, col, INK, 4);
+  }
   c.restore();
 }
 
@@ -1281,13 +1324,18 @@ function show(e) {
     case 'failed': {
       const who = bigOne(e.stage).name;
       const left = Math.max(1, Math.ceil(e.left * 100));
-      banner(left <= 25 ? 'SO CLOSE!' : 'SQUAD DOWN', who.toUpperCase() + ' HAD ' + left + '% HEALTH LEFT', '#ffb347', 3.4);
+      const many = e.zombies === 1 ? '1 ZOMBIE' : e.zombies + ' ZOMBIES';
+      banner(e.step < 3 ? 'OVERRUN' : left <= 25 ? 'SO CLOSE!' : 'SQUAD DOWN', e.step < 3 ? 'WAVE ' + (e.step + 1) + ' • ' + many + ' LEFT' : who.toUpperCase() + ' HAD ' + left + '% LEFT', '#ffb347', 3.4);
       // Once the banner has gone, so they never sit on top of each other
-      const need = toWin(e.left);
-      after(3.5, () => say('Your squad ran out of health first. About ' + need + '% more damage would have won it. Nothing is lost.'));
+      const need = Math.max(1, Math.ceil((e.need - 1) * 100));
+      after(3.5, () => say(e.first ? 'Your squad ran out of health. About ' + need + '% stronger would have won it. Nothing is lost.' : 'That stage was too much. Back to an easier one. Nothing is lost.'));
       tune([392, 330, 262], 0.12);
       break;
     }
+    case 'lastStand':
+      float(HERO.x + 110, HERO.y - 185, 'LAST STAND!', 40, '#ffe570', 1.8);
+      beep(140, 0.5, 0.07, 'sawtooth', 0, 1.8);
+      break;
     case 'stage':
       if (e.cleared) {
 
@@ -1591,6 +1639,7 @@ function draw(dt) {
   list.sort((a, b) => a.y - b.y).forEach((x) => x.f());
   const big = line2.find((z) => z.b && !z.gone);
   if (big) namePlate(big);
+  versus();
   if (outfit.pal && outfit.pal !== 'none') palSprite(outfit.pal, HERO.x - 92, HERO.y + 40, 0.95, t);
   if (lead && lead.x < W + 40 && cheer <= t) {
     const col = accents[V.kit[0].w];
@@ -2029,8 +2078,10 @@ function paintPanels(force) {
 let holding = 0;
 const rows = {};
 function buildYou() {
-  for (const m of C.milestones) {
-    const row = make('div', 'up', '<span class="dot" style="--tone:' + { damage: '#ff8a5c', rate: '#ffe570', crit: '#c895ff', impact:'#ff647a', multi:'#6df7dc', spill:'#5bbcff',luck:'#86ea68' }[m.id] + '"></span><div class="what"><strong>' + m.name + '</strong><span class="lvl"></span><span class="track"><i></i></span><span class="goal"></span></div><b class="val"></b>');
+  const [first, ...rest] = C.milestones;
+  const tough = byId(C.milestones, 'tough');
+  for (const m of [first, tough, ...rest.filter((m) => m !== tough)]) {
+    const row = make('div', 'up', '<span class="dot" style="--tone:' + { damage: '#ff8a5c', rate: '#ffe570', crit: '#c895ff', impact:'#ff647a', multi:'#6df7dc', spill:'#5bbcff',luck:'#86ea68', tough:'#43b85c' }[m.id] + '"></span><div class="what"><strong>' + m.name + '</strong><span class="lvl"></span><span class="track"><i></i></span><span class="goal"></span></div><b class="val"></b>');
     const b = button(row, '', null, 'green buy');
     const buy = () => {
       const { ok } = act('buy', { id: m.id, n: many === Infinity ? 100000 : many });
@@ -2085,24 +2136,26 @@ function promised(id, n) {
   if (!promise[k]) {
     const twin = structuredClone(S);
     twin.training[id] += n;
-    const v = NSCore.view(twin).panel;
-    promise[k] = { ...v, gain: (v.dps * (1 + v.shield / 100)) / (V.panel.dps * (1 + V.panel.shield / 100)) - 1 };
+    const then = NSCore.view(twin);
+    const v = then.panel;
+    promise[k] = { ...v, tough: then.toughness, last: then.toughness / V.toughness - 1, gain: (v.dps * (1 + v.shield / 100)) / (V.panel.dps * (1 + V.panel.shield / 100)) - 1 };
   }
   return promise[k];
 }
+const a0 = (x) => x.toFixed(3);
 const percent = (x) => (x < 0.0995 ? (x * 100).toFixed(1) : Math.round(x * 100).toLocaleString('en-GB')) + '%';
 function paintYou() {
 
-  const names=['+40% hit power','+20% fire power','Stronger criticals','Double • triple • mega','Extra projectiles','Carry spare damage','More Legendary rolls'];
+  const names=['+40% hit power','+20% fire power','Stronger criticals','Double • triple • mega','Extra projectiles','Carry spare damage','More Legendary rolls','Less damage taken'];
   const val=(id,x)=>({
    damage:small(x.hit,x.unit),rate:x.shots.toFixed(1)+'/s',
    crit:x.crit<.65?(100*x.crit).toFixed(1)+'%':'×'+(1+x.critExtra).toFixed(2),
    impact:'×'+(1+x.critExtra).toFixed(2),multi:'×'+x.projectiles,
-   spill:(100*x.carry).toFixed(1)+'%',luck:(100*x.luck).toFixed(1)+'%'
+   spill:(100*x.carry).toFixed(1)+'%',luck:(100*x.luck).toFixed(1)+'%',tough:'×'+(x.tough??V.toughness).toFixed(2)
   })[id];
   for (const [i,t] of V.training.entries()) {
     const row=rows[t.id],m=C.milestones[i];
-    row.hidden=(i>=3)!==advanced;
+    row.hidden=(i>=3&&t.id!=='tough')!==advanced;
     if(row.hidden)continue;
     const b=row.querySelector('.buy'),info=row.querySelector('.val');
     row.classList.toggle('sealed',t.locked);
@@ -2144,7 +2197,8 @@ function paintYou() {
         to='+'+Number((after-before).toPrecision(2))+(suffix==='%'?' pp':suffix);
       }
     }
-    info.innerHTML=(from===to?from:from+(to.startsWith('+')?' ':' → ')+to)+'<em>'+(i===6?'Loot only':i===5?'Carry':(v.gain<.0005?'&lt;0.1%': '+'+percent(v.gain))+' DPS')+'</em>';
+    if(t.id==='tough'&&from===to){from='×'+a0(V.toughness);to='×'+a0(v.tough)}
+    info.innerHTML=(from===to?from:from+(to.startsWith('+')?' ':' → ')+to)+'<em>'+(t.id==='tough'?'+'+percent(v.last)+' survival':i===6?'Loot only':i===5?'Carry':(v.gain<.0005?'&lt;0.1%': '+'+percent(v.gain))+' DPS')+'</em>';
     b.disabled=V.coins<t.cost;
   }
   const next = C.ranks[V.rank + 1];
@@ -2398,6 +2452,7 @@ function confirmScrap() {
 }
 
 // ---------- Stages, help ----------
+el('trynow').onclick = () => act('push');
 el('route').onclick = () => {
   const n = V.frontier.stage;
 
@@ -2407,7 +2462,7 @@ el('route').onclick = () => {
   else go('Done', shut, 'green');
 };
 el('help').onclick = () => {
-  const go = open('How Night Shift works', '<p>Tap Advanced for four more upgrades. Critical damage unlocks double, triple and mega hits at levels 25, 100 and 200. Their colours are orange, red and purple. Loot luck improves Legendary gear rolls, never catalysts.</p><p>Each chapter lasts 100 stages. After trillions come Qa, Qi and larger units. Change notation in Effects.</p><ul class="guide"><li><b>Your survivor fights by himself,</b> also while you are away, for up to ' + V.awayHours + ' hours. Each rank adds more, up to 12.</li><li><b>Spend cash under the fight.</b> Hold a button to keep buying. Every 25 levels is a big jump, and there is no last level.</li><li><b>Every stage</b> is three crowds and one big zombie. The crowds cannot beat you. On a new stage you have 30 seconds to beat the big one, and two bars show his health against your time. If time runs out you lose nothing, and you go back when you are stronger.</li><li><b>Every kill rolls for loot.</b> Even your first zombie can drop Legendary gear. Long dry spells improve your odds. Much earlier stages have worse odds. Automatic retreats protect your drops.</li><li><b>Photo wall:</b> every big win gets a photograph. Open one to fight him again and see how far you have come.</li><li><b>Pin a missing person</b> on the noticeboard. You find clues, then things of theirs, then them.</li><li><b>Double Acts:</b> each recruit changes how one of your abilities works. Have both in use and it happens by itself.</li><li><b>Catalysts</b> change your survivor permanently. Find one on a zombie and break the seal under Survivor.</li><li><b>Better gear</b> puts on the best things you have found for this stage.</li></ul>');
+  const go = open('How Night Shift works', '<p>Tap Advanced for four more upgrades. Critical damage unlocks double, triple and mega hits at levels 25, 100 and 200. Their colours are orange, red and purple. Loot luck improves Legendary gear rolls, never catalysts.</p><p>Each chapter lasts 100 stages. After trillions come Qa, Qi and larger units. Change notation in Effects.</p><ul class="guide"><li><b>Your survivor fights by himself,</b> also while you are away, for up to ' + V.awayHours + ' hours. Each rank adds more, up to 12.</li><li><b>Spend cash under the fight.</b> Hold a button to keep buying. Every 25 levels is a big jump, and there is no last level.</li><li><b>Every stage</b> is three crowds and one big zombie. Every zombie still standing wears your squad down, and any wave can beat you. Kill them quickly, or freeze them so they cannot hit you. Half of what you lost comes back after each wave. If your squad hits zero you lose nothing. You earn on an easier stage until you are ready, or tap Try now.</li><li><b>Toughness</b> makes your squad last longer. So do better hats and vests.</li><li><b>Every kill rolls for loot.</b> Even your first zombie can drop Legendary gear. Long dry spells improve your odds. Much earlier stages have worse odds. Automatic retreats protect your drops.</li><li><b>Photo wall:</b> every big win gets a photograph. Open one to fight him again and see how far you have come.</li><li><b>Pin a missing person</b> on the noticeboard. You find clues, then things of theirs, then them.</li><li><b>Double Acts:</b> each recruit changes how one of your abilities works. Have both in use and it happens by itself.</li><li><b>Catalysts</b> change your survivor permanently. Find one on a zombie and break the seal under Survivor.</li><li><b>Better gear</b> puts on the best things you have found for this stage.</li></ul>');
   go('Got it', shut, 'green');
 };
 el('levelbar').onclick = () => {
@@ -2500,11 +2555,12 @@ function paintTop() {
   const w = V.kit[0];
   const b = V.block;
   const tip = b && V.farm && !V.hold ? ' ' + advice() : '';
-  const again = b ? Math.max(1, Math.ceil((Math.min(V.frontier.goal, b.power * 1.1) / V.frontier.power - 1) * 100)) : 0;
-  const enough = b ? Math.max(1, Math.ceil((b.power / (1 - Math.min(0.99, b.left)) / V.frontier.power - 1) * 100)) : 0;
+  const enough = b ? Math.max(1, Math.ceil(((b.power * (b.need || 1.1)) / V.might - 1) * 100)) : 0;
+  const waiting = !!b && !!V.farm && !V.hold;
+  el('trynow').hidden = !waiting;
   // Say why you are back on an easier stage, where you are looking
-  if (b && V.farm && !V.hold) txt('chapter', 'Next try at stage ' + b.stage + ': +' + again + '% power');
-  if (b && V.farm && !V.hold) txt('match', 'Your squad went down on stage ' + b.stage + ' with ' + bigOne(b.stage).name + ' on ' + Math.max(1, Math.ceil(b.left * 100)) + '% health. You need about ' + enough + '% more power to win. You have another go every time you gain 10%.' + tip);
+  if (waiting) txt('chapter', 'Stage ' + b.stage + ': ' + Math.min(99, Math.floor((100 * V.might) / V.retryAt)) + '% ready');
+  if (waiting) txt('match', (b.step === undefined || b.step === 3 ? bigOne(b.stage).name + ' beat you' : 'Wave ' + (b.step + 1) + ' beat you') + ' on stage ' + b.stage + '. You need to be about ' + enough + '% stronger, in damage or toughness.' + tip);
   else txt('match', w.w === V.match ? C.types[V.match] + ': your ' + w.name + ' does ' + (w.r === 4 ? 85 : 50) + '% more damage' : C.types[V.match] + ': a ' + C.weapons[V.match] + ' does 50% more damage');
   document.querySelector('[data-tab=gear]').classList.toggle('news', better());
   document.querySelector('[data-tab=you]').classList.toggle('news', !!V.promotion);

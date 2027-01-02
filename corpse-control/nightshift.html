@@ -36,7 +36,7 @@ header button{padding:8px 11px}
 #idle>*,#manual>*{position:absolute}
 #location,#log,#wave,#ammo{padding:7px 13px;background:#10162be8;border:2px solid #080f20;border-radius:11px;box-shadow:inset 0 1px #ffffff26}
 #location{top:3%;left:1.2%;min-width:190px}#location small{font-size:14px}#place{display:block;font-size:25px;margin:1px 0 5px}
-#route{top:3%;right:1.2%}
+#route{top:3%;right:1.2%}#trynow{top:calc(3% + 62px);right:1.2%}
 #log{bottom:4%;left:50%;transform:translateX(-50%);font-size:14px;max-width:80%;text-align:center}
 #toast{top:3%;left:50%;transform:translateX(-50%);flex-direction:column;gap:2px;background:#e9dcb8;color:#2a2733;border:3px solid #101926;box-shadow:0 5px #070e2099;max-width:56%;padding:7px 16px;text-transform:none;font:16px/1.25 N;text-align:center;animation:drop .3s}
 #toast small{color:#b5333d;font-size:17px}@keyframes drop{from{transform:translate(-50%,-70px)}}
@@ -108,7 +108,7 @@ main.active #beta,main.active header,main.active #skills,main.active #strip,main
 @media(max-width:950px){
  main{width:100%;padding:0 0 calc(76px + env(safe-area-inset-bottom))}#beta{border-radius:0;font-size:11px;padding:4px 8px}#beta b{font-size:14px}#beta a{font-size:16px}
  header{padding:6px 8px;gap:6px}#pay{font-size:0;padding:7px 8px}#pay b{font-size:15px}#logo{font-size:22px}#logo small{font-size:9px;letter-spacing:1.5px}.cash{font-size:18px;padding:6px 8px;gap:5px}header button{padding:6px 9px}
- #arena{border-radius:0;border-width:3px 0}#location{min-width:0;padding:4px 9px}#location small{font-size:12px}#place{font-size:19px;margin:0 0 3px}#route{font-size:16px;padding:7px 10px}#log{font-size:12px}#toast{max-width:74%;font-size:13px;padding:5px 12px}#toast small{font-size:15px}
+ #arena{border-radius:0;border-width:3px 0}#location{min-width:0;padding:4px 9px}#location small{font-size:12px}#place{font-size:19px;margin:0 0 3px}#trynow{font-size:16px;padding:7px 10px;top:calc(3% + 46px)}#route{font-size:16px;padding:7px 10px}#log{font-size:12px}#toast{max-width:74%;font-size:13px;padding:5px 12px}#toast small{font-size:15px}
  #skills{border-width:0 0 3px;padding:7px;gap:6px}#slots{gap:6px}.slot{flex-direction:column;gap:0;padding:3px 2px 5px;font-size:13px;text-align:center;justify-content:center;white-space:nowrap}.slot .pic,.slot canvas{width:44px;height:44px}
  #auto{min-width:54px;font-size:17px;padding:6px}#boost{min-width:78px;font-size:16px;padding:6px 6px 9px;text-align:center}
  #strip{border-width:0 0 3px;border-radius:0;gap:7px;padding:5px 9px;font-size:15px}#power{font-size:23px}#gain{font-size:18px}#levelbar{font-size:15px;gap:6px}#tally{display:none}
@@ -341,7 +341,7 @@ nav button.side:not(.on){background:linear-gradient(#394768,#253250)}
 <div id="beta"><b>BETA</b><button id="fold">Hide</button><span>Night Shift may not be permanent. Progress is saved on this device only.</span><a href="./">&lsaquo; Survival</a></div>
 <header><div id="logo"><small>CORPSE CONTROL</small>NIGHT <em>SHIFT</em></div><div class="spacer"></div><span id="pay" title="Double cash drops during active play"><i>On shift</i> <b id="wage">×2 cash</b></span><span class="cash" id="money"></span><span class="cash" id="scrap"></span><button id="sound"></button><button id="help" aria-label="How Night Shift works">?</button></header>
 <div id="arena"><canvas id="field"></canvas>
-<div id="idle"><div id="location"><small id="status"></small><strong id="place"></strong><span id="chapter"></span><span class="track"><i id="progress"></i></span></div><button id="route">Stages</button><button id="toast" hidden></button><div id="log" role="status" hidden></div></div>
+<div id="idle"><div id="location"><small id="status"></small><strong id="place"></strong><span id="chapter"></span><span class="track"><i id="progress"></i></span></div><button id="route">Stages</button><button id="trynow" class="gold" hidden>Try now</button><button id="toast" hidden></button><div id="log" role="status" hidden></div></div>
 <div id="manual" hidden><div id="wave"></div><button id="pause">Pause</button><div id="ammo"></div><button id="ult" class="gold">Overdrive</button></div></div>
 <div id="skills"><div id="slots"></div><button id="auto"><span>Auto</span><b id="autostate"></b></button><button id="boost" class="gold">Overdrive</button></div>
 <div id="strip"><span>Power <span id="power"></span></span><span id="gain"></span><button id="levelbar" aria-label="What your level does"><span id="lvl"></span><span class="track"><i id="xpbar"></i></span><span id="tally"></span></button></div>
