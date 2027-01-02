@@ -256,6 +256,19 @@ function pineCamp(repeat, rnd) {
   }
   flecks(repeat, rnd, 200, 516, '#ffb95617');
   flecks(repeat, rnd, 208, 500, '#2a131924');
+  // A worn track through the middle, two faint ruts, and pine needles blown across it
+  for (let i = 0; i < 24; i++) repeat(i * 40, (x) => oval(x, 424 + 20 * Math.sin((i * Math.PI) / 6), 62, 74, '#a8784a1c'));
+  for (const d of [-46, 46])
+    for (let i = 0; i < 32; i++) {
+      const v = 424 + d + 20 * Math.sin((i * Math.PI) / 8);
+      repeat(i * 30, (x) => oval(x, v, 21, 8, '#2c171d2b'));
+      if (i % 2) repeat(i * 30, (x) => oval(x, v + 7, 15, 2.4, '#e0a66a1f'));
+    }
+  for (let i = 0; i < 90; i++) {
+    const [X, v, a] = [rnd() * LONG, 220 + rnd() * 440, rnd() * 3.1];
+    repeat(X, (x) => seg(x, v, x + 11 * Math.cos(a), v + 5 * Math.sin(a), i % 3 ? '#3b2420a0' : '#b0703f90', 2));
+  }
+  for (const X of [245, 608, 915]) repeat(X, (x) => glow(x, 250, 190, '#ff8c2230'));
   for (const X of [116, 385, 783])
     repeat(X, (x) =>
       local(x, 187, 1, 0, () => {
@@ -367,19 +380,33 @@ function lilyPond(repeat, rnd) {
         oval(x - 6, v - 9, 28, 13, '#7fa09b');
       });
     }
-  rect(0, 289, LONG, 296, '#183341');
-  for (let i = 0; i < 20; i++) {
-    const x = i * 48;
-    rect(x + 1, 294, 46, 283, ['#665347', '#695847', '#785c49'][i % 3], null, 0, 5);
-    seg(x + 4, 310, x + 4, 563, '#b08f6755', 3);
-    for (let j = 0; j < 5; j++) {
-      const v = 319 + rnd() * 180,
-        u = x + 6 + rnd() * 34;
-      seg(u, v, u + 2, v + 23 + rnd() * 38, '#30253733', 2);
+  // The boards lie along the way they walk, wider the nearer they are, so it can only be a floor.
+  // Boards are missing along both edges, and the water shows between the rest.
+  const rows = [26, 29, 32, 36, 40, 44, 49, 54];
+  let y = 284;
+  rows.forEach((h, j) => {
+    const edge = j === 0 || j === rows.length - 1;
+    for (let i = 0; i < 3; i++) {
+      const X = i * 320 + ((j * 131) % 320);
+      const tone = ['#665347', '#6d5a49', '#745f4b', '#60504a'][(i * 5 + j * 3) % 4];
+      const short = edge ? (i * 2 + j) % 3 : 9;
+      const marks = [rnd(), rnd(), rnd()];
+      const w = short === 0 ? 214 : short === 1 ? 262 : 317;
+      const v = y;
+      repeat(X, (x) => {
+        rect(x + 3, v + 5, w, h - 3, '#0f2a36aa', null, 0, 4);
+        rect(x, v, w, h - 4, tone, null, 0, 4);
+        seg(x + 5, v + 3, x + w - 6, v + 3, '#b9986d38', 2.4);
+        seg(x + 4, v + h - 6, x + w - 5, v + h - 6, '#2a222f55', 3);
+        marks.forEach((m, k) => {
+          const u = x + 14 + m * (w - 120);
+          seg(u, v + h * (0.3 + k * 0.18), u + 50 + m * 46, v + h * (0.3 + k * 0.18), '#30253730', 2);
+        });
+        for (const u of [9, w - 9]) dot(x + u, v + h / 2 - 2, 2.4, '#37343b88');
+      });
     }
-    for (const y of [315, 555]) dot(x + 22, y, 3, '#37343b');
-  }
-  for (const y of [290, 578]) rect(0, y, LONG, 7, '#967657');
+    y += h;
+  });
   const lily = (x, y, flower) =>
     local(x, y, 1, Math.sin((x * Math.PI) / 120) * 0.32, () => {
       path('M0 0L35 -6C21 -29 -44 -22 -39 2C-35 25 25 26 35 5Z', '#389658', '#123940', 3);
