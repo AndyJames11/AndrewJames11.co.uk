@@ -90,7 +90,47 @@ const recruits=[
  acts[i].crew=id;
  return {id,name,job,gun,prop,item,search:seconds*1000,line,clues,rarity:abilities[i].rarity,ability:abilities[i].id,act:acts[i].id};
 });
-const ranks=['Common','Uncommon','Rare','Epic','Legendary','Undying'].map((name,id)=>({id,name,stage:[0,10,40,110,190,270][id],available:true}));
+const ranks=['Common','Uncommon','Rare','Epic','Legendary','Uber Rare','Mythic'].map((name,id)=>({id,name,stage:[0,10,20,45,250,500,900][id],available:true}));
+const oldStages=[0,10,40,110,190,270];
+// What each rank asks of you. All of it counts from your very first zombie, and nothing is random.
+const jobs=[null,
+ {kills:500,found:1},
+ {kills:6000,found:2},
+ {kills:50000,found:4},
+ {kills:1e6,worn:4},
+ {kills:4e6,found:8},
+ {kills:1e7,worn:5}];
+// One of two for each rank. Change your mind whenever you like.
+const mutations=[null,
+ [['Hot Lead','10% more damage.'],['Thick Skin','15% more health.']],
+ [['Trigger Happy','Fire 10% faster.'],['Second Wind','Get 10% more of your health back after each wave.']],
+ [['Executioner','25% more damage to anything below 30% health.'],['Bodyguard','Your crew do 30% more damage.']],
+ [['Demolition','Critical hits splash onto two more zombies.'],['Unbreakable','Once a stage, the hit that would finish you leaves you on 10% health.']],
+ [['Bloodlust','Every kill makes you hit 20% harder for a moment.'],['Cold Blooded','Abilities recharge 20% faster.']],
+ [['Echo','Every fifth volley is fired twice.'],['Immortal','Once a stage, get back up with a quarter of your health.']]
+].map(a=>a&&a.map(([name,description])=>({name,description})));
+// The five sorts of gun, in plain words
+const families=['Rifle','Rapid fire','Shotgun','Sniper','Launcher'];
+// What an ordinary find can look like: [name, drawing]. A number is a gun from Survival.
+const models=[
+ [['Staple Diet',null],['Team Player',5],['Old Reliable',4],['Business Casual','aug']],
+ [['Switchboard',null],['Fast Mover',1],['Open All Hours',7],['Wrong Extension','ninety']],
+ [['Bell Ringer',null],['House Call',9],['Double Booking',15],['Door to Door',10]],
+ [['Long Weekend',null],['Day Off',3],['Sabbatical',6],['Lunch Break',16]],
+ [['Parcel Post',null],['Sharp Delivery',11],['Same Day Delivery','single']]];
+const garb=[null,
+ [['Hard Hat',null],['Night Watch','night'],['Learner Driver','learner']],
+ [['Work Vest',null],['Graveyard Shift','graveyard'],['Sharp Dresser','sharp']],
+ [['Gauntlets',null],['Double Time','double'],['Washing Up','washing']]];
+const finest={5:{arms:[['Scar Tissue','scar'],['Hold Please','hold'],['Noise Complaint','noise'],['Sick Leave','sick'],['Return to Sender','returned']],
+  wear:[null,['Red Alert','alert'],['Lockdown','lockdown'],['Red Handed','redhanded']]},
+ 6:{arms:[['Permanent Damage','permanent'],['Conference Call','conference'],['The Eviction','eviction'],['Early Retirement','retirement'],['Final Delivery','final']],
+  wear:[null,['Event Horizon','horizon'],['Dead Centre','centre'],['God Complex','complex']]}};
+const look=o=>o.r>4?(o.s?finest[o.r].wear[o.s]:finest[o.r].arms[o.w]):
+ o.r===4?[o.s?['','Thinking Cap','High Vis','Helping Hands'][o.s]:legends[o.w],null]:
+ (o.s?garb[o.s]:models[o.w])[o.m||0];
+// What a new find looks like comes from its number, so it never disturbs the luck
+const pickLook=o=>(Math.imul(o.id,2654435761)>>>8)%(o.s?garb[o.s]:models[o.w]).length;
 const yard=['Sandbags','Noticeboard','Fence','Floodlight','Watchtower'].map((name,i)=>({id:name.toLowerCase(),name,stage:[0,1,3,10,25][i]}))
  .concat(recruits.map(r=>({id:r.prop,name:r.item,crew:r.id})));
 const milestones=[
@@ -123,16 +163,30 @@ const signatures=['Kills leave an explosive parcel for the next target.',
  'Every fifth cast fires an extra copy.',
  'The toughest enemy is marked for your crew.',
  'An extra pair of hands fires every four seconds.'];
+// One more for Uber Rare and another for Mythic, on top of the Legendary one. Guns by family, then helmet, chest, gloves.
+const uberSigns=['Every kill makes the next second and a half 35% harder.',
+ 'Bullets ricochet into one more zombie.',
+ 'Shrapnel cuts the whole crowd every three seconds.',
+ 'Every hit on the same zombie makes the next one worse for it, up to 40%.',
+ 'Explosions bounce on to two more zombies.',
+ 'Abilities recharge 10% faster.','Take 15% less damage.','The extra pair of hands hits half as hard again.'];
+const mythSigns=['Three beams cut through the line every three seconds.',
+ 'Every fifth volley hits every zombie standing.',
+ 'Each new crowd is dragged together and blasted before it can touch you.',
+ 'Critical hits are stored, and fired into the toughest zombie.',
+ 'A singularity opens in the crowd every four seconds.',
+ 'Abilities recharge 20% faster instead.','Take 30% less damage instead.','A second extra pair of hands.'];
 const perks=['Standard issue','Green pulse • Third ability slot','Blue trails • Every eighth shot hits twice',
  'Arc charge • Every tenth ability hits twice','Gold rush • An air strike when Overdrive starts',
- 'Afterimage • A ghost fires alongside you for three seconds in every twelve'];
+ 'Afterimage • A ghost fires alongside you for three seconds in every twelve',
+ 'Halo • Three times the ghost'];
 const chapters=['Normal','Outbreak','Infested','Overrun','Catastrophic','Apocalyptic','Extinction','Beyond Saving','Scientifically Unreasonable','Geoffrey Has Resigned'];
 function chapter(n){
  const i=Math.floor((n-1)/100);
  return {number:i+1,name:chapters[i%10]+(i>=10?' • '+(1+Math.floor(i/10)):''),next:(i+1)*100+1};
 }
-const content={chapters,traits,signatures,perks,key,previousKey:'corpsecontrol.nightshift.v2',legacyKey:'corpsecontrol.nightshift.v1',abilities,acts,recruits,ranks,yard,milestones,weapons,legends,types,
- slots:['Weapon','Helmet','Chest','Gloves'],rarities:ranks.slice(0,5).map(r=>r.name)};
+const content={families,models,garb,finest,mutations,jobs,chapters,traits,signatures,perks,key,previousKey:'corpsecontrol.nightshift.v2',legacyKey:'corpsecontrol.nightshift.v1',abilities,acts,recruits,ranks,yard,milestones,weapons,legends,types,
+ slots:['Weapon','Helmet','Chest','Gloves'],rarities:ranks.map(r=>r.name)};
 const copy=x=>JSON.parse(JSON.stringify(x));
 const stage=s=>s.farm||s.cleared+1;
 const formation=n=>n%10===0?3:[0,1,2,4][(n-1)%4];
@@ -156,11 +210,11 @@ function catalogue(s,o,known=true){
  entry.rarity=Math.max(entry.rarity,o.r);
  entry.count++;
 }
-function fileId(o){return (o.r===4?'L':'G')+(o.s?4+o.s:o.w)}
+function fileId(o){return (['L','U','M'][o.r-4]||'G')+(o.s?4+o.s:o.w)}
 function extend(s){
  // A save from before there was health starts as tough as it is strong
  for(const id of ['tough','mend'])s.training[id]??=s.cleared?Math.min(s.training.damage,s.training.rate,s.training.crit):0;
- s.health??=1;s.stand??=0;
+ s.health??=1;s.stand??=0;s.mut??={};s.saved??=0;
  for(const m of milestones.slice(3))s.training[m.id]??=0;
  s.cashExp??=0;
 }
@@ -187,19 +241,21 @@ const exp=x=>Math.exp(Math.max(-480,Math.min(490,x)));
 const weaponLog=o=>(o.l-1)*Math.log(1.045);
 function value(o){
  const mod=(1+.18*o.r)*(1+.1*o.u)*(1+o.b/100)*(1+(o.bonus||0)/100);
- return o.s?Math.round((5+.36*wear(o.l))*mod*(o.r===4?2:1)*10)/10:
+ return o.s?Math.round((5+.36*wear(o.l))*mod*[1,1,1,1,2,2.5,3.2][o.r]*10)/10:
  Math.round(48*exp(weaponLog(o)-scaleOf(weaponLog(o))*LN)*[1,1.04,1.07,1.1,1.08][o.w]*mod);
 }
 const rating=o=>Math.log10(value(o))+(o.s?0:scaleOf(weaponLog(o)));
 function gear(o){
- const name=o.s?(o.r===4?['','Thinking Cap','High Vis','Helping Hands']:['','Hard Hat','Work Vest','Gauntlets'])[o.s]:(o.r===4?legends:weapons)[o.w];
- return {...o,exp:o.s?0:scaleOf(weaponLog(o)),name,signature:o.r===4?signatures[o.s?4+o.s:o.w]:null,reroll:10+o.r*5+Math.min(150,(o.reworks||0)*5),level:o.l+o.u,value:value(o),salvage:salvage(o),cost:o.u>=10?null:{coins:(35+9*o.l)*(o.u+1),scrap:2+2*o.u}};
+ const [name,art]=look(o),i=o.s?4+o.s:o.w;
+ const signs=[signatures,uberSigns,mythSigns].slice(0,Math.max(0,o.r-3)).map(a=>a[i]);
+ return {...o,exp:o.s?0:scaleOf(weaponLog(o)),name,art,signature:signs[0]||null,signs,reroll:10+o.r*5+Math.min(150,(o.reworks||0)*5),level:o.l+o.u,value:value(o),salvage:salvage(o),cost:o.u>=10?null:{coins:(35+9*o.l)*(o.u+1),scrap:2+2*o.u}};
 }
+const has=(s,rank,pick)=>s.rank>=rank&&s.mut?.[rank]===pick;
 // Each rank is a breakthrough, and so is every 25th level of an upgrade.
 const RANK=1.35;
 function stats(s,n=stage(s),kit=s.kit,unit=combatExp(n)){
  const [w,h,c,g]=kit,u=s.training,rate=value(g),shield=Math.round((value(h)+value(c))*10)/10;
- const factor=n>0&&w.w===formation(n)?(w.r===4?1.85:1.5):1;
+ const factor=n>0&&w.w===formation(n)?(w.r>=4?1.85:1.5):1;
  const rawShots=([4,12,1.65,.98,1.6][w.w]*(1+.04*w.u+.06*w.r+.004*(w.l-1))*(1+rate/100)*(1+u.rate*.012));
  // A soft knee keeps input and trial cadence reasonable. Overflow still
  // contributes to hit strength, so DPS never plateaus.
@@ -221,7 +277,7 @@ function stats(s,n=stage(s),kit=s.kit,unit=combatExp(n)){
  const extra=(steady-.0719)/5;
  const growth=.0194*late(u.damage)+.012*late(u.rate)+.012*late(u.crit)+.016*late(impact)+.0125*late(multi)
    +extra*(continueAt(u.damage)+continueAt(u.rate)+continueAt(u.crit)+continueAt(impact)+continueAt(multi));
- const base=value(w)*(1+rate/100)*(1+.018*Math.min(100,level(s)-1))*(w.r===4?1.25:1)*(1+.025*u.damage)*RANK**s.rank;
+ const base=value(w)*(1+rate/100)*(1+.018*Math.min(100,level(s)-1))*[1,1,1,1,1.25,1.6,2.1][w.r]*(1+.025*u.damage)*RANK**s.rank*(has(s,1,0)?1.1:1)*(has(s,2,0)?1.1:1);
  const exponent=growth+Math.log(1.4)*Math.floor(u.damage/25)+Math.log(1.2)*burst+(scaleOf(weaponLog(w))-unit)*LN;
  const nominal=base*factor*(s.at<s.boost?1.6:1)/shots*(1+.012*u.rate)*critMean*(1+.004*multi+.08*(projectiles-1));
  // A player may revisit stage 1 with a weapon hundreds of orders
@@ -243,7 +299,7 @@ const cost=(id,n,unit=0)=>{
 // each chapter boundary costs an extra push, then the pressure eases.
 function goal(n){
  const late=Math.max(0,n-260),unit=combatExp(n);
- const ramp=(1+late/300)**4.4*Math.max(1,n/2100)**.65;
+ const ramp=(1+late/300)**4.4*Math.max(1,n/2100)**.65*(1+late/900)**3.5;
  const wall=n>260&&n%100===0?1.5:n%10?1:1.1;
  return 39*(!unit?1.13**(n-1):exp((n-1)*LG-unit*LN))*wall*ramp;
 }
@@ -258,9 +314,10 @@ const BOSS_TIME=30000;
 // hurt as much as one big zombie. It grows about as fast as a squad that keeps up does.
 const HURT=.0206,EACH=.2,LAST=.2;
 const fierce=n=>(1+.0085*n)*(1+n/(n+190))*toll(.4)/toll(.4+.4*n/(n+220));
-const toughness=(s,kit=s.kit)=>{const a=value(kit[1])+value(kit[2]);return (1+.01*s.training.tough)*(1+a/(a+200))};
+const toughness=(s,kit=s.kit)=>{const a=value(kit[1])+value(kit[2]);return (1+.01*s.training.tough)*(1+a/(a+200))*(has(s,1,1)?1.15:1)/[1,1,1,1,1,.85,.7][kit[2].r]};
 // The share of what you lost that comes back after each wave. It never works during one.
-const mend=s=>.4+.4*s.training.mend/(s.training.mend+200);
+const mend=s=>.4+.4*s.training.mend/(s.training.mend+200)+(has(s,2,1)?.1:0);
+const haste=s=>[1,1,1,1,1,.9,.8][s.kit[1].r]*(has(s,5,1)?.8:1);
 const toll=q=>{const p=1-q;return 11+7.92*(p+p*p+p*p*p)};
 // What decides a fight is how hard you hit, how long you last and how well you recover.
 const might=(s,n,cache)=>tickStats(s,n,cache).power*toughness(s)*toll(.4)/toll(mend(s));
@@ -300,7 +357,7 @@ function view(s){
  records:s.records,promotions:s.promotions,rematch:s.replay||null,block:s.block||null,health:s.health,standing:s.stand>1,toughness:toughness(s),maxHealth:Math.round(1000*toughness(s)),recovery:mend(s),might:might(s,frontier),retryAt:s.block?retryAt(s.block):0,bossLeft:s.boss||s.step===WAVES-1?Math.max(0,BOSS_TIME-(s.play-s.waveAt)):null,wave:s.wave,
  tuning:s.tuning.map((level,w)=>({w,level,cost:price(level),unlocked:s.cleared>=25,follow:follow(level),next:follow(level+1)})),
  type:types[formation(n)],match:formation(n),goal:goal(n),frontier:{stage:frontier,unit:combatExp(frontier),power:stats(s,frontier).power,goal:goal(frontier),match:formation(frontier)},stats:st,targets:s.targets,walkSpeed:1,boss:s.boss,down:s.down,
- level:level(s),xp:s.xp,rank:s.rank,promotion:next?.available&&eligible(s,next)?next.id:null,
+ level:level(s),xp:s.xp,rank:s.rank,mutations:s.mut,haste:haste(s),tasks:next?tasks(s,next.id):[],promotion:next?.available&&eligible(s,next)?next.id:null,
  coins:s.coins,cents:s.cents,scrap:s.scrap,total:s.total,drops:s.drops,kit:s.kit.map(gear),bag:s.bag.map(gear),
  autoScrap:s.auto,sound:s.sound,cert:s.cert,best:s.best,eggs:s.eggs,boost:Math.max(0,s.boost-s.at),ready:Math.max(0,s.ready-s.at),
  auto:s.casting,abilities:cards,slots:s.slots,slotCount:openSlots(s),crew:s.crew,posters,pin:s.pin,
@@ -322,16 +379,16 @@ function check(s){
  const fail=()=>{throw new Error('Night Shift needs recovery. Preserve the original save.')};
  if(s?.luck!==undefined){
   const f=s.luck;
-  if(!f||!integer(f.found,5)||typeof f.extraSlot!=='boolean'||!f.clue||
+  if(!f||!integer(f.found,6)||typeof f.extraSlot!=='boolean'||!f.clue||
      !['vial','gear','gold','card'].every(k=>amount(f[k]))||
      !recruits.every(r=>amount(f.clue[r.id]??0)))fail();
  }
  if(s.files!==undefined){
-  if(!s.files||typeof s.files!=='object'||Array.isArray(s.files)||!Object.entries(s.files).every(([k,e])=>/^[LG][0-7]$/.test(k)&&e&&integer(e.stage)&&integer(e.kills)&&integer(e.rarity,4)&&integer(e.count)))fail();
+  if(!s.files||typeof s.files!=='object'||Array.isArray(s.files)||!Object.entries(s.files).every(([k,e])=>/^[LGUM][0-7]$/.test(k)&&e&&integer(e.stage)&&integer(e.kills)&&integer(e.rarity,6)&&integer(e.count)))fail();
   if(!s.discovered?.every(k=>acts.some(a=>a.id===k))||!integer(s.visual,31)||!s.cases||!Object.entries(s.cases).every(([k,v])=>/^[0-2]$/.test(k)&&integer(v,30000)))fail();
   for(const o of s.kit.concat(s.bag))if(!s.files[fileId(o)]||!Array.isArray(o.traits)||o.traits.length!==Math.min(2,o.r)||new Set(o.traits).size!==o.traits.length||!o.traits.every(k=>integer(k,traits.length-1))||!integer(o.reworks??0))fail();
  }
- const item=o=>(o?.bonus===undefined||integer(o.bonus,45))&&o&&integer(o.id)&&integer(o.s,3)&&integer(o.w,4)&&integer(o.r,4)&&integer(o.u,10)&&integer(o.b,12)&&integer(o.l,1e6)&&o.l>0;
+ const item=o=>(o?.bonus===undefined||integer(o.bonus,45))&&o&&integer(o.id)&&integer(o.s,3)&&integer(o.w,4)&&integer(o.r,6)&&integer(o.m??0,(o.s?garb[o.s]:models[o.w])?.length-1)&&integer(o.u,10)&&integer(o.b,12)&&integer(o.l,1e6)&&o.l>0;
  if(!s||![1,2].includes(s.v)||!progressOK(s)||!integer(s.cleared,1e6)||!integer(s.farm,s.cleared)||
  !amount(s.coins)||!integer(s.cashExp??0,1e7)||(s.cashExp??0)%90!==0||!integer(s.attackExp??0,1e7)||!['at','seq','scrap','xp','total','best','seed','boost','ready','drops'].every(k=>integer(s[k]))||
  !integer(s.cents??0,99)||!integer(s.parts??0,99)||!Array.isArray(s.eggs)||
@@ -352,7 +409,7 @@ function check(s){
   const fallsOK=a=>Array.isArray(a)&&a.length<=2&&a.every(f=>f&&integer(f.time,BOSS_TIME)&&recruits.some(r=>r.id===f.id));
   if(s.falls!==undefined&&!fallsOK(s.falls))fail();
   if(!Array.isArray(s.promotions)||s.promotions.length>5||
-     !s.promotions.every(p=>p&&fallsOK(p.falls||[])&&integer(p.id,5)&&p.id>0&&integer(p.stage,s.cleared)&&(p.record===null||s.records.some(x=>x.promotion===p.id&&x.id===p.record&&x.stage===p.stage))))fail();
+     !s.promotions.every(p=>p&&fallsOK(p.falls||[])&&integer(p.id,6)&&p.id>0&&integer(p.stage,s.cleared)&&(p.record===null||s.records.some(x=>x.promotion===p.id&&x.id===p.record&&x.stage===p.stage))))fail();
   if(!integer(s.tries)||!integer(s.grandfather,5)||!integer(s.xpRest,35)||!amount(s.cashRest)||
      !amount(s.transitionCents)||!amount(s.displayCash)||!amount(s.displayXp)||
      (s.lootSeed!==null&&!integer(s.lootSeed,4294967295)))fail();
@@ -366,8 +423,9 @@ function check(s){
  const validTargets=ts=>Array.isArray(ts)&&ts.length<=CROWD&&ts.every(t=>t&&integer(t.id)&&t.hp>0&&t.hp<=t.max&&Number.isFinite(t.max));
  if(!laneOK(s)||!validTargets(s.targets)||s.parked&&(!laneOK(s.parked)||(s.parked.targets&&!validTargets(s.parked.targets))))fail();
  if(!Number.isFinite(s.damage?.hero)||!Number.isFinite(s.assist??0)||!Number.isFinite(s.rounds??0))fail();
+ if(!s.mut||typeof s.mut!=='object'||!Object.entries(s.mut).every(([k,v])=>/^[1-6]$/.test(k)&&(v===0||v===1))||!integer(s.saved,3))fail();
  if(!(s.health>0&&s.health<=1)||!integer(s.stand,3001))fail();
- if(!integer(s.play)||!integer(s.serial)||!integer(s.rank,5)||!integer(s.rem,499)||
+ if(!integer(s.play)||!integer(s.serial)||!integer(s.rank,6)||!integer(s.rem,499)||
  !s.targets.length||
  ![s.seen,s.down,s.cert,s.crew,s.slots].every(Array.isArray)||!s.effects||!s.damage||
  s.crew.length!==2||s.slots.length!==3||!s.cards||!s.team||!s.cool||
@@ -393,7 +451,27 @@ function upgradeLuck(s){
  if(s.luck)return;
  s.luck=newLuck();
  s.luck.extraSlot=s.play>=300000;
- s.grandfather=Math.max(s.grandfather,s.rank,...ranks.filter(r=>r.stage<=s.cleared).map(r=>r.id));
+ s.grandfather=Math.max(s.grandfather,s.rank,...oldStages.map((n,i)=>n<=s.cleared?i:0));
+}
+// The three things a rank asks for, and how far along you are
+function tasks(s,rank){
+ const j=jobs[rank],best=i=>s.kit.concat(s.bag).reduce((a,o)=>o.s===i?Math.max(a,o.r):a,0);
+ return [{id:'stage',have:Math.min(s.cleared,ranks[rank].stage),need:ranks[rank].stage},
+  {id:'kills',have:Math.min(s.total,j.kills),need:j.kills},
+  j.found?{id:'found',have:Math.min(Object.keys(s.team).length,j.found),need:j.found}:
+   {id:'worn',rarity:j.worn,have:s.kit.filter(o=>o.r>=j.worn).length,need:4}];
+}
+// Fusing. Three Legendaries and two Epics of a kind make an Uber Rare. Four of those make a Mythic.
+// Guns have to be the same sort, other gear the same slot. Nothing kept safe or worn is ever used up.
+function recipe(s,id){
+ const o=s.kit.concat(s.bag).find(x=>x.id===id);
+ if(!o||o.r<4||o.r>5)return null;
+ const same=x=>x.id!==id&&!x.lock&&x.s===o.s&&(o.s||x.w===o.w);
+ const pool=r=>s.bag.filter(x=>same(x)&&x.r===r).sort((a,b)=>rating(a)-rating(b));
+ const parts=(o.r===4?[[4,2],[3,2]]:[[5,3]]).map(([r,need])=>{const have=pool(r);return {r,need,have:have.length,ids:have.slice(0,need).map(x=>x.id)}});
+ const stage=o.r===4?150:300;
+ return {id,to:o.r+1,stage,open:s.cleared>=stage,parts,ok:s.cleared>=stage&&parts.every(p=>p.have>=p.need),
+  result:gear({...o,r:o.r+1})};
 }
 const eligible=(s,r)=>s.grandfather>=r.id||s.luck?.found>=r.id;
 function deposit(s,cash,xp,out,unit=0){
@@ -447,7 +525,7 @@ function credit(s,t,out){
   if(i>=0&&roll(s,f.clue,s.pin,1/[70,340,1400,5200,28000,115000,18500,76000][i],w))search(s,out);
  }
  const next=Math.max(s.rank,s.grandfather,f.found)+1;
- if(next<=5&&roll(s,f,'vial',1/[480,3100,27500,4300000,15400000][next-1],w)){
+ if(next<=6&&tasks(s,next).every(j=>j.have>=j.need)){
   f.found=next;
   emit(out,s,'catalyst',{rank:next,target:t.id});
  }
@@ -520,6 +598,9 @@ function findGear(s,n,boss,out){
  const o={id:++s.seq,s:slot,w:Math.floor(rand(s)*5),l:n,r,u:0,b:1+Math.floor(rand(s)*12)};
  // Exceptional rolls keep their extra power across all upgrades.
  if(r===4||rand(s)<.065)o.bonus=r===4?30+Math.floor(rand(s)*16):12+Math.floor(rand(s)*14);
+ // One Legendary in thirty from stage 150 turns out to be something else
+ if(r===4&&n>=150&&(Math.imul(o.id,40503)>>>7)%30===0)o.r=5;
+ if(o.r<4)o.m=pickLook(o);
  catalogue(s,o);s.drops++;if(r>=2)s.rare=true;
  if(!r&&s.auto){s.scrap+=salvage(o);return}
  s.bag.unshift(o);
@@ -587,7 +668,7 @@ function spawn(s,out){
  if(s.boss)emit(out,s,'bossStart',{stage:n});
 }
 function go(s,farm,out){
- s.farm=farm;s.step=0;s.progress=0;s.targets=[];s.health=1;s.stand=0;spawn(s,out);
+ s.farm=farm;s.step=0;s.progress=0;s.targets=[];s.health=1;s.stand=0;s.saved=0;spawn(s,out);
 }
 // Pushing is the default. Losing only sends you back until you have a real chance.
 function route(s,out,cache){
@@ -616,7 +697,7 @@ function finish(s,out){
  const n=stage(s),first=n>s.cleared;
  s.progress=0;
  if(++s.step<WAVES){s.health+=(1-s.health)*mend(s);emit(out,s,'wave',{stage:n,step:s.step});spawn(s,out);return}
- s.step=0;s.health=1;s.stand=0;
+ s.step=0;s.health=1;s.stand=0;s.saved=0;
  if(first){
   const cents=Math.round(100*wage(n))*(s.away?1:2);
   deposit(s,cents,0,out,cashBand(n));if(!s.cashExp)s.displayCash-=cents;
@@ -714,7 +795,10 @@ function hit(s,t,raw,source,out,kind='shot'){
  const f=s.effects,hero=source==='hero';
  const frozen=f.freeze>s.play;
  const multiplier=frozen?(f.chill||1.5):1;
- if(!hero&&s.kit[2].r===4&&t===toughest(s))amount*=1.4;
+ if(!hero&&s.kit[2].r>=4&&t===toughest(s))amount*=1.4;
+ if(!hero&&has(s,3,1))amount*=1.3;
+ if(hero&&has(s,3,0)&&t.hp<t.max*.3)amount*=1.25;
+ if(hero&&s.kit[0].r>=5&&s.kit[0].w===3)amount*=1+Math.min(.4,.02*(f.sickOn===t.id?f.sick||0:0));
  if(f.stamp===t.id&&s.play<f.until)amount*=2;
  amount*=multiplier;
  if(f.mark===t.id&&f.flare>s.play)amount*=f.markBonus||2;
@@ -765,7 +849,9 @@ if(t.hp>0)return 0;
  if(s.replay){endReplay(s,true,out);return 0}
  if(hero){
   const gun=s.kit[0];s.files[fileId(gun)].kills++;
-  if(gun.r===4&&gun.w===0&&kind!=='Overdue')f.parcel=true;
+  if(gun.r>=4&&gun.w===0&&kind!=='Overdue')f.parcel=true;
+  if(gun.r>=5&&gun.w===0)f.scar=s.play+1500;
+  if(has(s,5,0))f.blood=s.play+1500;
  }
  if(s.fastTrack)for(const id of s.slots)if(id&&s.cool[id]>s.at)s.cool[id]=Math.max(s.at,s.cool[id]-100*s.fastTrack);
  credit(s,t,out);
@@ -791,12 +877,12 @@ function volley(s,amount,source,out,kind){
 function cast(s,id,st,out,repeat=false){
  const i=abilities.findIndex(a=>a.id===id),a=abilities[i];
  if(!s.targets.length||!a||!s.cards[id]||(!repeat&&(!s.slots.includes(id)||s.cool[id]>s.at)))return false;
- if(!repeat)s.cool[id]=s.at+a.cooldown;
+ if(!repeat)s.cool[id]=s.at+Math.round(a.cooldown*haste(s)/500)*500;
  const r=recruits[i],pair=s.crew.includes(r.id),f=s.effects,t=s.targets.slice();
  const lv=copies(s.cards[id]).level;
  const strength=Math.max(s.cardFloor[id]||0,lv*(lv+1)/2);
  if(!repeat)s.castCount=(s.castCount||0)+1;
- const echo=!repeat&&s.kit[1].r===4&&s.castCount%5===0;
+ const echo=!repeat&&s.kit[1].r>=4&&s.castCount%5===0;
  const charged=!repeat&&s.rank>=3&&s.castCount%10===0;
  const base=st.dps*(1+Math.log2(strength)*.16)*(charged?2:1),target=toughest(s);
  if(charged){emit(out,s,'signature',{id:'Arc charge'});if(['freeze','flare','stamp'].includes(id))volley(s,base,'hero',out,'arc')}
@@ -849,7 +935,7 @@ function tick(s,out,away,cache){
  s.away=away;s.play+=500;
  if(s.play%1000===0)route(s,out,cache?.front);
  const st=tickStats(s,stage(s),cache),f=s.effects;
- const d=st.dps/2*(s.stand>1?1.25:1);
+ const d=st.dps/2*(s.stand>1?1.25:1)*(f.scar>s.play?1.35:1)*(f.blood>s.play?1.2:1);
  s.fastTrack=st.mods[2];
  function extra(id,mult,src='hero'){
   if(!s.targets.length||s.replay?.done)return;
@@ -859,10 +945,18 @@ function tick(s,out,away,cache){
  if(f.echo?.at<=s.play){const id=f.echo.id;delete f.echo;cast(s,id,st,out,true)}
  if(f.encore<=s.play){delete f.encore;extra('Second Sitting',1.6,'pip')}
  if(f.parcel){delete f.parcel;extra('Overdue',.25)}
- if(s.rank>=5&&s.play%12000<3000)extra('Afterimage',.26);
+ if(s.rank>=5&&s.play%12000<3000)extra('Afterimage',s.rank>=6?.78:.26);
  if(s.rank>=4&&s.boost>s.at&&f.rush!==s.boost){f.rush=s.boost;extra('Gold rush',2)}
- if(s.kit[3].r===4&&s.play%4000===0)extra('Helping Hands',.65);
- const gun=s.kit[0],legend=gun.r===4?gun.w:-1;
+ if(s.kit[3].r>=4&&s.play%4000===0)extra('Helping Hands',s.kit[3].r>=5?.98:.65);
+ if(s.kit[3].r===6&&s.play%4000===2000)extra('Helping Hands',.98);
+ if(has(s,6,0)&&s.play%2500===0)extra('Echo',.5);
+ const gun=s.kit[0],legend=gun.r>=4?gun.w:-1,uber=gun.r>=5?gun.w:-1,myth=gun.r===6?gun.w:-1;
+ const all=(id,mult,list=s.targets.slice())=>{if(!list.length||s.replay?.done)return;emit(out,s,'signature',{id});for(const z of list)hit(s,z,st.dps*mult,'hero',out,id)};
+ if(uber===2&&s.play%3000===0)all('Noise Complaint',.45);
+ if(myth===0&&s.play%3000===0)all('Permanent Damage',.9,s.targets.slice(0,3));
+ if(myth===1&&s.play%2500===0)all('Conference Call',.6);
+ if(myth===2&&s.play-s.waveAt===500)all('The Eviction',1.2);
+ if(myth===4&&s.play%4000===0)all('Final Delivery',.95);
  if(legend===1&&s.play%8000===0)f.relief=s.play+2000;
  if(legend===1&&f.relief>s.play)extra('Wrong Number',.35);
  if(legend===4&&s.play%6000===0){
@@ -894,6 +988,11 @@ function tick(s,out,away,cache){
    emit(out,s,'signature',{id:'Last Orders'});
    for(const z of s.targets.slice())hit(s,z,st.dps*.55,'hero',out,'salvo');
   }
+  if(uber===3&&s.targets[0]){if(f.sickOn!==s.targets[0].id){f.sickOn=s.targets[0].id;f.sick=0}f.sick+=rounds}
+  if(critical&&has(s,4,0))for(const z of s.targets.slice(1,3))hit(s,z,amount*.3,'hero',out,'blast');
+  if(critical&&myth===3)hit(s,toughest(s),amount*.6,'hero',out,'sniper');
+  if(uber===1)hit(s,s.targets[1]||s.targets[0],amount*.25,'hero',out,'follow');
+  if(uber===4)for(const z of s.targets.slice(1,3))hit(s,z,amount*.3,'hero',out,'blast');
   if(legend===3&&critical){emit(out,s,'signature',{id:'Annual Leave'});hit(s,toughest(s),amount*.65,'hero',out,'sniper')}
   const next=s.targets[1];
   const kind=critical?['','critical','double','triple','mega'][tier]:burst?'burst':s.training.damage>=25?'shove':'shot';
@@ -925,11 +1024,13 @@ function tick(s,out,away,cache){
   if((s.casting||away)&&!(s.cool[id]>s.at))cast(s,id,st,out);
  }
  // Everybody still standing has a go at the squad. They need a second to walk in first.
- if(!s.replay&&s.targets.length&&!(f.freeze>s.play)&&s.play-s.waveAt>1000){
+ if(!s.replay&&s.targets.length&&!(f.freeze>s.play)&&s.play-s.waveAt>(s.kit[0].r===6&&s.kit[0].w===2?2500:1000)){
   s.health-=.5*HURT*fierce(stage(s))*(s.step===WAVES-1?1:EACH*s.targets.length)/toughness(s);
   // Last Stand, once a stage. What is left of it waits for the next wave.
   if(s.stand>1)s.stand-=500;
   if(s.health<=LAST&&!s.stand){s.stand=3001;emit(out,s,'lastStand')}
+  if(s.health<=0&&has(s,4,1)&&!(s.saved&1)){s.saved|=1;s.health=.1;emit(out,s,'spared',{id:'Unbreakable'})}
+  if(s.health<=0&&has(s,6,1)&&!(s.saved&2)){s.saved|=2;s.health=.25;emit(out,s,'spared',{id:'Immortal'})}
   // Nobody loses before they have won once
   if(!s.cleared)s.health=Math.max(.05,s.health);
   else if(s.health<=0)beaten(s,out);
@@ -1025,10 +1126,25 @@ function act(s,name,details={},now=s.at){
  }
  case 'promote':{
   const r=ranks[s.rank+1];
-  if(!r?.available||!eligible(s,r))return result('Find a catalyst first');
+  if(!r?.available||!eligible(s,r))return result('Finish the three jobs first');
   s.rank++;
   if(!s.promotions.some(p=>p.id===s.rank))s.promotions.push({id:s.rank,stage:s.cleared,record:null,falls:[]});
   fill(s);emit(events,s,'rankUp',{rank:s.rank});emit(events,s,'promoted',{rank:s.rank});break;
+ }
+ case 'mutate':{
+  if(!integer(details.rank,s.rank)||!details.rank||(details.pick!==0&&details.pick!==1))return result('Not yet');
+  s.mut[details.rank]=details.pick;break;
+ }
+ case 'fuse':{
+  const p=recipe(s,id);
+  if(!p)return result('Only Legendary and Uber Rare gear can be fused');
+  if(!p.open)return result('Clear stage '+p.stage+' first');
+  if(!p.ok)return result('Not enough to fuse');
+  const used=new Set(p.parts.flatMap(x=>x.ids)),o=s.kit.concat(s.bag).find(x=>x.id===id);
+  o.l=Math.max(o.l,...s.bag.filter(x=>used.has(x.id)).map(x=>x.l));
+  s.bag=s.bag.filter(x=>!used.has(x.id));
+  o.r=p.to;delete o.m;catalogue(s,o);
+  emit(events,s,'fused',{item:gear(o)});break;
  }
  case 'calibrate':{
   if(!integer(w,4)||s.cleared<25)return result('Clear stage 25 first');
@@ -1141,7 +1257,13 @@ function overtime(state,index){
  if(index===2)trial.ready=trial.at+60000;
  return trial;
 }
-const api={shift,chapter,combatExp,cashBand,goal,fileId,overtime,rematch,content,view,examples,load,save,advance,act,quote};
+// You against the version of you that did not make it. A throwaway fight, like Overtime.
+function breakthrough(state){
+ const s=copy(state),stageNo=Math.max(1,s.cleared);
+ s.records=[{id:stageNo,stage:stageNo,hp:stats({...s,boost:0},stageNo).dps*9*(1+stats(s).shield/100)}];
+ return rematch(s,stageNo);
+}
+const api={recipe,breakthrough,shift,chapter,combatExp,cashBand,goal,fileId,overtime,rematch,content,view,examples,load,save,advance,act,quote};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 else root.NSCore=api;
 })(globalThis);

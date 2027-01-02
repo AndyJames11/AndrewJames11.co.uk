@@ -8,7 +8,9 @@ const intervals={active:30000,casual:4*H,twice:12*H,spectator:30000,idle:Infinit
 // A full bag can otherwise cause millions of identical comparisons.
 function visit(s,style,last){
  if(style==='idle')return;
- while(C.act(s,'promote').ok){}
+ while(C.act(s,'promote').ok)C.act(s,'mutate',{rank:s.rank,pick:s.rank%2});
+ // Fuse the best of each kind, as soon as it can be done
+ for(let go=true;go;){go=false;for(const o of s.kit.concat(s.bag))if(o.r>=4&&o.r<6&&C.recipe(s,o.id)?.ok&&C.act(s,'fuse',{id:o.id}).ok){go=true;break}}
  const signature=[s.cleared,s.drops,s.rank,Math.min(101,1+Math.floor(Math.sqrt(s.xp/60))),
   ...Object.values(s.training),...s.tuning,...s.kit.map(o=>o.id+':'+o.u)].join(',');
  if(signature!==last.signature){C.act(s,'best');last.signature=signature}
